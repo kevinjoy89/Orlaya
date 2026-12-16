@@ -13,6 +13,20 @@ The desktop app has two components.
 
 The code lives in `src/` (gateway runtime + route handlers + console components), `engine/` (the provider-agnostic routing/translation engine), `desktop-tauri/` (the Rust shell), and `tests/`.
 
+## Agent skills
+
+### Issue tracker
+
+Use GitHub Issues in `kevinjoy89/Orlaya`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five triage roles use their default label names. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Orlaya uses a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
 ## Commands
 
 ### Desktop development

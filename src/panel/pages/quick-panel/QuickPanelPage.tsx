@@ -26,7 +26,7 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
  */
 export function QuickPanelPage() {
   const locale = useQuickPanelLocale();
-  const { state, refresh } = useQuickPanelSession();
+  const { state, identity, refresh } = useQuickPanelSession();
   // The refresh preference lives in the gateway settings row; the menu bar keeps
   // its own tray interval in the desktop shell settings
   const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
@@ -35,6 +35,7 @@ export function QuickPanelPage() {
     sessionStatus: state.status,
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
     intervalMs: refreshSettings.intervalMs,
+    identity,
   });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   const [panelVisible, setPanelVisible] = useState(

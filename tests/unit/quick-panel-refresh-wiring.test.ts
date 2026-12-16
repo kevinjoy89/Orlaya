@@ -13,6 +13,7 @@ describe("quick panel page refresh wiring", () => {
     expect(page).toContain("useQuickPanelRefresh");
     expect(page).toContain("intervalMs: refreshSettings.intervalMs");
     expect(page).toContain("sessionStatus: state.status");
+    expect(page).toContain("identity,");
   });
 
   it("shows the last successful update, the failure note and the manual refresh in the footer", () => {
@@ -42,6 +43,17 @@ describe("quick panel page refresh wiring", () => {
     expect(hook).toContain("store.stop()");
     expect(hook).toContain("store.start()");
     expect(hook).toContain("visibilitychange");
+  });
+});
+
+describe("quick panel account identity reaches the cache", () => {
+  it("publishes the probe identity from the session hook and passes it to the overview", () => {
+    const hook = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
+    expect(hook).toContain("CACHE_IDENTITY_LOCKED");
+    expect(hook).toContain("setIdentity(result.identity");
+    expect(hook).toContain("return { state, identity, refresh }");
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    expect(page).toContain("const { state, identity, refresh } = useQuickPanelSession()");
   });
 });
 

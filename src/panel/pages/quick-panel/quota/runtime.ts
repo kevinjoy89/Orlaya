@@ -27,6 +27,24 @@ import {
   type QuotaCacheEntry,
   type SafeQuotaData,
 } from "./sources";
+import {
+  computeLowestRemaining,
+  resolveWatchScope,
+  toWatchlistItem,
+  toggleStar as toggleStarInList,
+  type LowestRemaining,
+  type WatchScope,
+} from "../watchlist/model";
+import {
+  readWatchlist as readWatchlistFromSettings,
+  writeWatchlist as writeWatchlistToSettings,
+  type WatchlistWriteResult,
+} from "../watchlist/storage";
+import {
+  writeWatchSnapshot as defaultWriteWatchSnapshot,
+  type WatchSnapshotEntry,
+} from "../watchlist/snapshot";
+import type { ReminderInput } from "../watchlist/reminders";
 
 export const QUICK_PANEL_QUOTA_REFRESH_MS = 5 * 60 * 1000;
 export const QUICK_PANEL_QUOTA_MANUAL_COOLDOWN_MS = REFRESH_INTERVAL_MS;
@@ -57,12 +75,24 @@ export interface QuotaRuntimeDeps {
   readPreferences: (signal?: AbortSignal) => Promise<QuotaPreferences>;
   readCache: () => Record<string, QuotaCacheEntry>;
   writeCache: (entries: Record<string, QuotaCacheEntry>) => void;
+  /** Persisted starred project ids shared with the main window */
+  readWatchlist: (signal?: AbortSignal) => Promise<string[]>;
+  /** Persist the starred project ids */
+  writeWatchlist: (stars: string[]) => Promise<WatchlistWriteResult>;
+  /** Publish the reminder inputs the overview reads without querying providers */
+  writeWatchSnapshot: (entries: WatchSnapshotEntry[]) => void;
   now: () => number;
   intervalMs: number;
 }
 
 export interface QuotaRuntimeState {
   accounts: QuotaItemView[];
+  /** Persisted starred project ids */
+  stars: string[];
+  /** Which projects feed the overview reminders and the lowest remaining quota */
+  watchScope: WatchScope;
+  /** Lowest remaining quota across the watch scope */
+  lowest: LowestRemaining;
   loaded: boolean;
   refreshing: boolean;
   failed: boolean;
@@ -77,6 +107,8 @@ export interface QuotaRuntime {
   start(): void;
   stop(): void;
   refresh(manual?: boolean): Promise<void>;
+  /** Star or unstar one project and persist the new list */
+  toggleStar(id: string): Promise<WatchlistWriteResult>;
   clear(): void;
   dispose(): void;
 }
@@ -203,6 +235,15 @@ function defaultWriteCache(entries: Record<string, QuotaCacheEntry>): void {
   writeQuotaCache(entries);
 }
 
+async function defaultReadWatchlist(signal?: AbortSignal): Promise<string[]> {
+  if (signal?.aborted) return [];
+  return readWatchlistFromSettings();
+}
+
+async function defaultWriteWatchlist(stars: string[]): Promise<WatchlistWriteResult> {
+  return writeWatchlistToSettings(stars);
+}
+
 const DEFAULT_RUNTIME_DEPS: QuotaRuntimeDeps = {
   fetchProviderConnections: defaultFetchProviderConnections,
   fetchProviderQuota: defaultFetchProviderQuota,
@@ -210,6 +251,9 @@ const DEFAULT_RUNTIME_DEPS: QuotaRuntimeDeps = {
   readPreferences: defaultReadPreferences,
   readCache: defaultReadCache,
   writeCache: defaultWriteCache,
+  readWatchlist: defaultReadWatchlist,
+  writeWatchlist: defaultWriteWatchlist,
+  writeWatchSnapshot: defaultWriteWatchSnapshot,
   now: () => Date.now(),
   intervalMs: QUICK_PANEL_QUOTA_REFRESH_MS,
 };
@@ -229,6 +273,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
   const lastAttemptAt = new Map<string, number>();
   let state: QuotaRuntimeState = {
     accounts: [],
+    stars: [],
+    watchScope: resolveWatchScope([], []),
+    lowest: computeLowestRemaining([]),
     loaded: false,
     refreshing: false,
     failed: false,
@@ -241,6 +288,30 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
   let inFlight: Promise<void> | null = null;
   let abortController: AbortController | null = null;
   let generation = 0;
+  let stars: string[] = [];
+
+  /** Recompute the watch scope and lowest quota from the current accounts */
+  const applyWatchScope = (accounts: QuotaItemView[], nextStars: string[]) => {
+    const watchScope = resolveWatchScope(
+      accounts.map((account) => toWatchlistItem(account)),
+      nextStars,
+    );
+    return { stars: nextStars, watchScope, lowest: computeLowestRemaining(watchScope.watched) };
+  };
+
+  /** Publish the reminder inputs so the overview never queries providers itself */
+  const publishSnapshot = (accounts: QuotaItemView[]) => {
+    const entries: ReminderInput[] = accounts.map((account) => ({
+      ...toWatchlistItem(account),
+      providerLabel: account.providerLabel,
+      accountLabel: account.accountLabel,
+    }));
+    try {
+      deps.writeWatchSnapshot(entries);
+    } catch {
+      // The overview simply shows no reminders when the snapshot cannot be stored
+    }
+  };
 
   const setState = (patch: Partial<QuotaRuntimeState>) => {
     state = { ...state, ...patch };
@@ -266,6 +337,14 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       }
     } catch {
       // Masking defaults to on when preferences cannot be read
+    }
+    if (isStale()) return;
+
+    // Stars are shared with the main window, so they are re-read on every load
+    try {
+      stars = await deps.readWatchlist(signal);
+    } catch {
+      // A failed read keeps the last known stars so the scope never widens by accident
     }
     if (isStale()) return;
 
@@ -401,8 +480,10 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       };
     });
     const accounts = sortQuotaItems(buildQuotaItems(inputs));
+    publishSnapshot(accounts);
     setState({
       accounts,
+      ...applyWatchScope(accounts, stars),
       loaded: true,
       refreshing: false,
       failed: anyFailed,
@@ -462,6 +543,16 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     return load(manual ? "manual" : "auto");
   };
 
+  const toggleStar = async (id: string): Promise<WatchlistWriteResult> => {
+    const next = toggleStarInList(stars, id);
+    const result = await deps.writeWatchlist(next);
+    if (!result.ok) return result;
+    stars = result.stars;
+    publishSnapshot(state.accounts);
+    setState(applyWatchScope(state.accounts, stars));
+    return result;
+  };
+
   const clear = () => {
     stop();
     cache = {};
@@ -473,8 +564,17 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     } catch {
       // Cache cleanup is best-effort
     }
+    // A locked session must not leak quota values into the overview
+    try {
+      deps.writeWatchSnapshot([]);
+    } catch {
+      // Best-effort cleanup, same as the quota cache above
+    }
     setState({
       accounts: [],
+      // Stars are persisted preferences, not session data, so a locked session
+      // keeps the scope while dropping every visible quota value
+      ...applyWatchScope([], stars),
       loaded: false,
       refreshing: false,
       failed: false,
@@ -494,6 +594,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     start,
     stop,
     refresh,
+    toggleStar,
     clear,
     dispose: () => {
       stop();

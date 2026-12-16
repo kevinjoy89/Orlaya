@@ -31,6 +31,7 @@ export function QuotaSection({
 }: QuotaSectionProps) {
   const [runtime] = useState<QuotaRuntime>(() => createQuotaRuntime());
   const state = useSyncExternalStore(runtime.subscribe, runtime.getState, runtime.getState);
+  const [starError, setStarError] = useState(false);
   const enabled = active && visible && sessionStatus === "ready";
 
   useEffect(() => {
@@ -59,10 +60,19 @@ export function QuotaSection({
     onOpenMain("quota");
   }, [onOpenMain]);
 
+  const onToggleStar = useCallback((id: string) => {
+    void runtime.toggleStar(id).then((result) => {
+      setStarError(!result.ok);
+    });
+  }, [runtime]);
+
   return (
     <QuotaView
       locale={locale}
       accounts={state.accounts}
+      stars={state.stars}
+      onToggleStar={onToggleStar}
+      starError={starError}
       masked={state.maskAccountInfo}
       loading={!state.loaded}
       failed={state.failed}

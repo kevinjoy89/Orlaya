@@ -40,6 +40,10 @@ fn main() {
             "quick_panel_hide",
             "quick_panel_open_main",
             "quick_panel_tray_defaults",
+            "quick_panel_pin_state",
+            "quick_panel_set_pinned",
+            "quick_panel_start_drag",
+            "quick_panel_set_content_height",
             // 测速引擎（speedtest 模块）
             "speedtest_run",
             "speedtest_abort",

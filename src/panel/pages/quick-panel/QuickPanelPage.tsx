@@ -9,6 +9,7 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
+import { useQuickPanelContentHeight, useQuickPanelWindow } from "./useQuickPanelWindow";
 
 /** Event dispatched by the shell whenever the reused window is shown again. */
 export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
@@ -28,6 +29,9 @@ export function QuickPanelPage() {
   });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   const mainRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
+  useQuickPanelContentHeight(panelRef);
 
   const collapse = useCallback(() => {
     quickPanelBridge.hide().catch(() => {});
@@ -85,6 +89,10 @@ export function QuickPanelPage() {
       }}
       onOpenMain={openMain}
       mainRef={mainRef}
+      pinned={pinned}
+      onTogglePin={togglePin}
+      onHeaderPointerDown={onHeaderPointerDown}
+      panelRef={panelRef}
     >
       {activeTab === "overview" ? (
         <OverviewPage

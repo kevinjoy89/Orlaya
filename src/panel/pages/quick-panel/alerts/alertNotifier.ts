@@ -57,6 +57,13 @@ export interface AlertNotifier {
   observe: (inputs: AlertInputs) => Promise<void>;
   /** Whether notifications are currently enabled in the shell */
   isEnabled: () => boolean;
+  /**
+   * Forget the cached preference so the next observation re-reads it.
+   *
+   * The main window writes the switch, and this window cannot see that write;
+   * the settings event is what tells it to look again.
+   */
+  reloadPreference: () => void;
 }
 
 const defaultBridge: AlertNotifyBridge = {
@@ -149,5 +156,8 @@ export function createAlertNotifier(options: AlertNotifierOptions = {}): AlertNo
   return {
     observe,
     isEnabled: () => enabled === true,
+    reloadPreference: () => {
+      enabled = null;
+    },
   };
 }

@@ -29,7 +29,7 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
-import { useQuickPanelRefresh } from "./useQuickPanelRefresh";
+import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
 import { UsagePage } from "./usage/UsagePage";
 import { UsageTopModels } from "./usage/UsageTopModels";
@@ -271,6 +271,18 @@ export function QuickPanelPage() {
   useEffect(() => {
     void notifier.observe(alertInputs);
   }, [notifier, alertInputs.sessionStatus, alertInputs.refreshError, quotaWorstLevel, reminders.watchedCount, routingAlerts]);
+
+  // The switch is written by the main window; this window cannot see that
+  // write, so the shared settings event tells it to re-read the preference
+  useEffect(() => {
+    const reload = () => notifier.reloadPreference();
+    window.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+    return () => {
+      window.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+    };
+  }, [notifier]);
 
   const port = typeof window !== "undefined" ? Number(window.location.port) || undefined : undefined;
 

@@ -136,6 +136,33 @@ describe("alert notifier", () => {
     await expect(notifier.observe(inputs({ sessionStatus: "offline" }))).resolves.toBeUndefined();
   });
 
+  it("re-reads the preference when told, so a switch changed in the main window applies", async () => {
+    let enabled = false;
+    const sent: unknown[] = [];
+    const notifier = createAlertNotifier({
+      bridge: bridge({
+        preference: () =>
+          Promise.resolve({ enabled, permissionAsked: true, permission: "granted" }),
+        alert: (request) => {
+          sent.push(request);
+          return Promise.resolve({ outcome: "sent", permission: "granted" });
+        },
+      }),
+      locale: () => "en",
+    });
+    await notifier.observe(inputs({ sessionStatus: "offline" }));
+    expect(sent).toHaveLength(0);
+    expect(notifier.isEnabled()).toBe(false);
+
+    // The user turns the switch on in the main window; the panel is told to
+    // look again instead of polling the shell
+    enabled = true;
+    notifier.reloadPreference();
+    await notifier.observe(inputs({ sessionStatus: "offline" }));
+    expect(notifier.isEnabled()).toBe(true);
+    expect(sent).toHaveLength(1);
+  });
+
   it("asks for the permission once when it is enabled but never asked", async () => {
     let asks = 0;
     const notifier = createAlertNotifier({

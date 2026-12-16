@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
+import { RoutingPage } from "./RoutingPage";
 import { quickPanelBridge } from "./bridge";
 import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
@@ -93,6 +94,12 @@ export function QuickPanelPage() {
           onSelectPeriod={overview.selectPeriod}
           onRetry={() => void overview.retry()}
           onOpenUsage={openUsage}
+        />
+      ) : activeTab === "routing" ? (
+        <RoutingPage
+          locale={locale}
+          onOpenDetails={() => openMain("routing")}
+          onUnauthorized={() => void refresh()}
         />
       ) : undefined}
     </QuickPanelView>

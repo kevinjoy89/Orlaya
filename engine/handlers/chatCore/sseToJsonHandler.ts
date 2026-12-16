@@ -302,9 +302,10 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
       if (onRequestSuccess) await onRequestSuccess();
 
       const usage = jsonResponse.usage || {};
+      const totalLatency = Date.now() - requestStartTime;
       appendLog({ tokens: usage, status: "200 OK" });
-      saveUsageStats({ requestRecorder, provider, model, tokens: reportedUsage, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, silent: true });
-      if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
+      saveUsageStats({ requestRecorder, provider, model, tokens: reportedUsage, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, durationMs: totalLatency, silent: true });
+      if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: totalLatency } }));
 
       // Same cache-inclusive total for the recorded detail, so the DB and the
       // client-facing usage can never disagree.
@@ -313,7 +314,6 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
         + ((usage as any).cache_creation_input_tokens || 0);
       const { msgItem, textContent } = pickAssistantMessageForChatCompletion(jsonResponse.output);
       const reasoningContent = extractReasoningFromResponsesOutput(jsonResponse.output);
-      const totalLatency = Date.now() - requestStartTime;
 
       requestRecorder.saveRequestDetail(buildRequestDetail({
         ...ctx,
@@ -400,11 +400,10 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
     if (onRequestSuccess) await onRequestSuccess();
 
     const usage = (parsed as any).usage || {};
-    appendLog({ tokens: usage, status: "200 OK" });
-    saveUsageStats({ requestRecorder, provider, model, tokens: usage, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, silent: true });
-    if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime } }));
-
     const totalLatency = Date.now() - requestStartTime;
+    appendLog({ tokens: usage, status: "200 OK" });
+    saveUsageStats({ requestRecorder, provider, model, tokens: usage, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, durationMs: totalLatency, silent: true });
+    if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: totalLatency } }));
     requestRecorder.saveRequestDetail(buildRequestDetail({
       ...ctx,
       latency: { ttft: totalLatency, total: totalLatency },

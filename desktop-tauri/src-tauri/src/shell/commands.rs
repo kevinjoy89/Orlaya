@@ -46,6 +46,7 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "trayUsagePeriod",
     "trayUsageInterval",
     "trayUsageSource",
+    "trayMetric",
     "agentUsageEnabled",
     "trayLeftClickAction",
     "quickPanelDefaultPage",
@@ -67,7 +68,8 @@ pub async fn shell_set_settings(
     let is_tray_usage = key == "trayUsageEnabled"
         || key == "trayUsagePeriod"
         || key == "trayUsageInterval"
-        || key == "trayUsageSource";
+        || key == "trayUsageSource"
+        || key == "trayMetric";
     let is_agent_usage = key == "agentUsageEnabled";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;

@@ -17,6 +17,7 @@
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
  *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
  *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, main window section=tray
+ *   A9 tray-metric           drives the menu bar metric → icon clears, each metric keeps its own shape
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -251,6 +252,19 @@ const SCENARIOS = [
       "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
       "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
       "[selftest][quick-panel-settings] DONE passed=3 failed=0",
+    ],
+  },
+  {
+    id: "A9", selftest: "tray-metric", sigterm: true,
+    title: "tray-metric: the macOS menu bar title follows the selected metric and clears instead of showing an unavailable zero",
+    expect: [
+      "[selftest][tray-metric] PASS icon-clears-the-title",
+      "[selftest][tray-metric] PASS tokens-renders-its-own-shape",
+      "[selftest][tray-metric] PASS cost-renders-its-own-shape",
+      "[selftest][tray-metric] PASS requests-renders-its-own-shape",
+      "[selftest][tray-metric] PASS lowestQuota-renders-its-own-shape",
+      "[selftest][tray-metric] PASS restored-icon-only",
+      "[selftest][tray-metric] DONE passed=6 failed=0",
     ],
   },
 ];

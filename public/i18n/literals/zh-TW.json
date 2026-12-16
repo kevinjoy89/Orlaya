@@ -3314,5 +3314,12 @@
   "15 s": "15 秒",
   "30 s": "30 秒",
   "60 s": "60 秒",
-  "The menu bar keeps its own refresh interval": "選單列保留獨立的重新整理間隔設定"
+  "The menu bar keeps its own refresh interval": "選單列保留獨立的重新整理間隔設定",
+  "Icon only": "僅圖示",
+  "Total tokens": "總 Token",
+  "Reference cost": "參考成本",
+  "Lowest remaining quota": "最低剩餘額度",
+  "Menu bar metric": "選單列指標",
+  "What the menu bar shows next to the icon": "選單列圖示旁顯示什麼",
+  "Manage watched quotas ›": "管理關注額度 ›"
 }

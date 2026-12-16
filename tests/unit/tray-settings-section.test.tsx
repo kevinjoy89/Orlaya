@@ -57,14 +57,17 @@ describe("菜单栏与托盘分段的导航位置", () => {
 describe("后续工单的预留分区", () => {
   it("本段的分区顺序固定，且预留分区不渲染任何控件", () => {
     const groups = [...TRAY_GROUPS];
-    expect(groups).toEqual(["leftClick", "trayUsage", "quickPanel"]);
+    // metrics 已由本工单并入实现分区，顺序固定为左键行为 → 菜单栏指标 →
+    // 托盘用量 → 快捷面板，后来的工单不会打乱既有分区
+    expect(groups).toEqual(["leftClick", "metrics", "trayUsage", "quickPanel"]);
     // 预留分区只占位置：源码里不得出现它们的渲染块
     for (const reserved of TRAY_RESERVED_GROUPS) {
       expect(groups, `${reserved} 不应已并入实现分区`).not.toContain(reserved);
     }
     const source = read("src/shared/components/settings/TraySettings.tsx");
     // 占位不落成假开关：源码里没有以预留分区命名的 Row/Switch 文案
-    for (const fake of ["Global shortcut", "Menu bar metric", "System notification"]) {
+    // （「Menu bar metric」已由本工单实现，故不在假开关清单里）
+    for (const fake of ["Global shortcut", "System notification"]) {
       expect(source, `不应提前实现 ${fake}`).not.toContain(fake);
     }
   });

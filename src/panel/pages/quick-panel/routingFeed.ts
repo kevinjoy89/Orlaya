@@ -39,6 +39,7 @@ export interface RoutingFeedEnvironment {
 }
 
 const SHOWN_EVENT = "orlaya:quick-panel-shown";
+const HIDDEN_EVENT = "orlaya:quick-panel-hidden";
 
 type FetchResult =
   | { kind: "snapshot"; snapshot: QuickPanelRoutingSnapshot }
@@ -208,12 +209,21 @@ export class QuickPanelRoutingFeed {
     this.sync();
   };
 
+  // The shell dispatches this when the reused window is collapsed; closing the
+  // stream here is what keeps the routing tab free of background subscriptions
+  private onHidden = (): void => {
+    if (!this.attached) return;
+    this.closeSource();
+    if (this.state.status !== "locked") this.setState({ status: "idle" });
+  };
+
   /** Start listening to lifecycle events and subscribe while visible. */
   attach(): void {
     if (this.attached) return;
     this.attached = true;
     this.resolveDocument()?.addEventListener("visibilitychange", this.onVisibility);
     this.resolveWindow()?.addEventListener(SHOWN_EVENT, this.onShown);
+    this.resolveWindow()?.addEventListener(HIDDEN_EVENT, this.onHidden);
     this.sync();
   }
 
@@ -223,6 +233,7 @@ export class QuickPanelRoutingFeed {
     this.attached = false;
     this.resolveDocument()?.removeEventListener("visibilitychange", this.onVisibility);
     this.resolveWindow()?.removeEventListener(SHOWN_EVENT, this.onShown);
+    this.resolveWindow()?.removeEventListener(HIDDEN_EVENT, this.onHidden);
     this.closeSource();
     if (this.state.status !== "locked") this.setState({ status: "idle" });
   }

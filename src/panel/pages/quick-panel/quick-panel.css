@@ -337,6 +337,20 @@ html.dark .fill-\[\#3b8d6f\] {
   white-space: nowrap;
 }
 
+/* The last successful update keeps its place even after a failed refresh, so
+   the failure note sits beside it instead of replacing it. */
+.qp-stamp-failure {
+  flex: none;
+  color: var(--qp-warn);
+  white-space: nowrap;
+}
+
+.qp-footer-refresh {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
 .qp-link {
   padding: 2px 0;
   border: 0;

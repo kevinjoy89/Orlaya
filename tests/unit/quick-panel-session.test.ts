@@ -31,7 +31,8 @@ describe("quick panel session probe", () => {
       return { ok: true, json: async () => ({ authenticated: true, requireLogin: true }) };
     });
     const result = await probeQuickPanel(fetchImpl as any);
-    expect(result).toEqual({ status: "ready" });
+    expect(result).toMatchObject({ status: "ready" });
+    expect(result.identity).toMatch(/^user:/);
     expect(calls[0][0]).toBe("/api/auth/status");
     expect(calls[0][1].cache).toBe("no-store");
     expect(calls[0][1].credentials).toBe("same-origin");
@@ -42,26 +43,26 @@ describe("quick panel session probe", () => {
       ok: true,
       json: async () => ({ authenticated: false, requireLogin: true }),
     }));
-    await expect(probeQuickPanel(fetchImpl as any)).resolves.toEqual({ status: "locked" });
+    await expect(probeQuickPanel(fetchImpl as any)).resolves.toMatchObject({ status: "locked" });
   });
 
   it("reports offline when the gateway cannot be reached", async () => {
     const fetchImpl = vi.fn(async () => {
       throw new TypeError("fetch failed");
     });
-    await expect(probeQuickPanel(fetchImpl as any)).resolves.toEqual({ status: "offline" });
+    await expect(probeQuickPanel(fetchImpl as any)).resolves.toMatchObject({ status: "offline" });
   });
 
   it("reports offline for a non-ok or unreadable gateway answer", async () => {
     const notOk = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
-    await expect(probeQuickPanel(notOk as any)).resolves.toEqual({ status: "offline" });
+    await expect(probeQuickPanel(notOk as any)).resolves.toMatchObject({ status: "offline" });
     const broken = vi.fn(async () => ({
       ok: true,
       json: async () => {
         throw new SyntaxError("bad json");
       },
     }));
-    await expect(probeQuickPanel(broken as any)).resolves.toEqual({ status: "offline" });
+    await expect(probeQuickPanel(broken as any)).resolves.toMatchObject({ status: "offline" });
   });
 });
 

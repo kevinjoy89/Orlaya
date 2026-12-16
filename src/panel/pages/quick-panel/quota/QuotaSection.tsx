@@ -4,6 +4,25 @@ import type { QuickPanelStatus } from "../session";
 import { QuotaView } from "./QuotaView";
 import { QUICK_PANEL_REFRESH_EVENT } from "./events";
 import { createQuotaRuntime, type QuotaRuntime } from "./runtime";
+import { resolveTabPolling } from "../refresh/tabPolling";
+
+/**
+ * Decide whether the quota runtime may poll.
+ *
+ * Dedicated polling is allowed only while the quota tab is active, the reused
+ * window is visible and the session is ready; collapsing the panel or leaving
+ * the tab stops every quota request.
+ *
+ * @param props Tab activity, window visibility and session status
+ * @return True when the runtime should run
+ */
+export function resolveQuotaEnabled(props: {
+  active: boolean;
+  visible: boolean;
+  sessionStatus: QuickPanelStatus;
+}): boolean {
+  return resolveTabPolling(props);
+}
 
 export interface QuotaSectionProps {
   locale: QuickPanelLocale;
@@ -32,7 +51,7 @@ export function QuotaSection({
   const [runtime] = useState<QuotaRuntime>(() => createQuotaRuntime());
   const state = useSyncExternalStore(runtime.subscribe, runtime.getState, runtime.getState);
   const [starError, setStarError] = useState(false);
-  const enabled = active && visible && sessionStatus === "ready";
+  const enabled = resolveQuotaEnabled({ active, visible, sessionStatus });
 
   useEffect(() => {
     if (!enabled) {

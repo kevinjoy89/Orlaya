@@ -46,6 +46,7 @@ mod selftest;
 mod settings_contract;
 mod signals;
 mod tray;
+mod tray_click;
 mod tray_usage;
 pub mod agent_usage;
 mod window;
@@ -74,8 +75,9 @@ pub const TRAY_ID: &str = "orlaya-tray";
 pub struct ShellState {
     /// 是否正在退出（对齐 `main.js:41` 的 `quitting`）：为真时关窗不再 prevent。
     quitting: AtomicBool,
-    /// 托盘左键上次点击时刻（macOS/Linux 的双击判定用；Windows 走原生 DoubleClick）。
-    pub last_tray_left_click: Mutex<Option<Instant>>,
+    /// Tray click arbitration state: turns raw left-button events into at most
+    /// one resolved gesture per physical action.
+    pub tray_click: Mutex<tray_click::TrayClickArbiter>,
     /// webview 缩放倍率（webview 没有 zoom getter，只能自己记账）。
     pub zoom: Mutex<f64>,
     /// 面板尚未加载完时暂存的 `shell:open-settings` 载荷（对齐 Electron 的
@@ -102,7 +104,7 @@ impl ShellState {
         let explicit = explicit_locale(app);
         Self {
             quitting: AtomicBool::new(false),
-            last_tray_left_click: Mutex::new(None),
+            tray_click: Mutex::new(tray_click::TrayClickArbiter::default()),
             zoom: Mutex::new(1.0),
             pending_open: Mutex::new(None),
             locale: Mutex::new(resolve_app_locale(explicit, i18n::system_locale())),

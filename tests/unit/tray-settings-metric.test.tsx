@@ -62,8 +62,16 @@ describe("菜单栏指标分区", () => {
   it("metrics 已并入实现分区，不再是预留占位", () => {
     expect([...TRAY_GROUPS]).toContain("metrics");
     expect([...TRAY_RESERVED_GROUPS]).not.toContain("metrics");
-    // 分区顺序固定：左键行为、菜单栏指标、托盘用量、快捷面板
-    expect([...TRAY_GROUPS]).toEqual(["leftClick", "metrics", "trayUsage", "quickPanel"]);
+    // 分区顺序固定：左键行为、菜单栏指标、托盘用量、快捷面板。本段后续还会
+    // 追加新分区（全局快捷键已在末尾），因此断言前四项的前缀而不是整表长度
+    expect([...TRAY_GROUPS].slice(0, 4)).toEqual([
+      "leftClick",
+      "metrics",
+      "trayUsage",
+      "quickPanel",
+    ]);
+    // 新分区只能追加在末尾，不能插到指标之前打乱既有顺序
+    expect([...TRAY_GROUPS].indexOf("metrics")).toBe(1);
   });
 
   it("macOS 渲染五个选项并选中当前指标", () => {

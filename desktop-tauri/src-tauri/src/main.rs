@@ -105,7 +105,10 @@ fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resul
             .permission("allow-quick-panel-pin-state")
             .permission("allow-quick-panel-set-pinned")
             .permission("allow-quick-panel-start-drag")
-            .permission("allow-quick-panel-set-content-height"),
+            .permission("allow-quick-panel-set-content-height")
+            .permission("allow-quick-panel-notify-preference")
+            .permission("allow-quick-panel-notify-request-permission")
+            .permission("allow-quick-panel-notify-alert"),
     )
 }
 
@@ -148,6 +151,10 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         // 原生对话框：供 shell 的「检查更新…」结果提示（updater 保持无 UI）
         .plugin(tauri_plugin_dialog::init())
+        // System notifications for the quick panel anomaly alerts. The plugin
+        // owns the per-platform API; the shell decides *what* to send and
+        // whether the permission allows it (see shell::notify).
+        .plugin(tauri_plugin_notification::init())
         // ⚠️ 全应用**只能有一处** invoke_handler：tauri-2.12.1/src/app.rs:1727 是
         // `self.invoke_handler = Box::new(..)`（**覆盖式**）——shell 与 updater 各调一次，
         // 后一个会把前一批命令整批静默丢掉（面板只看到 Command not found）。因此在这里合并。
@@ -166,6 +173,9 @@ fn main() {
             shell::quick_panel::quick_panel_set_pinned,
             shell::quick_panel::quick_panel_start_drag,
             shell::quick_panel::quick_panel_set_content_height,
+            shell::notify::quick_panel_notify_preference,
+            shell::notify::quick_panel_notify_request_permission,
+            shell::notify::quick_panel_notify_alert,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,

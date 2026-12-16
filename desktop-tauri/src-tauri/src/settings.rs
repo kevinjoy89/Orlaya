@@ -90,6 +90,16 @@ pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
 /// for the whole machine, so it must be an explicit user choice.
 pub const DEFAULT_QUICK_PANEL_SHORTCUT: &str = "";
 
+/// Quick panel anomaly notifications. Off by default: an OS notification is
+/// intrusive and survives outside the app, so it has to be an explicit choice.
+pub const DEFAULT_QUICK_PANEL_NOTIFICATIONS: bool = false;
+
+/// Whether the OS notification permission prompt has already been shown.
+///
+/// Recorded so a refusal is not re-prompted on every launch: macOS ignores the
+/// repeat prompt, so asking again would look like the switch does nothing.
+pub const DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED: bool = false;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
     #[serde(rename = "closeAction")]
@@ -143,6 +153,12 @@ pub struct ShellSettings {
     /// (`Ctrl+Shift+O`); an empty string means unbound.
     #[serde(rename = "quickPanelShortcut")]
     pub quick_panel_shortcut: String,
+    /// Whether anomaly notifications are delivered by the OS (default false).
+    #[serde(rename = "quickPanelNotifications")]
+    pub quick_panel_notifications: bool,
+    /// Whether the OS notification permission prompt has already been shown.
+    #[serde(rename = "quickPanelNotifyPermissionAsked")]
+    pub quick_panel_notify_permission_asked: bool,
 }
 
 impl Default for ShellSettings {
@@ -166,6 +182,8 @@ impl Default for ShellSettings {
             quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
             quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
             quick_panel_shortcut: DEFAULT_QUICK_PANEL_SHORTCUT.to_string(),
+            quick_panel_notifications: DEFAULT_QUICK_PANEL_NOTIFICATIONS,
+            quick_panel_notify_permission_asked: DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED,
         }
     }
 }
@@ -331,6 +349,16 @@ pub fn normalize(raw: &Value) -> ShellSettings {
         // "did the binding change?" answers wrong and the panel shows a stale
         // value. Unparsable input falls back to unbound, never to a guess.
         quick_panel_shortcut: canonical_shortcut(map),
+        quick_panel_notifications: bool_value(
+            map,
+            "quickPanelNotifications",
+            base.quick_panel_notifications,
+        ),
+        quick_panel_notify_permission_asked: bool_value(
+            map,
+            "quickPanelNotifyPermissionAsked",
+            base.quick_panel_notify_permission_asked,
+        ),
     };
     next.tray_usage_enabled = next.tray_metric != "icon";
     next

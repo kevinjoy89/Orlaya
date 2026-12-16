@@ -21,6 +21,8 @@
 
 use std::sync::Mutex;
 
+use tauri::Manager;
+
 use serde::{Deserialize, Serialize};
 
 use super::i18n::Locale;
@@ -41,12 +43,23 @@ fn ladder(kind: &str) -> Option<&'static [&'static str]> {
     }
 }
 
+/// Whether `kind` is one of the tracked anomaly kinds.
+///
+/// @param kind Candidate anomaly kind
+/// @return True when the kind has a severity ladder
+pub fn is_alert_kind(kind: &str) -> bool {
+    ALERT_KINDS.contains(&kind)
+}
+
 /// Position of `level` inside its kind's ladder.
 ///
 /// `None` means the pair is not a real anomaly: the kind is unknown, the level
 /// belongs to another kind, or the level is the baseline (which is never
 /// notified because it is not an anomaly at all).
 pub fn escalation_rank(kind: &str, level: &str) -> Option<usize> {
+    if !is_alert_kind(kind) {
+        return None;
+    }
     let ladder = ladder(kind)?;
     let index = ladder.iter().position(|candidate| *candidate == level)?;
     if index == 0 {
@@ -330,7 +343,7 @@ fn platform_permission(request_prompt: bool) -> NotifyPermission {
     };
     use std::sync::mpsc;
 
-    let center = unsafe { UNUserNotificationCenter::currentNotificationCenter() };
+    let center = UNUserNotificationCenter::currentNotificationCenter();
 
     if request_prompt {
         // The prompt is asynchronous: block this worker thread until the user
@@ -345,12 +358,10 @@ fn platform_permission(request_prompt: bool) -> NotifyPermission {
                     let _ = tx.send(granted.as_bool());
                 },
             );
-        unsafe {
-            center.requestAuthorizationWithOptions_completionHandler(
-                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-                &handler,
-            );
-        }
+        center.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            &handler,
+        );
         return match rx.recv_timeout(std::time::Duration::from_secs(120)) {
             Ok(true) => NotifyPermission::Granted,
             Ok(false) => NotifyPermission::Denied,
@@ -366,9 +377,7 @@ fn platform_permission(request_prompt: bool) -> NotifyPermission {
                 let _ = tx.send(status);
             },
         );
-    unsafe {
-        center.getNotificationSettingsWithCompletionHandler(&handler);
-    }
+    center.getNotificationSettingsWithCompletionHandler(&handler);
     match rx.recv_timeout(std::time::Duration::from_secs(10)) {
         Ok(status) if status == UNAuthorizationStatus::Authorized => NotifyPermission::Granted,
         Ok(status) if status == UNAuthorizationStatus::Provisional => NotifyPermission::Granted,
@@ -389,6 +398,184 @@ fn platform_permission(request_prompt: bool) -> NotifyPermission {
 #[cfg(not(target_os = "macos"))]
 fn platform_permission(_request_prompt: bool) -> NotifyPermission {
     NotifyPermission::Granted
+}
+
+/// Notification preference as the restricted panel may read it.
+///
+/// The panel cannot read the full shell settings (its ACL grants only the
+/// narrow panel commands), so this carries the switch, the prompt record and
+/// the live permission state in one answer.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyPreference {
+    /// Whether the user turned anomaly notifications on
+    pub enabled: bool,
+    /// Whether the OS permission prompt has already been shown
+    pub permission_asked: bool,
+    /// Live permission state, so the settings hint reflects System Settings
+    pub permission: NotifyPermission,
+}
+
+/// Shape the notification preference for the panel.
+///
+/// @param settings Persisted shell settings
+/// @param permission Live permission state read from the platform
+/// @return The preference payload
+pub fn preference_payload(
+    settings: &crate::settings::ShellSettings,
+    permission: NotifyPermission,
+) -> NotifyPreference {
+    NotifyPreference {
+        enabled: settings.quick_panel_notifications,
+        permission_asked: settings.quick_panel_notify_permission_asked,
+        permission,
+    }
+}
+
+/// Payload the quick panel sends for one anomaly observation.
+///
+/// The page reports the anomaly kind, its level and the level of every tracked
+/// kind it observed. Everything the OS sees is derived from those identifiers,
+/// never from page-provided text.
+#[derive(Debug, Clone, Deserialize)]
+pub struct NotifyAlertRequest {
+    /// Anomaly kind: gateway / auth / refresh / routing / quota
+    pub kind: String,
+    /// Level reached for that kind, e.g. "offline" or "depleted"
+    pub level: String,
+    /// Every tracked kind with its level, so a recovery can re-arm the memory
+    #[serde(default)]
+    pub levels: Vec<NotifyLevelPair>,
+}
+
+/// One kind/level pair in the observation payload.
+#[derive(Debug, Clone, Deserialize)]
+pub struct NotifyLevelPair {
+    /// Anomaly kind
+    pub kind: String,
+    /// Level observed for that kind
+    pub level: String,
+}
+
+/// Result of one `quick_panel_notify_alert` call.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotifyAlertResult {
+    /// What happened; the panel only reacts to `denied` and `failed`
+    pub outcome: NotifyOutcome,
+    /// Current permission state so the settings hint stays honest
+    pub permission: NotifyPermission,
+}
+
+/// Fold the request into the (kind, rank) pairs the sink expects.
+///
+/// @param request Observation sent by the panel
+/// @return Every observed kind with its escalation rank (None = baseline)
+fn observed_levels(request: &NotifyAlertRequest) -> Vec<(String, Option<usize>)> {
+    request
+        .levels
+        .iter()
+        .map(|pair| (pair.kind.clone(), escalation_rank(&pair.kind, &pair.level)))
+        .collect()
+}
+
+/// Handle one anomaly observation from the quick panel.
+///
+/// @param sink Notification sink owned by the shell
+/// @param enabled Whether the user turned notifications on
+/// @param locale Locale the notification copy is written in
+/// @param request Observation sent by the panel
+/// @return The outcome and the current permission state
+pub fn handle_alert(
+    sink: &NotificationSink,
+    enabled: bool,
+    locale: Locale,
+    request: &NotifyAlertRequest,
+) -> NotifyAlertResult {
+    let levels = observed_levels(request);
+    let outcome = sink.notify(enabled, locale, &request.kind, &request.level, &levels);
+    NotifyAlertResult {
+        outcome,
+        permission: sink.permission(),
+    }
+}
+
+/// Managed notification sink shared by the IPC commands and the selftest.
+pub struct NotificationState(pub NotificationSink);
+
+impl NotificationState {
+    /// Build the sink over the real platform transport.
+    ///
+    /// @param app Running app handle used for delivery
+    /// @return The managed state
+    pub fn new(app: &tauri::AppHandle<tauri::Wry>) -> Self {
+        Self(NotificationSink::new(Box::new(TauriNotifyTransport::new(app.clone()))))
+    }
+}
+
+/// Read the notification preference for the quick panel.
+///
+/// @param app Running app handle
+/// @return The switch, the prompt record and the live permission state
+#[tauri::command]
+pub fn quick_panel_notify_preference(app: tauri::AppHandle) -> NotifyPreference {
+    let settings = match crate::gateway::resolve_data_dir(&app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
+    };
+    let permission = app
+        .try_state::<NotificationState>()
+        .map(|state| state.0.permission())
+        .unwrap_or(NotifyPermission::Unknown);
+    preference_payload(&settings, permission)
+}
+
+/// Ask the OS for notification permission and record that the prompt was shown.
+///
+/// The record is written only after the platform answered, so a crash during
+/// the prompt leaves the flag unset and the next attempt prompts again instead
+/// of silently doing nothing.
+///
+/// @param app Running app handle
+/// @return The resulting preference payload
+#[tauri::command]
+pub fn quick_panel_notify_request_permission(app: tauri::AppHandle) -> NotifyPreference {
+    let permission = app
+        .try_state::<NotificationState>()
+        .map(|state| state.0.request_permission())
+        .unwrap_or(NotifyPermission::Unknown);
+    let mut settings = crate::settings::ShellSettings::default();
+    if let Ok(data_dir) = crate::gateway::resolve_data_dir(&app) {
+        settings = crate::settings::write(
+            &data_dir,
+            serde_json::json!({"quickPanelNotifyPermissionAsked": true}),
+        );
+    }
+    preference_payload(&settings, permission)
+}
+
+/// Report one anomaly observation from the quick panel.
+///
+/// @param app Running app handle
+/// @param request Anomaly kind, level and the full observation
+/// @return Delivery outcome and the current permission state
+#[tauri::command]
+pub fn quick_panel_notify_alert(
+    app: tauri::AppHandle,
+    request: NotifyAlertRequest,
+) -> NotifyAlertResult {
+    let enabled = match crate::gateway::resolve_data_dir(&app) {
+        Ok(data_dir) => crate::settings::read(&data_dir).quick_panel_notifications,
+        Err(_) => false,
+    };
+    let locale = super::locale(&app);
+    match app.try_state::<NotificationState>() {
+        Some(state) => handle_alert(&state.0, enabled, locale, &request),
+        None => NotifyAlertResult {
+            outcome: NotifyOutcome::Failed,
+            permission: NotifyPermission::Unknown,
+        },
+    }
 }
 
 #[cfg(test)]
@@ -593,6 +780,106 @@ mod tests {
             ),
             NotifyOutcome::Failed
         );
+    }
+
+    fn request(kind: &str, level: &str, pairs: &[(&str, &str)]) -> NotifyAlertRequest {
+        NotifyAlertRequest {
+            kind: kind.to_string(),
+            level: level.to_string(),
+            levels: pairs
+                .iter()
+                .map(|(kind, level)| NotifyLevelPair {
+                    kind: kind.to_string(),
+                    level: level.to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn handle_alert_folds_the_panel_payload_into_the_sink() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        let result = handle_alert(
+            &sink,
+            true,
+            Locale::En,
+            &request("quota", "tight", &[("quota", "tight"), ("routing", "healthy")]),
+        );
+        assert_eq!(result.outcome, NotifyOutcome::Sent);
+        assert_eq!(result.permission, NotifyPermission::Granted);
+
+        // Same observation again: the sink remembers it already notified
+        let repeat = handle_alert(
+            &sink,
+            true,
+            Locale::En,
+            &request("quota", "tight", &[("quota", "tight"), ("routing", "healthy")]),
+        );
+        assert_eq!(repeat.outcome, NotifyOutcome::Duplicate);
+    }
+
+    #[test]
+    fn handle_alert_rearms_after_the_payload_reports_a_recovery() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        let escalated = request("gateway", "offline", &[("gateway", "offline")]);
+        assert_eq!(
+            handle_alert(&sink, true, Locale::En, &escalated).outcome,
+            NotifyOutcome::Sent
+        );
+        // The recovery observation carries the baseline and is not an alert
+        let recovered = request("gateway", "ok", &[("gateway", "ok")]);
+        assert_eq!(
+            handle_alert(&sink, true, Locale::En, &recovered).outcome,
+            NotifyOutcome::NotAnAlert
+        );
+        // The next cycle notifies again
+        assert_eq!(
+            handle_alert(&sink, true, Locale::En, &escalated).outcome,
+            NotifyOutcome::Sent
+        );
+    }
+
+    #[test]
+    fn handle_alert_reports_the_permission_state_with_the_outcome() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::denying()));
+        let result = handle_alert(
+            &sink,
+            true,
+            Locale::En,
+            &request("auth", "expired", &[("auth", "expired")]),
+        );
+        assert_eq!(result.outcome, NotifyOutcome::Denied);
+        assert_eq!(result.permission, NotifyPermission::Denied);
+    }
+
+    #[test]
+    fn handle_alert_ignores_an_unknown_kind_instead_of_forwarding_it() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        let result = handle_alert(
+            &sink,
+            true,
+            Locale::En,
+            &request("bogus", "offline", &[("bogus", "offline")]),
+        );
+        assert_eq!(result.outcome, NotifyOutcome::NotAnAlert);
+    }
+
+    #[test]
+    fn preference_payload_reports_the_switch_and_the_prompt_record() {
+        let settings = crate::settings::normalize(&serde_json::json!({
+            "quickPanelNotifications": true,
+            "quickPanelNotifyPermissionAsked": true,
+        }));
+        let payload = preference_payload(&settings, NotifyPermission::Granted);
+        assert_eq!(payload.enabled, true);
+        assert_eq!(payload.permission_asked, true);
+        assert_eq!(payload.permission, NotifyPermission::Granted);
+
+        let defaults = crate::settings::ShellSettings::default();
+        let off = preference_payload(&defaults, NotifyPermission::Unknown);
+        assert_eq!(off.enabled, false);
+        assert_eq!(off.permission_asked, false);
+        assert_eq!(off.permission, NotifyPermission::Unknown);
     }
 
     #[test]

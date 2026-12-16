@@ -19,6 +19,7 @@ export const USAGE_STRINGS = {
   metric_tokens: { en: "Token", "zh-CN": "Token", "zh-TW": "Token" },
   metric_cost: { en: "Reference cost", "zh-CN": "参考成本", "zh-TW": "參考成本" },
   metric_requests: { en: "Requests", "zh-CN": "请求", "zh-TW": "請求" },
+  metric_records: { en: "Records", "zh-CN": "记录", "zh-TW": "記錄" },
   dimensionLabel: { en: "Ranking", "zh-CN": "排行", "zh-TW": "排行" },
   dimension_model: { en: "Model", "zh-CN": "模型", "zh-TW": "模型" },
   dimension_provider: { en: "Provider", "zh-CN": "供应商", "zh-TW": "供應商" },

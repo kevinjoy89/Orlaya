@@ -26,6 +26,11 @@ const METRIC_KEYS: Record<UsageMetric, UsageStringKey> = {
   requests: "metric_requests",
 };
 
+const LOCAL_METRIC_KEYS: Record<UsageMetric, UsageStringKey> = {
+  ...METRIC_KEYS,
+  requests: "metric_records",
+};
+
 const DIMENSION_KEYS: Record<UsageDimension, UsageStringKey> = {
   model: "dimension_model",
   provider: "dimension_provider",
@@ -239,7 +244,7 @@ export function UsageView({
                   data-metric-option={metric}
                   onClick={() => onSelectMetric(metric)}
                 >
-                  {t(METRIC_KEYS[metric])}
+                  {t((isLocal ? LOCAL_METRIC_KEYS : METRIC_KEYS)[metric])}
                 </button>
               );
             })}

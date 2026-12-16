@@ -3,7 +3,7 @@
 // Starts the usage store only while the tab is active, the window is visible and
 // the session is ready, follows the overview's source and period, and hands the
 // complex filtering off to the main-window usage analytics.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { OverviewPeriod, OverviewSource } from "../overview";
 import type { QuickPanelLocale, QuickPanelTarget } from "../strings";
 import type { QuickPanelStatus } from "../session";
@@ -59,20 +59,16 @@ export function UsagePage({
   );
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const enabled = active && visible && sessionStatus === "ready";
-  const selection = useRef({ source, period });
-
-  useEffect(() => {
-    selection.current = { source, period };
-  }, [source, period]);
-
   useEffect(() => {
     if (!enabled) {
       store.clear();
       return;
     }
-    void store.activate(selection.current);
+    // The overview store owns source and period; this tab follows it so both
+    // surfaces can never show different windows of the same data.
+    void store.activate({ source, period });
     return () => store.clear();
-  }, [enabled, store]);
+  }, [enabled, source, period, store]);
 
   useEffect(() => {
     if (!enabled) return;

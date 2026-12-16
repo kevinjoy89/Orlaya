@@ -177,6 +177,16 @@ function viewProps(overrides: Partial<UsageViewProps> = {}): UsageViewProps {
 const renderView = (overrides: Partial<UsageViewProps> = {}) =>
   renderToStaticMarkup(<UsageView {...viewProps(overrides)} />);
 
+describe("usage page selection ownership", () => {
+  it("follows the shared source and period instead of keeping a private copy", async () => {
+    const source = read("src/panel/pages/quick-panel/usage/UsagePage.tsx");
+    // The overview store stays the single source of truth for source and period.
+    expect(source).toMatch(/onSelectSource/);
+    expect(source).toMatch(/onSelectPeriod/);
+    expect(source).toMatch(/\[enabled, source, period, store\]|\[enabled, store, source, period\]/);
+  });
+});
+
 describe("usage view", () => {
   it("shows the input, output, cached, token and request composition", () => {
     const html = renderView();
@@ -205,6 +215,9 @@ describe("usage view", () => {
     expect(local).toContain('data-dimension-option="tool"');
     expect(local).not.toContain('data-dimension-option="provider"');
     expect(local).toContain("records");
+    // The request metric is named for the source: records for local sessions.
+    expect(local).toContain(">Records<");
+    expect(renderView()).toContain(">Requests<");
   });
 
   it("renders trend bars for every bucket including zero and unpriced ones", () => {

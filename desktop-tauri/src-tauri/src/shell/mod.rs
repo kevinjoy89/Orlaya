@@ -43,6 +43,7 @@ pub(crate) mod quick_panel;
 mod quick_panel_placement;
 mod quick_panel_state;
 mod menus;
+pub(crate) mod notify;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
 #[cfg(test)]

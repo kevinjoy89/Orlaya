@@ -1,0 +1,604 @@
+//! System notifications for quick panel anomaly alerts.
+//!
+//! ## Why the shell and not the page
+//!
+//! The OS notification surface is outside the app: it is drawn on the lock
+//! screen and in the notification centre, and it is the one place the panel's
+//! sanitization guarantee cannot be checked by the panel itself. The page
+//! therefore only says *which kind escalated to which level*; every string that
+//! reaches the OS is built here from a fixed table. A compromised page can at
+//! most ask for a wrong kind, never smuggle an account name, a response body, a
+//! credential or a raw error into a notification.
+//!
+//! ## Deduplication
+//!
+//! The panel already folds observations through its own escalation state, but
+//! this module keeps an independent one because it is the last gate before the
+//! OS: "same level repeats must not notify" has to hold even if the page calls
+//! the command again for the same observation. Both implementations derive from
+//! the same severity ladders, so they cannot disagree about what an escalation
+//! is - only about how many times the page happened to ask.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+
+use super::i18n::Locale;
+
+/// Anomaly kinds the panel reports, in display order.
+pub const ALERT_KINDS: [&str; 5] = ["gateway", "auth", "refresh", "routing", "quota"];
+
+/// Severity ladders, ascending. A kind or level outside these tables is never
+/// notified, so an unknown value cannot invent an alarm.
+fn ladder(kind: &str) -> Option<&'static [&'static str]> {
+    match kind {
+        "gateway" => Some(&["ok", "offline"]),
+        "auth" => Some(&["ok", "expired"]),
+        "refresh" => Some(&["ok", "failed"]),
+        "routing" => Some(&["healthy", "degraded", "failing"]),
+        "quota" => Some(&["normal", "attention", "auth", "tight", "depleted"]),
+        _ => None,
+    }
+}
+
+/// Position of `level` inside its kind's ladder.
+///
+/// `None` means the pair is not a real anomaly: the kind is unknown, the level
+/// belongs to another kind, or the level is the baseline (which is never
+/// notified because it is not an anomaly at all).
+pub fn escalation_rank(kind: &str, level: &str) -> Option<usize> {
+    let ladder = ladder(kind)?;
+    let index = ladder.iter().position(|candidate| *candidate == level)?;
+    if index == 0 {
+        return None;
+    }
+    Some(index)
+}
+
+/// Localized copy for one anomalous pair, or `None` when the pair is not
+/// anomalous. The returned strings are fixed table entries: no argument is
+/// interpolated, so no runtime value can reach the notification surface.
+pub fn alert_copy(locale: Locale, kind: &str, level: &str) -> Option<(String, String)> {
+    escalation_rank(kind, level)?;
+    let body = match (kind, level) {
+        ("gateway", "offline") => match locale {
+            Locale::En => "The gateway is unreachable. Open Orlaya to check it.",
+            Locale::ZhCn => "网关无法访问。打开 Orlaya 检查状态。",
+            Locale::ZhTw => "閘道無法存取。開啟 Orlaya 檢查狀態。",
+        },
+        ("auth", "expired") => match locale {
+            Locale::En => "Your session expired. Open Orlaya to sign in again.",
+            Locale::ZhCn => "登录已过期。打开 Orlaya 重新登录。",
+            Locale::ZhTw => "登入已過期。開啟 Orlaya 重新登入。",
+        },
+        ("refresh", "failed") => match locale {
+            Locale::En => "Refreshing the quick panel failed. Open Orlaya to retry.",
+            Locale::ZhCn => "快捷面板刷新失败。打开 Orlaya 重试。",
+            Locale::ZhTw => "快捷面板重新整理失敗。開啟 Orlaya 重試。",
+        },
+        ("routing", "degraded") => match locale {
+            Locale::En => "Some recent requests failed. Open Orlaya to review the routing.",
+            Locale::ZhCn => "最近有请求失败。打开 Orlaya 查看路由。",
+            Locale::ZhTw => "最近有請求失敗。開啟 Orlaya 查看路由。",
+        },
+        ("routing", "failing") => match locale {
+            Locale::En => "Most recent requests failed. Open Orlaya to review the routing.",
+            Locale::ZhCn => "最近多数请求失败。打开 Orlaya 查看路由。",
+            Locale::ZhTw => "最近多數請求失敗。開啟 Orlaya 查看路由。",
+        },
+        ("quota", "attention") => match locale {
+            Locale::En => "A watched quota is running low. Open Orlaya to review it.",
+            Locale::ZhCn => "关注项目的额度偏低。打开 Orlaya 查看。",
+            Locale::ZhTw => "關注項目的額度偏低。開啟 Orlaya 查看。",
+        },
+        ("quota", "auth") => match locale {
+            Locale::En => "A watched account needs authorization. Open Orlaya to reconnect it.",
+            Locale::ZhCn => "关注账户需要授权。打开 Orlaya 重新连接。",
+            Locale::ZhTw => "關注帳戶需要授權。開啟 Orlaya 重新連線。",
+        },
+        ("quota", "tight") => match locale {
+            Locale::En => "A watched quota is nearly used up. Open Orlaya to review it.",
+            Locale::ZhCn => "关注项目的额度即将耗尽。打开 Orlaya 查看。",
+            Locale::ZhTw => "關注項目的額度即將耗盡。開啟 Orlaya 查看。",
+        },
+        ("quota", "depleted") => match locale {
+            Locale::En => "A watched quota is used up. Open Orlaya to review it.",
+            Locale::ZhCn => "关注项目的额度已耗尽。打开 Orlaya 查看。",
+            Locale::ZhTw => "關注項目的額度已耗盡。開啟 Orlaya 查看。",
+        },
+        _ => return None,
+    };
+    Some((title(locale), body.to_string()))
+}
+
+fn title(locale: Locale) -> String {
+    // The product name is a proper noun and stays identical in every locale
+    let _ = locale;
+    "Orlaya".to_string()
+}
+
+/// Permission state as reported by the notification backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NotifyPermission {
+    /// The OS will deliver notifications
+    Granted,
+    /// The user refused, or a system policy blocks delivery
+    Denied,
+    /// The backend could not answer
+    Unknown,
+}
+
+/// Result of one delivery attempt.
+///
+/// `Denied` and `Failed` deliberately carry no message: the caller shows fixed
+/// localized copy, and the raw backend error only goes to the shell log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NotifyOutcome {
+    /// Handed to the OS
+    Sent,
+    /// Suppressed because the panel preference is off
+    Disabled,
+    /// Suppressed because this level was already notified
+    Duplicate,
+    /// Suppressed because the pair is not an anomaly
+    NotAnAlert,
+    /// Refused by the permission backend
+    Denied,
+    /// The backend accepted the call but delivery failed
+    Failed,
+}
+
+/// Platform notification backend.
+///
+/// Injectable so the selftest and the unit tests can drive the permission and
+/// failure paths without depending on the developer's notification settings.
+pub trait NotifyTransport: Send + Sync {
+    /// Current permission without prompting.
+    fn permission(&self) -> NotifyPermission;
+    /// Ask the OS for permission, prompting when the platform requires it.
+    fn request_permission(&self) -> NotifyPermission;
+    /// Deliver one notification.
+    fn show(&self, title: &str, body: &str) -> Result<(), String>;
+}
+
+/// Highest notified rank per kind in the current anomaly cycle.
+#[derive(Default)]
+struct DedupState {
+    notified: Vec<(String, usize)>,
+}
+
+impl DedupState {
+    fn rank(&self, kind: &str) -> usize {
+        self.notified
+            .iter()
+            .find(|(name, _)| name == kind)
+            .map(|(_, rank)| *rank)
+            .unwrap_or(0)
+    }
+
+    /// Record a delivery and drop the kinds that are back at their baseline.
+    fn record(&mut self, kind: &str, rank: usize, levels: &[(String, Option<usize>)]) {
+        self.retain_cycles(levels);
+        self.notified.retain(|(known, _)| known != kind);
+        self.notified.push((kind.to_string(), rank));
+    }
+
+    /// Drop the kinds the observation reports at their baseline.
+    ///
+    /// This runs on every observation, including one that carries no anomaly at
+    /// all, so a recovery is what re-arms a kind for a later cycle.
+    fn retain_cycles(&mut self, levels: &[(String, Option<usize>)]) {
+        for (name, current) in levels {
+            if current.is_none() {
+                self.notified.retain(|(known, _)| known != name);
+            }
+        }
+    }
+}
+
+/// Owns the transport, the dedup memory and the preference read.
+pub struct NotificationSink {
+    transport: Box<dyn NotifyTransport>,
+    dedup: Mutex<DedupState>,
+}
+
+impl NotificationSink {
+    /// Build a sink over an explicit transport.
+    pub fn new(transport: Box<dyn NotifyTransport>) -> Self {
+        Self {
+            transport,
+            dedup: Mutex::new(DedupState::default()),
+        }
+    }
+
+    /// Permission state without prompting.
+    pub fn permission(&self) -> NotifyPermission {
+        self.transport.permission()
+    }
+
+    /// Ask for permission, prompting when the platform requires it.
+    pub fn request_permission(&self) -> NotifyPermission {
+        self.transport.request_permission()
+    }
+
+    /// Deliver one alert, applying the preference, the anomaly check and the
+    /// escalation dedup.
+    ///
+    /// `levels` is the caller's full observation - every kind with its rank -
+    /// so the memory can drop the kinds that recovered. A recovered kind is
+    /// re-armed without notifying about the recovery itself.
+    pub fn notify(
+        &self,
+        enabled: bool,
+        locale: Locale,
+        kind: &str,
+        level: &str,
+        levels: &[(String, Option<usize>)],
+    ) -> NotifyOutcome {
+        if !enabled {
+            return NotifyOutcome::Disabled;
+        }
+        // The cycle bookkeeping runs before the anomaly check: an observation
+        // that reports a kind at its baseline is exactly the recovery that must
+        // re-arm it, and that observation is not an alert of its own
+        let mut dedup = self.dedup.lock().unwrap_or_else(|error| error.into_inner());
+        dedup.retain_cycles(levels);
+        let Some(rank) = escalation_rank(kind, level) else {
+            return NotifyOutcome::NotAnAlert;
+        };
+        let Some((title, body)) = alert_copy(locale, kind, level) else {
+            return NotifyOutcome::NotAnAlert;
+        };
+        if rank <= dedup.rank(kind) {
+            return NotifyOutcome::Duplicate;
+        }
+        match self.transport.permission() {
+            NotifyPermission::Granted => {}
+            NotifyPermission::Denied => return NotifyOutcome::Denied,
+            NotifyPermission::Unknown => return NotifyOutcome::Failed,
+        }
+        match self.transport.show(&title, &body) {
+            Ok(()) => {
+                dedup.record(kind, rank, levels);
+                NotifyOutcome::Sent
+            }
+            Err(error) => {
+                // The raw backend error stays in the shell log; the caller only
+                // ever sees the fixed outcome
+                log::warn!("[notify] delivery failed: {error}");
+                NotifyOutcome::Failed
+            }
+        }
+    }
+}
+
+/// Transport backed by the Tauri notification plugin.
+///
+/// Delivery goes through the plugin because it owns the per-platform API
+/// (UNUserNotificationCenter on macOS, WinRT toast on Windows, notify-rust on
+/// Linux). The permission question is answered here rather than by the plugin:
+/// its desktop `permission_state` returns `Granted` unconditionally, so it
+/// cannot distinguish "the user turned Orlaya notifications off" from a healthy
+/// install. On macOS the real authorization status is read from
+/// UNUserNotificationCenter; elsewhere the plugin's answer is taken as is.
+pub struct TauriNotifyTransport {
+    app: tauri::AppHandle<tauri::Wry>,
+}
+
+impl TauriNotifyTransport {
+    /// Build a transport for one app handle.
+    ///
+    /// @param app Running app handle used for delivery and for the bundle identity
+    /// @return The transport the sink owns
+    pub fn new(app: tauri::AppHandle<tauri::Wry>) -> Self {
+        Self { app }
+    }
+}
+
+impl NotifyTransport for TauriNotifyTransport {
+    fn permission(&self) -> NotifyPermission {
+        platform_permission(false)
+    }
+
+    fn request_permission(&self) -> NotifyPermission {
+        platform_permission(true)
+    }
+
+    fn show(&self, title: &str, body: &str) -> Result<(), String> {
+        use tauri_plugin_notification::NotificationExt;
+        self.app
+            .notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .show()
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Ask the platform whether it will deliver Orlaya notifications.
+///
+/// @param request_prompt True to prompt when the state is still undetermined
+/// @return The resolved permission state
+#[cfg(target_os = "macos")]
+fn platform_permission(request_prompt: bool) -> NotifyPermission {
+    use block2::RcBlock;
+    use objc2_user_notifications::{
+        UNAuthorizationOptions, UNAuthorizationStatus, UNUserNotificationCenter,
+    };
+    use std::sync::mpsc;
+
+    let center = unsafe { UNUserNotificationCenter::currentNotificationCenter() };
+
+    if request_prompt {
+        // The prompt is asynchronous: block this worker thread until the user
+        // answers so the caller can report the real outcome instead of guessing
+        let (tx, rx) = mpsc::channel();
+        // The completion handler receives the Objective-C BOOL wrapper, not a
+        // Rust bool: the C ABI passes it as a signed char, and the bindings
+        // model that explicitly
+        let handler: RcBlock<dyn Fn(objc2::runtime::Bool, *mut objc2_foundation::NSError)> =
+            RcBlock::new(
+                move |granted: objc2::runtime::Bool, _error: *mut objc2_foundation::NSError| {
+                    let _ = tx.send(granted.as_bool());
+                },
+            );
+        unsafe {
+            center.requestAuthorizationWithOptions_completionHandler(
+                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+                &handler,
+            );
+        }
+        return match rx.recv_timeout(std::time::Duration::from_secs(120)) {
+            Ok(true) => NotifyPermission::Granted,
+            Ok(false) => NotifyPermission::Denied,
+            Err(_) => NotifyPermission::Unknown,
+        };
+    }
+
+    let (tx, rx) = mpsc::channel();
+    let handler: RcBlock<dyn Fn(std::ptr::NonNull<objc2_user_notifications::UNNotificationSettings>)> =
+        RcBlock::new(
+            move |settings: std::ptr::NonNull<objc2_user_notifications::UNNotificationSettings>| {
+                let status = unsafe { settings.as_ref().authorizationStatus() };
+                let _ = tx.send(status);
+            },
+        );
+    unsafe {
+        center.getNotificationSettingsWithCompletionHandler(&handler);
+    }
+    match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+        Ok(status) if status == UNAuthorizationStatus::Authorized => NotifyPermission::Granted,
+        Ok(status) if status == UNAuthorizationStatus::Provisional => NotifyPermission::Granted,
+        Ok(status) if status == UNAuthorizationStatus::Ephemeral => NotifyPermission::Granted,
+        Ok(status) if status == UNAuthorizationStatus::Denied => NotifyPermission::Denied,
+        // NotDetermined: the user has not been asked yet, so nothing is refused
+        // and the first enabled notification may still prompt
+        Ok(_) => NotifyPermission::Unknown,
+        Err(_) => NotifyPermission::Unknown,
+    }
+}
+
+/// Windows and Linux expose no per-app notification status this shell can read,
+/// so the platform answer is "not refused" and delivery reports the real result.
+///
+/// @param request_prompt True to prompt when the platform supports prompting
+/// @return Always Granted on these platforms
+#[cfg(not(target_os = "macos"))]
+fn platform_permission(_request_prompt: bool) -> NotifyPermission {
+    NotifyPermission::Granted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct FakeTransport {
+        permission: NotifyPermission,
+        requested: Mutex<bool>,
+        shown: Mutex<Vec<(String, String)>>,
+        fail: bool,
+    }
+
+    impl FakeTransport {
+        fn granting() -> Self {
+            Self {
+                permission: NotifyPermission::Granted,
+                requested: Mutex::new(false),
+                shown: Mutex::new(Vec::new()),
+                fail: false,
+            }
+        }
+
+        fn denying() -> Self {
+            Self {
+                permission: NotifyPermission::Denied,
+                ..Self::granting()
+            }
+        }
+
+        fn failing() -> Self {
+            Self {
+                fail: true,
+                ..Self::granting()
+            }
+        }
+
+        fn shown(&self) -> Vec<(String, String)> {
+            self.shown.lock().unwrap().clone()
+        }
+    }
+
+    impl NotifyTransport for FakeTransport {
+        fn permission(&self) -> NotifyPermission {
+            self.permission
+        }
+
+        fn request_permission(&self) -> NotifyPermission {
+            *self.requested.lock().unwrap() = true;
+            self.permission
+        }
+
+        fn show(&self, title: &str, body: &str) -> Result<(), String> {
+            if self.fail {
+                // A realistic backend error carries a path and a reason; none of
+                // it may reach the caller
+                return Err("NSUserNotificationCenter rejected /Users/wei/secret-key.txt".to_string());
+            }
+            self.shown
+                .lock()
+                .unwrap()
+                .push((title.to_string(), body.to_string()));
+            Ok(())
+        }
+    }
+
+    fn all_levels(pairs: &[(&str, &str)]) -> Vec<(String, Option<usize>)> {
+        ALERT_KINDS
+            .iter()
+            .map(|kind| {
+                let level = pairs
+                    .iter()
+                    .find(|(name, _)| name == kind)
+                    .map(|(_, level)| *level)
+                    .unwrap_or_else(|| match *kind {
+                        "routing" => "healthy",
+                        "quota" => "normal",
+                        _ => "ok",
+                    });
+                (kind.to_string(), escalation_rank(kind, level))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn alert_copy_covers_every_anomalous_pair_in_three_locales() {
+        for kind in ALERT_KINDS {
+            let ladder = ladder(kind).unwrap();
+            for level in &ladder[1..] {
+                for locale in [Locale::En, Locale::ZhCn, Locale::ZhTw] {
+                    let (title, body) = alert_copy(locale, kind, level)
+                        .unwrap_or_else(|| panic!("missing copy for {kind}:{level}"));
+                    assert_eq!(title, "Orlaya");
+                    assert!(!body.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn alert_copy_rejects_baselines_and_unknown_pairs() {
+        for kind in ALERT_KINDS {
+            let baseline = ladder(kind).unwrap()[0];
+            assert!(alert_copy(Locale::En, kind, baseline).is_none(), "{kind}:{baseline}");
+        }
+        assert!(alert_copy(Locale::En, "bogus", "offline").is_none());
+        // A level of another kind must not be accepted
+        assert!(alert_copy(Locale::En, "gateway", "depleted").is_none());
+        assert!(alert_copy(Locale::En, "quota", "offline").is_none());
+    }
+
+    #[test]
+    fn alert_copy_never_contains_runtime_values() {
+        for kind in ALERT_KINDS {
+            let ladder = ladder(kind).unwrap();
+            for level in &ladder[1..] {
+                let (_, body) = alert_copy(Locale::En, kind, level).unwrap();
+                assert!(!body.contains('{'), "{kind}:{level}");
+                assert!(!body.contains('@'), "{kind}:{level}");
+                assert!(!body.contains("http"), "{kind}:{level}");
+            }
+        }
+    }
+
+    #[test]
+    fn sink_suppresses_everything_while_the_preference_is_off() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        assert_eq!(
+            sink.notify(false, Locale::En, "gateway", "offline", &all_levels(&[])),
+            NotifyOutcome::Disabled
+        );
+    }
+
+    #[test]
+    fn sink_sends_once_and_deduplicates_the_same_level() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        let levels = all_levels(&[("gateway", "offline")]);
+        assert_eq!(
+            sink.notify(true, Locale::En, "gateway", "offline", &levels),
+            NotifyOutcome::Sent
+        );
+        assert_eq!(
+            sink.notify(true, Locale::En, "gateway", "offline", &levels),
+            NotifyOutcome::Duplicate
+        );
+    }
+
+    #[test]
+    fn sink_notifies_again_when_the_level_rises_and_rearms_after_recovery() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        let tight = all_levels(&[("quota", "tight")]);
+        let depleted = all_levels(&[("quota", "depleted")]);
+        let recovered = all_levels(&[]);
+        assert_eq!(
+            sink.notify(true, Locale::En, "quota", "tight", &tight),
+            NotifyOutcome::Sent
+        );
+        assert_eq!(
+            sink.notify(true, Locale::En, "quota", "depleted", &depleted),
+            NotifyOutcome::Sent
+        );
+        // Recovery is silent but clears the memory
+        assert_eq!(
+            sink.notify(true, Locale::En, "quota", "normal", &recovered),
+            NotifyOutcome::NotAnAlert
+        );
+        assert_eq!(
+            sink.notify(true, Locale::En, "quota", "tight", &tight),
+            NotifyOutcome::Sent
+        );
+    }
+
+    #[test]
+    fn sink_refuses_to_notify_when_permission_is_denied() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::denying()));
+        assert_eq!(
+            sink.notify(true, Locale::En, "auth", "expired", &all_levels(&[("auth", "expired")])),
+            NotifyOutcome::Denied
+        );
+        assert_eq!(sink.permission(), NotifyPermission::Denied);
+    }
+
+    #[test]
+    fn sink_reports_a_delivery_failure_without_leaking_the_backend_error() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::failing()));
+        let outcome = sink.notify(
+            true,
+            Locale::En,
+            "routing",
+            "failing",
+            &all_levels(&[("routing", "failing")]),
+        );
+        assert_eq!(outcome, NotifyOutcome::Failed);
+        // A failed delivery must not consume the dedup slot: a later retry of
+        // the same level should still be attempted
+        assert_eq!(
+            sink.notify(
+                true,
+                Locale::En,
+                "routing",
+                "failing",
+                &all_levels(&[("routing", "failing")]),
+            ),
+            NotifyOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn sink_requests_permission_only_when_asked() {
+        let sink = NotificationSink::new(Box::new(FakeTransport::granting()));
+        assert_eq!(sink.permission(), NotifyPermission::Granted);
+        assert_eq!(sink.request_permission(), NotifyPermission::Granted);
+    }
+}

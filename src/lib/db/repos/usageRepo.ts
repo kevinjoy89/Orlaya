@@ -428,7 +428,7 @@ export async function getTraySummary() {
   const monthRange = resolvePeriod("month", mode);
   const yearRange = resolvePeriod("year", mode);
 
-  const emptyBucket = () => ({ tokens: 0, requests: 0, prompt: 0, completion: 0, cached: 0 });
+  const emptyBucket = () => ({ tokens: 0, requests: 0, prompt: 0, completion: 0, cached: 0, errors: 0 });
   const out = {
     day: emptyBucket(),
     week: emptyBucket(),
@@ -488,6 +488,19 @@ export async function getTraySummary() {
     out.day.cached += cached;
     out.day.tokens += prompt + completion;
     out.day.requests += 1;
+  }
+
+  // Failed requests are stored in requestDetails; count them with the same
+  // period windows as the main-window stats so both surfaces agree.
+  for (const period of ["day", "week", "month", "year", "all"] as const) {
+    const range = resolvePeriod(period, mode);
+    const row = range
+      ? db.get(
+          `SELECT COUNT(*) AS c FROM requestDetails WHERE status = 'error' AND timestamp >= ? AND timestamp <= ?`,
+          [new Date(range.startMs).toISOString(), new Date(range.endMs).toISOString()],
+        )
+      : db.get(`SELECT COUNT(*) AS c FROM requestDetails WHERE status = 'error'`);
+    out[period].errors = Number(row?.c || 0);
   }
 
   return out;

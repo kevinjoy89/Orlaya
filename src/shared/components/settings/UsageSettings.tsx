@@ -14,7 +14,23 @@ type PeriodMode = "calendar" | "rolling";
 type UsagePreferences = {
   usagePeriodMode: PeriodMode;
   usageCostCurrency: "USD" | "CNY";
+  maskAccountInfo: boolean;
 };
+
+/**
+ * Normalize the gateway usage preferences returned by /api/settings
+ *
+ * @param {any} data Raw settings response
+ * @return {UsagePreferences} Safe preference values with masking on by default
+ */
+export function readUsagePreferences(data: any): UsagePreferences {
+  return {
+    usagePeriodMode: data?.usagePeriodMode === "rolling" ? "rolling" : "calendar",
+    usageCostCurrency: data?.usageCostCurrency === "CNY" ? "CNY" : "USD",
+    // Account masking is a privacy default: only an explicit false turns it off
+    maskAccountInfo: data?.maskAccountInfo !== false,
+  };
+}
 
 /** 托盘数据源取值（壳层 trayUsageSource；旧值 orlaya 由壳层 normalize 成 gateway） */
 type TraySource = "gateway" | "local";
@@ -80,6 +96,7 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
   const [preferences, setPreferences] = useState<UsagePreferences>({
     usagePeriodMode: "calendar",
     usageCostCurrency: "USD",
+    maskAccountInfo: true,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -93,10 +110,7 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
       })
       .then((data) => {
         if (!alive) return;
-        setPreferences({
-          usagePeriodMode: data?.usagePeriodMode === "rolling" ? "rolling" : "calendar",
-          usageCostCurrency: data?.usageCostCurrency === "CNY" ? "CNY" : "USD",
-        });
+        setPreferences(readUsagePreferences(data));
       })
       .catch((err) => console.error("Failed to load usage settings:", err))
       .finally(() => {
@@ -164,6 +178,18 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
               onChange={(next: UsagePreferences["usageCostCurrency"]) => changePreference("usageCostCurrency", next)}
               group="usage-cost-currency"
               disabled={loading || saving}
+            />
+          </Row>
+          <Row
+            label="Mask account details"
+            hint="Hide account names and email addresses in the quick panel"
+          >
+            <Switch
+              name="maskAccountInfo"
+              label="Mask account details"
+              checked={preferences.maskAccountInfo}
+              disabled={loading || saving}
+              onChange={(next: boolean) => changePreference("maskAccountInfo", next)}
             />
           </Row>
         </Group>

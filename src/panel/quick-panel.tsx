@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/shared/components/ThemeProvider";
 import { initRuntimeI18n } from "@/i18n/runtime";
 import { QuickPanelPage } from "./pages/quick-panel/QuickPanelPage";
 import "./pages/quick-panel/quick-panel.css";
+import "./pages/quick-panel/quota/quota.css";
 
 const root = document.getElementById("root");
 

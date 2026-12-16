@@ -3289,5 +3289,7 @@
   "OpenMinds dashboard access token invalid or expired.": "OpenMinds 網頁登入權杖已失效，請重新取得。",
   "OpenMinds balance response could not be parsed.": "OpenMinds 餘額回應無法解析。",
   "Advanced": "進階",
-  "Experimental · track provider quotas and local agent limits (may break when upstream changes)": "實驗性 · 查詢供應商與本機 Agent 配額（隨上游變動可能失效）"
+  "Experimental · track provider quotas and local agent limits (may break when upstream changes)": "實驗性 · 查詢供應商與本機 Agent 配額（隨上游變動可能失效）",
+  "Mask account details": "帳戶資訊遮罩",
+  "Hide account names and email addresses in the quick panel": "在快捷面板中隱藏帳戶名稱與電子郵件地址"
 }

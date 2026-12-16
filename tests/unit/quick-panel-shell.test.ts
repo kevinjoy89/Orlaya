@@ -70,8 +70,10 @@ describe("quick panel shell wiring", () => {
       "quick_panel_set_content_height",
       "quick_panel_set_pinned",
       "quick_panel_start_drag",
+      "quick_panel_tray_defaults",
     ]);
     expect(bridge).not.toContain("shell_get_settings");
+    expect(bridge).not.toContain("shell_set_settings");
   });
 
   it("pins, drags and reports its content height through new modules only", () => {

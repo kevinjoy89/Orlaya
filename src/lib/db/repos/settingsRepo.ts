@@ -21,6 +21,8 @@ export const DEFAULT_SETTINGS = {
   // 用量统计周期口径：calendar 自然周期（今日/本周/本月/今年），rolling 滑动窗口（过去 24 小时/7/30/365 天）
   usagePeriodMode: "calendar",
   usageCostCurrency: "USD",
+  // Mask account identities in the quick panel by default
+  maskAccountInfo: true,
   // See DEFAULT_AUTO_RETRY in engine/services/autoRetry.ts for the full defaults
   autoRetry: {
     enabled: true,
@@ -125,6 +127,9 @@ export function mergeWithDefaults(raw) {
   }
   if (merged.usageCostCurrency !== "USD" && merged.usageCostCurrency !== "CNY") {
     merged.usageCostCurrency = DEFAULT_SETTINGS.usageCostCurrency;
+  }
+  if (typeof merged.maskAccountInfo !== "boolean") {
+    merged.maskAccountInfo = DEFAULT_SETTINGS.maskAccountInfo;
   }
   if (merged.capacityAdapter && typeof merged.capacityAdapter === "object") {
     for (const capKey of Object.keys(merged.capacityAdapter)) {

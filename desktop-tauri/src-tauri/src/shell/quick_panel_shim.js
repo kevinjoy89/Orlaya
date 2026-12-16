@@ -2,7 +2,7 @@
 //
 // It only publishes the application locale/platform to the page and mirrors
 // the locale into the shared cookie. It deliberately exposes no IPC helpers:
-// the quick panel page calls its two narrow commands directly and never sees
+// the quick panel page calls its narrow commands directly and never sees
 // the main window's settings, updater, speedtest or context-menu bridge.
 (() => {
   "use strict";

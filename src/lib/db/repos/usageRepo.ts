@@ -290,6 +290,9 @@ export async function saveRequestUsage(entry) {
     const promptTokens = tokens.prompt_tokens ?? tokens.input_tokens ?? 0;
     const completionTokens = tokens.completion_tokens ?? tokens.output_tokens ?? 0;
     const requestDetailId = entry.requestDetailId || null;
+    const meta = entry.meta && typeof entry.meta === "object" ? { ...entry.meta } : {};
+    const durationMs = Number(entry.durationMs);
+    if (Number.isFinite(durationMs) && durationMs >= 0) meta.durationMs = Math.round(durationMs);
 
     let inserted = false;
 
@@ -351,7 +354,7 @@ export async function saveRequestUsage(entry) {
           entry.timestamp, entry.provider || null, entry.model || null,
           entry.connectionId || null, entry.apiKey || null, entry.endpoint || null,
           promptTokens, completionTokens, entry.cost || 0, entry.status || "ok",
-          stringifyJson(tokens), stringifyJson(entry.meta || {}), stringifyJson(costSnapshot), requestDetailId,
+          stringifyJson(tokens), stringifyJson(meta), stringifyJson(costSnapshot), requestDetailId,
         ]
       );
 

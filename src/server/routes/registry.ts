@@ -101,58 +101,60 @@ import * as route94 from "@/server/routes/api/pxpipe/start/route";
 import * as route95 from "@/server/routes/api/pxpipe/stats/route";
 import * as route96 from "@/server/routes/api/pxpipe/status/route";
 import * as route97 from "@/server/routes/api/pxpipe/stop/route";
-import * as route98 from "@/server/routes/api/settings/database/info/route";
-import * as route99 from "@/server/routes/api/settings/database/route";
-import * as route100 from "@/server/routes/api/settings/proxy-test/route";
-import * as route101 from "@/server/routes/api/settings/require-login/route";
-import * as route102 from "@/server/routes/api/settings/route";
-import * as route103 from "@/server/routes/api/shutdown/route";
-import * as route104 from "@/server/routes/api/speedtest/route";
-import * as route105 from "@/server/routes/api/speedtest/run/route";
-import * as route106 from "@/server/routes/api/tags/route";
-import * as route107 from "@/server/routes/api/usage/[connectionId]/checkin/route";
-import * as route108 from "@/server/routes/api/usage/[connectionId]/claude-reset/route";
-import * as route109 from "@/server/routes/api/usage/[connectionId]/codex-reset-credits/route";
-import * as route110 from "@/server/routes/api/usage/[connectionId]/route";
-import * as route111 from "@/server/routes/api/usage/chart/route";
-import * as route112 from "@/server/routes/api/usage/costs/route";
-import * as route113 from "@/server/routes/api/usage/history/route";
-import * as route114 from "@/server/routes/api/usage/logs/route";
-import * as route115 from "@/server/routes/api/usage/providers/route";
-import * as route116 from "@/server/routes/api/usage/request-details/route";
-import * as route117 from "@/server/routes/api/usage/request-logs/route";
-import * as route118 from "@/server/routes/api/usage/stats/route";
-import * as route119 from "@/server/routes/api/usage/storage/route";
-import * as route120 from "@/server/routes/api/usage/stream/route";
-import * as route121 from "@/server/routes/api/usage/tray-summary/route";
-import * as route122 from "@/server/routes/api/v1/api/chat/route";
-import * as route123 from "@/server/routes/api/v1/audio/music/route";
-import * as route124 from "@/server/routes/api/v1/audio/speech/route";
-import * as route125 from "@/server/routes/api/v1/audio/transcriptions/route";
-import * as route126 from "@/server/routes/api/v1/audio/voices/route";
-import * as route127 from "@/server/routes/api/v1/chat/completions/route";
-import * as route128 from "@/server/routes/api/v1/embeddings/route";
-import * as route129 from "@/server/routes/api/v1/images/generations/route";
-import * as route130 from "@/server/routes/api/v1/messages/count_tokens/route";
-import * as route131 from "@/server/routes/api/v1/messages/route";
-import * as route132 from "@/server/routes/api/v1/models/[...model]/route";
-import * as route133 from "@/server/routes/api/v1/models/info/route";
-import * as route134 from "@/server/routes/api/v1/models/route";
-import * as route135 from "@/server/routes/api/v1/responses/compact/route";
-import * as route136 from "@/server/routes/api/v1/responses/route";
-import * as route137 from "@/server/routes/api/v1/route";
-import * as route138 from "@/server/routes/api/v1/search/route";
-import * as route139 from "@/server/routes/api/v1/systemone/route";
-import * as route140 from "@/server/routes/api/v1/videos/[id]/route";
-import * as route141 from "@/server/routes/api/v1/videos/edits/route";
-import * as route142 from "@/server/routes/api/v1/videos/extensions/route";
-import * as route143 from "@/server/routes/api/v1/videos/generations/route";
-import * as route144 from "@/server/routes/api/v1/web/fetch/route";
-import * as route145 from "@/server/routes/api/v1beta/models/[...path]/route";
-import * as route146 from "@/server/routes/api/v1beta/models/route";
-import * as route147 from "@/server/routes/api/version/shutdown/route";
-import * as route148 from "@/server/routes/api/version/update/route";
-import * as route149 from "@/server/routes/callback/route";
+import * as route98 from "@/server/routes/api/quick-panel/routing/stream/route";
+import * as route99 from "@/server/routes/api/quick-panel/routing/summary/route";
+import * as route100 from "@/server/routes/api/settings/database/info/route";
+import * as route101 from "@/server/routes/api/settings/database/route";
+import * as route102 from "@/server/routes/api/settings/proxy-test/route";
+import * as route103 from "@/server/routes/api/settings/require-login/route";
+import * as route104 from "@/server/routes/api/settings/route";
+import * as route105 from "@/server/routes/api/shutdown/route";
+import * as route106 from "@/server/routes/api/speedtest/route";
+import * as route107 from "@/server/routes/api/speedtest/run/route";
+import * as route108 from "@/server/routes/api/tags/route";
+import * as route109 from "@/server/routes/api/usage/[connectionId]/checkin/route";
+import * as route110 from "@/server/routes/api/usage/[connectionId]/claude-reset/route";
+import * as route111 from "@/server/routes/api/usage/[connectionId]/codex-reset-credits/route";
+import * as route112 from "@/server/routes/api/usage/[connectionId]/route";
+import * as route113 from "@/server/routes/api/usage/chart/route";
+import * as route114 from "@/server/routes/api/usage/costs/route";
+import * as route115 from "@/server/routes/api/usage/history/route";
+import * as route116 from "@/server/routes/api/usage/logs/route";
+import * as route117 from "@/server/routes/api/usage/providers/route";
+import * as route118 from "@/server/routes/api/usage/request-details/route";
+import * as route119 from "@/server/routes/api/usage/request-logs/route";
+import * as route120 from "@/server/routes/api/usage/stats/route";
+import * as route121 from "@/server/routes/api/usage/storage/route";
+import * as route122 from "@/server/routes/api/usage/stream/route";
+import * as route123 from "@/server/routes/api/usage/tray-summary/route";
+import * as route124 from "@/server/routes/api/v1/api/chat/route";
+import * as route125 from "@/server/routes/api/v1/audio/music/route";
+import * as route126 from "@/server/routes/api/v1/audio/speech/route";
+import * as route127 from "@/server/routes/api/v1/audio/transcriptions/route";
+import * as route128 from "@/server/routes/api/v1/audio/voices/route";
+import * as route129 from "@/server/routes/api/v1/chat/completions/route";
+import * as route130 from "@/server/routes/api/v1/embeddings/route";
+import * as route131 from "@/server/routes/api/v1/images/generations/route";
+import * as route132 from "@/server/routes/api/v1/messages/count_tokens/route";
+import * as route133 from "@/server/routes/api/v1/messages/route";
+import * as route134 from "@/server/routes/api/v1/models/[...model]/route";
+import * as route135 from "@/server/routes/api/v1/models/info/route";
+import * as route136 from "@/server/routes/api/v1/models/route";
+import * as route137 from "@/server/routes/api/v1/responses/compact/route";
+import * as route138 from "@/server/routes/api/v1/responses/route";
+import * as route139 from "@/server/routes/api/v1/route";
+import * as route140 from "@/server/routes/api/v1/search/route";
+import * as route141 from "@/server/routes/api/v1/systemone/route";
+import * as route142 from "@/server/routes/api/v1/videos/[id]/route";
+import * as route143 from "@/server/routes/api/v1/videos/edits/route";
+import * as route144 from "@/server/routes/api/v1/videos/extensions/route";
+import * as route145 from "@/server/routes/api/v1/videos/generations/route";
+import * as route146 from "@/server/routes/api/v1/web/fetch/route";
+import * as route147 from "@/server/routes/api/v1beta/models/[...path]/route";
+import * as route148 from "@/server/routes/api/v1beta/models/route";
+import * as route149 from "@/server/routes/api/version/shutdown/route";
+import * as route150 from "@/server/routes/api/version/update/route";
+import * as route151 from "@/server/routes/callback/route";
 
 export const ROUTE_REGISTRATIONS: RouteRegistration[] = [
   { pattern: "/api/agent-usage/events", module: route0, methods: ["GET"] },
@@ -253,56 +255,58 @@ export const ROUTE_REGISTRATIONS: RouteRegistration[] = [
   { pattern: "/api/pxpipe/stats", module: route95, methods: ["GET"] },
   { pattern: "/api/pxpipe/status", module: route96, methods: ["GET"] },
   { pattern: "/api/pxpipe/stop", module: route97, methods: ["POST"] },
-  { pattern: "/api/settings/database/info", module: route98, methods: ["GET"] },
-  { pattern: "/api/settings/database", module: route99, methods: ["GET","POST"] },
-  { pattern: "/api/settings/proxy-test", module: route100, methods: ["POST"] },
-  { pattern: "/api/settings/require-login", module: route101, methods: ["GET"] },
-  { pattern: "/api/settings", module: route102, methods: ["GET","PATCH"] },
-  { pattern: "/api/shutdown", module: route103, methods: ["POST"] },
-  { pattern: "/api/speedtest", module: route104, methods: ["DELETE","GET","POST"] },
-  { pattern: "/api/speedtest/run", module: route105, methods: ["POST"] },
-  { pattern: "/api/tags", module: route106, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/usage/[connectionId]/checkin", module: route107, methods: ["POST"] },
-  { pattern: "/api/usage/[connectionId]/claude-reset", module: route108, methods: ["POST"] },
-  { pattern: "/api/usage/[connectionId]/codex-reset-credits", module: route109, methods: ["GET","POST"] },
-  { pattern: "/api/usage/[connectionId]", module: route110, methods: ["GET"] },
-  { pattern: "/api/usage/chart", module: route111, methods: ["GET"] },
-  { pattern: "/api/usage/costs", module: route112, methods: ["GET"] },
-  { pattern: "/api/usage/history", module: route113, methods: ["GET"] },
-  { pattern: "/api/usage/logs", module: route114, methods: ["GET"] },
-  { pattern: "/api/usage/providers", module: route115, methods: ["GET"] },
-  { pattern: "/api/usage/request-details", module: route116, methods: ["GET"] },
-  { pattern: "/api/usage/request-logs", module: route117, methods: ["GET"] },
-  { pattern: "/api/usage/stats", module: route118, methods: ["GET"] },
-  { pattern: "/api/usage/storage", module: route119, methods: ["GET","POST"] },
-  { pattern: "/api/usage/stream", module: route120, methods: ["GET"] },
-  { pattern: "/api/usage/tray-summary", module: route121, methods: ["GET"] },
-  { pattern: "/api/v1/api/chat", module: route122, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/audio/music", module: route123, methods: ["POST"] },
-  { pattern: "/api/v1/audio/speech", module: route124, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/audio/transcriptions", module: route125, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/audio/voices", module: route126, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/chat/completions", module: route127, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/embeddings", module: route128, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/images/generations", module: route129, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/messages/count_tokens", module: route130, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/messages", module: route131, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/models/[...model]", module: route132, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/models/info", module: route133, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/models", module: route134, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/responses/compact", module: route135, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/responses", module: route136, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1", module: route137, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/search", module: route138, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/systemone", module: route139, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/videos/[id]", module: route140, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/v1/videos/edits", module: route141, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/videos/extensions", module: route142, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/videos/generations", module: route143, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1/web/fetch", module: route144, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1beta/models/[...path]", module: route145, methods: ["OPTIONS","POST"] },
-  { pattern: "/api/v1beta/models", module: route146, methods: ["GET","OPTIONS"] },
-  { pattern: "/api/version/shutdown", module: route147, methods: ["POST"] },
-  { pattern: "/api/version/update", module: route148, methods: ["POST"] },
-  { pattern: "/callback", module: route149, methods: ["GET","POST"] },
+  { pattern: "/api/quick-panel/routing/stream", module: route98, methods: ["GET"] },
+  { pattern: "/api/quick-panel/routing/summary", module: route99, methods: ["GET"] },
+  { pattern: "/api/settings/database/info", module: route100, methods: ["GET"] },
+  { pattern: "/api/settings/database", module: route101, methods: ["GET","POST"] },
+  { pattern: "/api/settings/proxy-test", module: route102, methods: ["POST"] },
+  { pattern: "/api/settings/require-login", module: route103, methods: ["GET"] },
+  { pattern: "/api/settings", module: route104, methods: ["GET","PATCH"] },
+  { pattern: "/api/shutdown", module: route105, methods: ["POST"] },
+  { pattern: "/api/speedtest", module: route106, methods: ["DELETE","GET","POST"] },
+  { pattern: "/api/speedtest/run", module: route107, methods: ["POST"] },
+  { pattern: "/api/tags", module: route108, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/usage/[connectionId]/checkin", module: route109, methods: ["POST"] },
+  { pattern: "/api/usage/[connectionId]/claude-reset", module: route110, methods: ["POST"] },
+  { pattern: "/api/usage/[connectionId]/codex-reset-credits", module: route111, methods: ["GET","POST"] },
+  { pattern: "/api/usage/[connectionId]", module: route112, methods: ["GET"] },
+  { pattern: "/api/usage/chart", module: route113, methods: ["GET"] },
+  { pattern: "/api/usage/costs", module: route114, methods: ["GET"] },
+  { pattern: "/api/usage/history", module: route115, methods: ["GET"] },
+  { pattern: "/api/usage/logs", module: route116, methods: ["GET"] },
+  { pattern: "/api/usage/providers", module: route117, methods: ["GET"] },
+  { pattern: "/api/usage/request-details", module: route118, methods: ["GET"] },
+  { pattern: "/api/usage/request-logs", module: route119, methods: ["GET"] },
+  { pattern: "/api/usage/stats", module: route120, methods: ["GET"] },
+  { pattern: "/api/usage/storage", module: route121, methods: ["GET","POST"] },
+  { pattern: "/api/usage/stream", module: route122, methods: ["GET"] },
+  { pattern: "/api/usage/tray-summary", module: route123, methods: ["GET"] },
+  { pattern: "/api/v1/api/chat", module: route124, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/audio/music", module: route125, methods: ["POST"] },
+  { pattern: "/api/v1/audio/speech", module: route126, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/audio/transcriptions", module: route127, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/audio/voices", module: route128, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/chat/completions", module: route129, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/embeddings", module: route130, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/images/generations", module: route131, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/messages/count_tokens", module: route132, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/messages", module: route133, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/models/[...model]", module: route134, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/models/info", module: route135, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/models", module: route136, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/responses/compact", module: route137, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/responses", module: route138, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1", module: route139, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/search", module: route140, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/systemone", module: route141, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/videos/[id]", module: route142, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/v1/videos/edits", module: route143, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/videos/extensions", module: route144, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/videos/generations", module: route145, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1/web/fetch", module: route146, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1beta/models/[...path]", module: route147, methods: ["OPTIONS","POST"] },
+  { pattern: "/api/v1beta/models", module: route148, methods: ["GET","OPTIONS"] },
+  { pattern: "/api/version/shutdown", module: route149, methods: ["POST"] },
+  { pattern: "/api/version/update", module: route150, methods: ["POST"] },
+  { pattern: "/callback", module: route151, methods: ["GET","POST"] },
 ];

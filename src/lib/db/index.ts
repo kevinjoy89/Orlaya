@@ -68,6 +68,12 @@ export {
   appendRequestLog, getRecentLogs,
 } from "./repos/usageRepo.js";
 
+// Finalized routed request outcomes for the quick panel routing page
+export {
+  recordRoutingOutcome, getRoutingOutcomeSummary,
+} from "./repos/routingOutcomeRepo.js";
+export type { RoutingOutcome } from "./repos/routingOutcomeRepo.js";
+
 // 本机 Agent 用量（壳侧采集事件的入库/聚合/明细/清理）
 export {
   ingestAgentUsageEvents, getAgentUsageSummary, getAgentTraySummary,
@@ -77,6 +83,7 @@ export {
 // Request details
 export {
   saveRequestDetail, getRequestDetails, getRequestDetailById, getDistinctProviders,
+  getBufferedRequestDetails,
 } from "./repos/requestDetailsRepo.js";
 
 // Export/import full DB

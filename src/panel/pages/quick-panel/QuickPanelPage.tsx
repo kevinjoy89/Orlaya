@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { QuickPanelView } from "./QuickPanelView";
+import { RoutingPage } from "./RoutingPage";
 import { quickPanelBridge } from "./bridge";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
@@ -70,7 +71,15 @@ export function QuickPanelPage() {
       onRefresh={() => void refresh()}
       onOpenMain={openMain}
       mainRef={mainRef}
-    />
+    >
+      {activeTab === "routing" ? (
+        <RoutingPage
+          locale={locale}
+          onOpenDetails={() => openMain("routing")}
+          onUnauthorized={() => void refresh()}
+        />
+      ) : undefined}
+    </QuickPanelView>
   );
 }
 

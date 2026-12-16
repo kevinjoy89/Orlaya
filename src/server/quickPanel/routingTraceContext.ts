@@ -6,7 +6,13 @@
 // the trace store and concurrent requests never share a sequence.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const storage = new AsyncLocalStorage<{ requestId: string }>();
+interface TraceScope {
+  requestId: string;
+  /** 1-based attempt whose upstream call is in flight, 0 when none. */
+  attemptIndex: number;
+}
+
+const storage = new AsyncLocalStorage<TraceScope>();
 
 /**
  * Run a callback inside one request trace context.
@@ -16,7 +22,20 @@ const storage = new AsyncLocalStorage<{ requestId: string }>();
  * @return Whatever the callback returns
  */
 export function runWithRoutingTrace<T>(requestId: string, run: () => T): T {
-  return storage.run({ requestId }, run);
+  return storage.run({ requestId, attemptIndex: 0 }, run);
+}
+
+/**
+ * Run one upstream attempt inside the active request trace.
+ *
+ * @param attemptIndex 1-based attempt position reserved by the caller
+ * @param run The upstream call of that attempt
+ * @return Whatever the callback returns
+ */
+export function withRoutingAttempt<T>(attemptIndex: number, run: () => T): T {
+  const current = storage.getStore();
+  if (!current) return run();
+  return storage.run({ requestId: current.requestId, attemptIndex }, run);
 }
 
 /**
@@ -26,4 +45,13 @@ export function runWithRoutingTrace<T>(requestId: string, run: () => T): T {
  */
 export function currentRoutingRequestId(): string | null {
   return storage.getStore()?.requestId ?? null;
+}
+
+/**
+ * Read the attempt position whose upstream call is in flight.
+ *
+ * @return The 1-based attempt position, or 0 when no attempt is in flight
+ */
+export function currentRoutingAttemptIndex(): number {
+  return storage.getStore()?.attemptIndex ?? 0;
 }

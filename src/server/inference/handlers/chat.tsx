@@ -34,7 +34,11 @@ import { applyRequestRedaction, blockedResponse, logDlpOutcome } from "@/lib/dlp
 import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
 import { resolveConnectivityTestHeaders } from "../utils/connectivityTest.js";
 import { randomUUID } from "node:crypto";
-import { currentRoutingRequestId, runWithRoutingTrace } from "@/server/quickPanel/routingTraceContext.js";
+import {
+  currentRoutingRequestId,
+  runWithRoutingTrace,
+  withRoutingAttempt,
+} from "@/server/quickPanel/routingTraceContext.js";
 import {
   beginRoutingAttempt,
   classifyAttemptOutcome,
@@ -42,7 +46,6 @@ import {
   settleRoutingAttempt,
   startRoutingTrace,
 } from "@/server/quickPanel/routingTrace.js";
-import { createAttemptTraceRecorder } from "@/server/quickPanel/routingTraceRecorder.js";
 
 // effort-aware 路由开关：每 combo 配置覆盖全局默认。
 // 全局默认开（settings.effortAwareRoute !== false）。
@@ -447,25 +450,20 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     // records its model, provider, masked account, outcome and duration, and
     // the attempt recorder attributes the usage that this call reports.
     const executeCoreCall = async () => {
-      const requestId = currentRoutingRequestId();
-      const attemptIndex = requestId
-        ? beginRoutingAttempt(requestId, {
-          model,
-          provider,
-          account: credentials.connectionName || credentials.connectionId,
-        })
-        : 0;
+      const attemptIndex = beginRoutingAttempt(currentRoutingRequestId(), {
+        model,
+        provider,
+        account: credentials.connectionName || credentials.connectionId,
+      });
       const attemptStartedAt = Date.now();
-      const result = await handleChatCore({
+      const result = await withRoutingAttempt(attemptIndex, async () => handleChatCore({
         body: { ...body, model: `${provider}/${model}` },
         modelInfo: { provider, model },
         credentials: refreshedCredentials,
         log,
         clientRawRequest: effectiveClientRawRequest,
         connectionId: credentials.connectionId,
-        requestRecorder: requestId && attemptIndex
-          ? createAttemptTraceRecorder(requestRecorder, requestId, attemptIndex)
-          : requestRecorder,
+        requestRecorder,
         userAgent,
         apiKey,
         ccFilterNaming: !!chatSettings.ccFilterNaming,
@@ -502,9 +500,9 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
           // "Consecutive" strikes: a success clears the breaker for this pair.
           clearAntigravityStrikes(credentials.connectionId, model);
         }
-      });
-      if (requestId && attemptIndex) {
-        settleRoutingAttempt(requestId, attemptIndex, {
+      }));
+      if (attemptIndex) {
+        settleRoutingAttempt(currentRoutingRequestId(), attemptIndex, {
           outcome: result?.success
             ? "success"
             : classifyAttemptOutcome(Number((result as any)?.status), Boolean(request?.signal?.aborted)),

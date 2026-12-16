@@ -41,13 +41,13 @@ vi.mock("@/lib/headroom/detect", () => ({ DEFAULT_HEADROOM_URL: "http://localhos
 vi.mock("@/lib/pxpipe/loader.js", () => ({ getTransform: vi.fn(async () => null) }));
 vi.mock("@/lib/pxpipe/events.js", () => ({ appendPxpipeEvent: vi.fn() }));
 vi.mock("engine/index.js", () => ({}));
-vi.mock("../../src/server/inference/services/requestRecorder.js", () => ({
-  requestRecorder: {
-    trackPendingRequest: vi.fn(),
-    appendRequestLog: vi.fn(async () => {}),
-    saveRequestDetail: vi.fn(async () => {}),
-    saveRequestUsage: vi.fn(async () => {}),
-  },
+// The real gateway recorder is used so the trace attribution it performs is
+// exercised; only the persistence primitives underneath it are stubbed.
+vi.mock("@/lib/db/index.js", () => ({
+  trackPendingRequest: vi.fn(),
+  appendRequestLog: vi.fn(async () => {}),
+  saveRequestDetail: vi.fn(async () => {}),
+  saveRequestUsage: vi.fn(async () => {}),
 }));
 
 const { handleChat } = await import("../../src/server/inference/handlers/chat.js");

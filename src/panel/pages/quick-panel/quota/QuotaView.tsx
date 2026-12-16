@@ -14,12 +14,24 @@ import {
   type QuotaWindowView,
 } from "./model";
 import { quotaText, type QuotaStringKey } from "./quotaStrings";
+import {
+  computeLowestRemaining,
+  resolveWatchScope,
+  toWatchlistItems,
+} from "../watchlist/model";
+import { watchlistText, type WatchlistStringKey } from "../watchlist/watchlistStrings";
 
 export interface QuotaViewProps {
   locale: QuickPanelLocale;
   accounts: QuotaItemView[];
   filter?: QuotaFilter;
   onFilterChange?: (filter: QuotaFilter) => void;
+  /** Persisted starred project ids; an empty list watches every enabled project */
+  stars?: string[];
+  /** Toggle one project's star */
+  onToggleStar?: (id: string) => void;
+  /** True when the last star write failed */
+  starError?: boolean;
   /** Account identities are masked unless the persisted preference is off */
   masked?: boolean;
   loading?: boolean;
@@ -107,17 +119,62 @@ function QuotaWindowRow({
   );
 }
 
+/**
+ * Star toggle for one quota project.
+ *
+ * @param props Project id, star state, locale and the toggle callback
+ * @return The star button markup
+ */
+export function QuotaStarButton({
+  id,
+  starred,
+  locale,
+  onToggle,
+}: {
+  id: string;
+  starred: boolean;
+  locale: QuickPanelLocale;
+  onToggle?: (id: string) => void;
+}) {
+  const label = watchlistText(locale, starred ? "unstar" : "star");
+  return (
+    <button
+      type="button"
+      className={starred ? "qp-quota-star qp-quota-star-on" : "qp-quota-star"}
+      data-quota-star={id}
+      aria-pressed={starred}
+      aria-label={label}
+      title={label}
+      onClick={() => onToggle?.(id)}
+    >
+      <svg width={15} height={15} viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 3.6l2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"
+          fill={starred ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 function QuotaCard({
   item,
   locale,
   masked,
   now,
+  starred,
+  onToggleStar,
   onReauthorize,
 }: {
   item: QuotaItemView;
   locale: QuickPanelLocale;
   masked: boolean;
   now: number;
+  starred: boolean;
+  onToggleStar?: (id: string) => void;
   onReauthorize?: () => void;
 }) {
   const t = (key: QuotaStringKey, vars?: Record<string, string | number>) => quotaText(locale, key, vars);
@@ -136,6 +193,12 @@ function QuotaCard({
           <span className="qp-quota-provider">{item.providerLabel}</span>
           {label ? <span className="qp-quota-account">{label}</span> : null}
         </div>
+        <QuotaStarButton
+          id={item.id}
+          starred={starred}
+          locale={locale}
+          onToggle={onToggleStar}
+        />
         <span className="qp-quota-badge">{t(LEVEL_KEYS[item.level])}</span>
       </header>
       {item.authRequired ? (
@@ -173,6 +236,9 @@ export function QuotaView({
   accounts,
   filter,
   onFilterChange,
+  stars = [],
+  onToggleStar,
+  starError = false,
   masked = true,
   loading = false,
   failed = false,
@@ -184,6 +250,7 @@ export function QuotaView({
   const [innerFilter, setInnerFilter] = useState<QuotaFilter>("all");
   const activeFilter = filter ?? innerFilter;
   const t = (key: QuotaStringKey, vars?: Record<string, string | number>) => quotaText(locale, key, vars);
+  const w = (key: WatchlistStringKey) => watchlistText(locale, key);
 
   const changeFilter = (next: QuotaFilter) => {
     if (filter === undefined) setInnerFilter(next);
@@ -192,9 +259,28 @@ export function QuotaView({
 
   const visible = sortQuotaItems(filterQuotaItems(accounts, activeFilter));
   const showLoading = loading && accounts.length === 0;
+  const starSet = new Set(stars);
+  // The watch scope always covers every known project, never the active filter
+  const watchScope = resolveWatchScope(toWatchlistItems(accounts), stars);
+  const lowest = computeLowestRemaining(watchScope.watched);
+  const lowestText =
+    lowest.status === "known" ? formatQuotaPercent(lowest.percent) : w("unknownPercent");
 
   return (
     <section className="qp-quota" data-testid="qp-quota">
+      <div className="qp-quota-watchlist" data-testid="qp-quota-watchlist">
+        <span className="qp-quota-watchlist-scope" data-testid="qp-quota-watch-scope">
+          {watchScope.starredActive ? w("watchScopeStarred") : w("watchScopeDefault")}
+        </span>
+        <span className="qp-quota-watchlist-lowest" data-testid="qp-quota-lowest">
+          {w("remindersLowest")} <b>{lowestText}</b>
+        </span>
+      </div>
+      {starError ? (
+        <div className="qp-quota-notice qp-quota-notice-warn" role="status" data-testid="qp-quota-star-error">
+          {w("starSaveFailed")}
+        </div>
+      ) : null}
       <div className="qp-quota-toolbar" role="group" aria-label={t("filterLabel")}>
         {QUOTA_FILTERS.map((value) => {
           const active = value === activeFilter;
@@ -254,6 +340,8 @@ export function QuotaView({
                     locale={locale}
                     masked={masked}
                     now={now}
+                    starred={starSet.has(item.id)}
+                    onToggleStar={onToggleStar}
                     onReauthorize={onReauthorize}
                   />
                 ))}

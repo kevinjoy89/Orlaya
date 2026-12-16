@@ -74,6 +74,11 @@ describe("quick panel shell wiring", () => {
     ]);
     expect(bridge).not.toContain("shell_get_settings");
     expect(bridge).not.toContain("shell_set_settings");
+    // The panel preferences arrive through the same read-only answer, because
+    // the panel ACL grants no settings command at all
+    expect(bridge).toContain("QuickPanelTrayDefaults");
+    expect(bridge).toContain("autoRefresh");
+    expect(bridge).toContain("refreshInterval");
   });
 
   it("pins, drags and reports its content height through new modules only", () => {

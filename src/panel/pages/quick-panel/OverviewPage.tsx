@@ -30,10 +30,12 @@ const SOURCE_KEYS: Record<OverviewSource, QuickPanelStringKey> = {
   local: "overviewSource_local",
 };
 
-/** Reserved insertion points for the cost, trend and ranking sections */
+/** Reserved insertion points for the cost, trend, reminder and ranking sections */
 export interface OverviewSlots {
   cost?: ReactNode;
   trend?: ReactNode;
+  /** Quota reminders, rendered below the trend and above the ranking */
+  reminders?: ReactNode;
   ranking?: ReactNode;
 }
 
@@ -222,6 +224,11 @@ export function OverviewPage({
           {slots?.trend ? (
             <div className="qp-overview-slot" data-slot="trend">
               {slots.trend}
+            </div>
+          ) : null}
+          {slots?.reminders ? (
+            <div className="qp-overview-slot" data-slot="reminders">
+              {slots.reminders}
             </div>
           ) : null}
           {slots?.ranking ? (

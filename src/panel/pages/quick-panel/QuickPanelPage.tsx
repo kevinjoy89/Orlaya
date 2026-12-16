@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
+import { CostSection } from "./cost/CostSection";
+import { UsageCostPanel } from "./cost/UsageCostPanel";
+import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import { clearQuickPanelQuotaCache } from "./quota/runtime";
 import { RoutingPage } from "./RoutingPage";
+import { QuotaReminders } from "./watchlist/QuotaReminders";
+import { buildOverviewReminders } from "./watchlist/reminders";
+import { readWatchSnapshot } from "./watchlist/snapshot";
+import { readWatchlist } from "./watchlist/storage";
 import { quickPanelBridge } from "./bridge";
 import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
@@ -40,6 +47,13 @@ export function QuickPanelPage() {
     intervalMs: refreshSettings.intervalMs,
     identity,
   });
+  // The cost summary follows the overview selection so the reference cost
+  // headline always describes the records the token totals describe
+  const cost = useUsageCost({
+    enabled: state.status === "ready",
+    source: overview.state.source,
+    period: overview.state.period,
+  });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   // The overview ranks the same sanitized aggregate the usage page renders, so
   // the top three models always agree with the usage ranking
@@ -52,6 +66,10 @@ export function QuickPanelPage() {
   const [panelVisible, setPanelVisible] = useState(
     () => typeof document === "undefined" || document.visibilityState !== "hidden",
   );
+  // The overview reads the quota snapshot the quota tab publishes, so showing
+  // reminders never adds a provider query of its own
+  const [watchSnapshot, setWatchSnapshot] = useState(() => readWatchSnapshot());
+  const [watchStars, setWatchStars] = useState<string[]>([]);
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
@@ -117,6 +135,32 @@ export function QuickPanelPage() {
   useEffect(() => () => topModelsStore.dispose(), [topModelsStore]);
 
   const openUsage = useCallback(() => openMain("usage"), [openMain]);
+  const openQuota = useCallback(() => changeTab("quota"), [changeTab]);
+
+  // Reload the shared stars and the published snapshot whenever the panel is
+  // shown again, and whenever the quota tab finishes a refresh
+  useEffect(() => {
+    let alive = true;
+    const syncWatchlist = () => {
+      void readWatchlist().then((stars) => {
+        if (alive) setWatchStars(stars);
+      });
+      setWatchSnapshot(readWatchSnapshot());
+    };
+    syncWatchlist();
+    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
+    window.addEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
+    return () => {
+      alive = false;
+      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
+      window.removeEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
+    };
+  }, []);
+
+  const reminders = useMemo(
+    () => buildOverviewReminders(watchSnapshot, watchStars),
+    [watchSnapshot, watchStars],
+  );
 
   // One refresh gesture reloads the session, the overview store and the quota
   // section so the whole panel reflects the same moment. Every tab merges the
@@ -158,6 +202,18 @@ export function QuickPanelPage() {
           onRetry={() => void overview.retry()}
           onOpenUsage={openUsage}
           slots={{
+            cost: (
+              <CostSection locale={locale} variant="overview" state={cost.state} />
+            ),
+            reminders: (
+              <QuotaReminders
+                locale={locale}
+                items={watchSnapshot}
+                stars={watchStars}
+                reminders={reminders}
+                onOpenQuota={openQuota}
+              />
+            ),
             ranking: (
               <UsageTopModels
                 locale={locale}
@@ -168,15 +224,23 @@ export function QuickPanelPage() {
           }}
         />
       ) : activeTab === "usage" ? (
-        <UsagePage
-          locale={locale}
-          active={activeTab === "usage"}
-          visible={panelVisible}
-          sessionStatus={state.status}
-          source={overview.state.source}
-          period={overview.state.period}
-          onOpenMain={openMain}
-        />
+        <>
+          <UsagePage
+            locale={locale}
+            active={activeTab === "usage"}
+            visible={panelVisible}
+            sessionStatus={state.status}
+            source={overview.state.source}
+            period={overview.state.period}
+            onOpenMain={openMain}
+          />
+          <UsageCostPanel
+            locale={locale}
+            source={overview.state.source}
+            period={overview.state.period}
+            state={cost.state}
+          />
+        </>
       ) : activeTab === "quota" ? (
         <QuotaSection
           locale={locale}

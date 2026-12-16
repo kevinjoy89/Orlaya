@@ -23,11 +23,9 @@ export const DEFAULT_SETTINGS = {
   usageCostCurrency: "USD",
   // Mask account identities in the quick panel by default
   maskAccountInfo: true,
-  // Quick panel auto refresh: polling stops when off, and the interval stays
-  // one of 15/30/60 seconds. These are panel preferences and stay independent
-  // from the tray refresh interval in the desktop shell settings.
-  quickPanelAutoRefresh: true,
-  quickPanelRefreshInterval: 30,
+  // Starred quota project ids shared by the main window and the quick panel.
+  // An empty list means the quick panel watches every enabled quota project.
+  quotaWatchlist: [],
   // See DEFAULT_AUTO_RETRY in engine/services/autoRetry.ts for the full defaults
   autoRetry: {
     enabled: true,
@@ -114,6 +112,27 @@ async function readRaw() {
   return row ? parseJson(row.data, {}) : {};
 }
 
+/**
+ * Keep only non-empty string ids and drop duplicates, so a hand-edited or
+ * legacy value can never widen or corrupt the quick panel watch scope.
+ *
+ * @param value Stored watchlist value of unknown shape
+ * @return Normalized list of starred project ids
+ */
+export function normalizeQuotaWatchlist(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const id = entry.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+
 // Merge raw settings with defaults; backward-compat for missing keys
 export function mergeWithDefaults(raw) {
   const merged = { ...DEFAULT_SETTINGS, ...(raw || {}) };
@@ -136,16 +155,7 @@ export function mergeWithDefaults(raw) {
   if (typeof merged.maskAccountInfo !== "boolean") {
     merged.maskAccountInfo = DEFAULT_SETTINGS.maskAccountInfo;
   }
-  if (typeof merged.quickPanelAutoRefresh !== "boolean") {
-    merged.quickPanelAutoRefresh = DEFAULT_SETTINGS.quickPanelAutoRefresh;
-  }
-  if (
-    merged.quickPanelRefreshInterval !== 15 &&
-    merged.quickPanelRefreshInterval !== 30 &&
-    merged.quickPanelRefreshInterval !== 60
-  ) {
-    merged.quickPanelRefreshInterval = DEFAULT_SETTINGS.quickPanelRefreshInterval;
-  }
+  merged.quotaWatchlist = normalizeQuotaWatchlist(merged.quotaWatchlist);
   if (merged.capacityAdapter && typeof merged.capacityAdapter === "object") {
     for (const capKey of Object.keys(merged.capacityAdapter)) {
       const entry = merged.capacityAdapter[capKey];

@@ -7,14 +7,6 @@
 // 托盘这组是壳层设置（window.orlayaShell.setSetting），非壳环境不渲染
 import { useEffect, useState } from "react";
 import { Group, Notice, Row, SectionBody, SectionHeader, Segmented, Switch } from "./parts";
-import {
-  QuickPanelRefreshSettingsRows,
-  readQuickPanelRefreshForm,
-} from "./QuickPanelRefreshSettings";
-import type { QuickPanelRefreshSettings } from "@/panel/pages/quick-panel/refresh/refreshSettings";
-
-/** Event other quick panel views listen to after a refresh preference change. */
-export const QUICK_PANEL_REFRESH_SETTINGS_EVENT = "orlaya:quick-panel-refresh-settings-changed";
 
 /** 周期口径取值 */
 type PeriodMode = "calendar" | "rolling";
@@ -23,7 +15,6 @@ type UsagePreferences = {
   usagePeriodMode: PeriodMode;
   usageCostCurrency: "USD" | "CNY";
   maskAccountInfo: boolean;
-  quickPanelRefresh: QuickPanelRefreshSettings;
 };
 
 /**
@@ -38,7 +29,6 @@ export function readUsagePreferences(data: any): UsagePreferences {
     usageCostCurrency: data?.usageCostCurrency === "CNY" ? "CNY" : "USD",
     // Account masking is a privacy default: only an explicit false turns it off
     maskAccountInfo: data?.maskAccountInfo !== false,
-    quickPanelRefresh: readQuickPanelRefreshForm(data),
   };
 }
 
@@ -107,7 +97,6 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
     usagePeriodMode: "calendar",
     usageCostCurrency: "USD",
     maskAccountInfo: true,
-    quickPanelRefresh: readQuickPanelRefreshForm({}),
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -148,47 +137,6 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
       }
     } catch (err) {
       console.error("Failed to save usage settings:", err);
-      setPreferences(preferences);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Persist one quick panel refresh preference. The gateway stores the two keys
-  // separately, and the interval is written even while auto refresh is off so
-  // re-enabling restores the user's choice instead of resetting it to 30s
-  const changeQuickPanelRefresh = async (patch: {
-    quickPanelAutoRefresh?: boolean;
-    quickPanelRefreshInterval?: number;
-  }) => {
-    if (loading || saving) return;
-    const next: QuickPanelRefreshSettings = {
-      autoRefresh: patch.quickPanelAutoRefresh ?? preferences.quickPanelRefresh.autoRefresh,
-      intervalSeconds:
-        (patch.quickPanelRefreshInterval as QuickPanelRefreshSettings["intervalSeconds"]) ??
-        preferences.quickPanelRefresh.intervalSeconds,
-    };
-    if (
-      next.autoRefresh === preferences.quickPanelRefresh.autoRefresh &&
-      next.intervalSeconds === preferences.quickPanelRefresh.intervalSeconds
-    ) {
-      return;
-    }
-    setPreferences({ ...preferences, quickPanelRefresh: next });
-    setSaving(true);
-    try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quickPanelAutoRefresh: next.autoRefresh,
-          quickPanelRefreshInterval: next.intervalSeconds,
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_SETTINGS_EVENT));
-    } catch (err) {
-      console.error("Failed to save quick panel refresh settings:", err);
       setPreferences(preferences);
     } finally {
       setSaving(false);
@@ -244,16 +192,6 @@ export default function UsageSettings({ shell, onSettingChange }: UsageSettingsP
               onChange={(next: boolean) => changePreference("maskAccountInfo", next)}
             />
           </Row>
-        </Group>
-
-        {/* The quick panel refresh preference is a gateway setting, so it is
-            available in the browser form as well as inside the desktop shell */}
-        <Group className="">
-          <QuickPanelRefreshSettingsRows
-            settings={preferences.quickPanelRefresh}
-            onChange={changeQuickPanelRefresh}
-            disabled={loading || saving}
-          />
         </Group>
 
         {trayAvailable ? (

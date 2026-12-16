@@ -23,13 +23,36 @@ export interface QuickPanelPinState {
   pinned: boolean;
 }
 
+/**
+ * Read-only answer of `quick_panel_tray_defaults`.
+ *
+ * It carries the tray defaults plus the quick panel preferences, because the
+ * panel window may only invoke this narrow command and never the full shell
+ * settings command. Every field is optional so a shell built before a field
+ * existed still answers with the rest.
+ */
+export interface QuickPanelTrayDefaults {
+  /** Tray usage data source: gateway / local */
+  source?: string;
+  /** Tray usage period: day / week / month / year / all */
+  period?: string;
+  /** Whether the panel polls while it is visible */
+  autoRefresh?: boolean;
+  /** Visible refresh interval as written by the shell: 15s / 30s / 60s */
+  refreshInterval?: string;
+  /** Page the panel opens on when the last page is not remembered */
+  defaultPage?: string;
+  /** Whether a reopen restores the last viewed page */
+  rememberPage?: boolean;
+}
+
 export const quickPanelBridge = {
   /** Collapse the panel without touching the main window. */
   hide: () => invoke<void>("quick_panel_hide"),
   /** Hide the panel, reveal the main window and focus the requested section. */
   openMain: (target: QuickPanelMainTarget) => invoke<void>("quick_panel_open_main", { target }),
-  /** Read the tray data source and period the panel follows by default. */
-  trayDefaults: () => invoke<unknown>("quick_panel_tray_defaults"),
+  /** Read the tray defaults and the quick panel preferences in one call. */
+  trayDefaults: () => invoke<QuickPanelTrayDefaults>("quick_panel_tray_defaults"),
   /** Read the session-only pin flag from the shell. */
   pinState: () => invoke<QuickPanelPinState>("quick_panel_pin_state"),
   /** Pin or unpin the panel for this run. */

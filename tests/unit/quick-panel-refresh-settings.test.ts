@@ -78,7 +78,7 @@ describe("quick panel refresh settings interval representations", () => {
   });
 });
 
-describe("quick panel refresh settings from the gateway payload", () => {
+describe("quick panel refresh settings from a settings payload", () => {
   it("reads the stored panel keys and ignores unrelated settings", () => {
     expect(
       readQuickPanelRefreshSettings({
@@ -87,6 +87,13 @@ describe("quick panel refresh settings from the gateway payload", () => {
         usagePeriodMode: "rolling",
       }),
     ).toEqual({ autoRefresh: false, intervalSeconds: 15 });
+    // The shell settings file stores the same keys with a unit suffix
+    expect(
+      readQuickPanelRefreshSettings({
+        quickPanelAutoRefresh: false,
+        quickPanelRefreshInterval: "60s",
+      }),
+    ).toEqual({ autoRefresh: false, intervalSeconds: 60 });
   });
 
   it("normalizes an unusable payload back to the defaults", () => {

@@ -7,10 +7,7 @@ import {
   QuickPanelRefreshSettingsRows,
   readQuickPanelRefreshForm,
 } from "@/shared/components/settings/QuickPanelRefreshSettings";
-import {
-  DEFAULT_QUICK_PANEL_REFRESH,
-  readQuickPanelRefreshSettings,
-} from "@/panel/pages/quick-panel/refresh/refreshSettings";
+import { DEFAULT_QUICK_PANEL_REFRESH } from "@/panel/pages/quick-panel/refresh/refreshSettings";
 
 const dict = (locale: string) =>
   JSON.parse(
@@ -20,20 +17,32 @@ const dict = (locale: string) =>
     ),
   );
 
+const shell = (overrides: Record<string, unknown> = {}) => ({
+  quickPanelAutoRefresh: true,
+  quickPanelRefreshInterval: "30s",
+  ...overrides,
+});
+
 describe("quick panel refresh settings form", () => {
-  it("reads the panel refresh preference from the gateway settings payload", () => {
+  it("reads the preference from the shell settings snapshot", () => {
     expect(readQuickPanelRefreshForm({})).toEqual(DEFAULT_QUICK_PANEL_REFRESH);
-    expect(
-      readQuickPanelRefreshForm({ quickPanelAutoRefresh: false, quickPanelRefreshInterval: 60 }),
-    ).toEqual({ autoRefresh: false, intervalSeconds: 60 });
-    expect(readQuickPanelRefreshSettings({})).toEqual(DEFAULT_QUICK_PANEL_REFRESH);
+    expect(readQuickPanelRefreshForm(shell({ quickPanelAutoRefresh: false }))).toEqual({
+      autoRefresh: false,
+      intervalSeconds: 30,
+    });
+    for (const value of ["15s", "30s", "60s", 15, "60"]) {
+      expect(
+        readQuickPanelRefreshForm(shell({ quickPanelRefreshInterval: value })).intervalSeconds,
+        String(value),
+      ).toBe(Number(String(value).replace("s", "")));
+    }
   });
 
   it("renders an auto refresh switch and the three interval choices", () => {
     const html = renderToStaticMarkup(
       <QuickPanelRefreshSettingsRows
-        settings={{ autoRefresh: true, intervalSeconds: 30 }}
-        onChange={() => {}}
+        shell={shell()}
+        onSettingChange={() => {}}
       />,
     );
     expect(html).toContain("Automatic refresh");
@@ -49,12 +58,38 @@ describe("quick panel refresh settings form", () => {
   it("keeps the interval visible but disabled while auto refresh is off", () => {
     const html = renderToStaticMarkup(
       <QuickPanelRefreshSettingsRows
-        settings={{ autoRefresh: false, intervalSeconds: 60 }}
-        onChange={() => {}}
+        shell={shell({ quickPanelAutoRefresh: false, quickPanelRefreshInterval: "60s" })}
+        onSettingChange={() => {}}
       />,
     );
     expect(html).toMatch(/data-settings-option="quick-panel-refresh:60"[^>]*aria-pressed="true"/);
     expect(html).toMatch(/data-settings-option="quick-panel-refresh:15"[^>]*disabled/);
+  });
+
+  it("writes the shell settings keys in the shell representation", () => {
+    const writes: Array<[string, unknown]> = [];
+    const element = QuickPanelRefreshSettingsRows({
+      shell: shell(),
+      onSettingChange: (key: string, value: unknown) => writes.push([key, value]),
+    });
+    expect(element).toBeTruthy();
+    // The component must speak the shell vocabulary: a boolean switch and a
+    // unit-suffixed interval, which is what the Rust normalize whitelist expects
+    const source = fs.readFileSync(
+      path.join(process.cwd(), "..", "src", "shared", "components", "settings", "QuickPanelRefreshSettings.tsx"),
+      "utf8",
+    );
+    expect(source).toContain('"quickPanelAutoRefresh"');
+    expect(source).toContain('"quickPanelRefreshInterval"');
+    expect(source).toContain("${seconds}s");
+    expect(source).not.toContain("/api/settings");
+  });
+
+  it("renders nothing without a shell bridge, matching the other shell-only sections", () => {
+    const html = renderToStaticMarkup(
+      <QuickPanelRefreshSettingsRows shell={undefined} onSettingChange={undefined} />,
+    );
+    expect(html).toBe("");
   });
 
   it("ships the localized copy in both translation dictionaries", () => {

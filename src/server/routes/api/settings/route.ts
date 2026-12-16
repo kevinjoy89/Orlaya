@@ -7,7 +7,6 @@ import { isLoopbackHeadroomUrl } from "@/lib/headroom/detect.js";
 import { applyTrustedProxySetting } from "@/lib/auth/localTrust";
 import bcrypt from "bcryptjs";
 import { PROTECTED_SETTING_KEYS } from "@/lib/db/protectedSettings.js";
-import { isQuickPanelRefreshInterval } from "@/shared/quickPanel/refresh";
 
 
 const SETTINGS_RESPONSE_HEADERS = {
@@ -55,21 +54,19 @@ export async function PATCH(request) {
       return jsonResponse({ error: "maskAccountInfo must be a boolean" }, { status: 400 });
     }
 
-    if (
-      Object.prototype.hasOwnProperty.call(body, "quickPanelAutoRefresh") &&
-      typeof body.quickPanelAutoRefresh !== "boolean"
-    ) {
-      return jsonResponse({ error: "quickPanelAutoRefresh must be a boolean" }, { status: 400 });
-    }
-
-    if (
-      Object.prototype.hasOwnProperty.call(body, "quickPanelRefreshInterval") &&
-      !isQuickPanelRefreshInterval(body.quickPanelRefreshInterval)
-    ) {
-      return jsonResponse(
-        { error: "quickPanelRefreshInterval must be one of 15, 30 or 60" },
-        { status: 400 },
-      );
+    // The quick panel watchlist is a list of project ids; anything else would
+    // silently change which projects feed the overview reminders.
+    if (Object.prototype.hasOwnProperty.call(body, "quotaWatchlist")) {
+      const watchlist = body.quotaWatchlist;
+      const valid =
+        Array.isArray(watchlist) &&
+        watchlist.every((entry) => typeof entry === "string" && entry.trim().length > 0);
+      if (!valid) {
+        return jsonResponse(
+          { error: "quotaWatchlist must be an array of project ids" },
+          { status: 400 },
+        );
+      }
     }
 
     // The headroom proxy is a service the gateway starts on this machine and

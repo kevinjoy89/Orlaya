@@ -1,28 +1,29 @@
-// Gateway-backed panel refresh preferences for the quick panel window.
+// Panel refresh preference for the quick panel window.
 //
-// The preference lives in the gateway settings row (quickPanelAutoRefresh /
-// quickPanelRefreshInterval) because the panel window shares it with the main
-// window's settings modal. The tray interval in the desktop shell settings is a
-// separate control and never feeds this hook.
+// The preference is a desktop shell setting stored next to the tray settings.
+// The panel window may only invoke its narrow panel commands, so it reads the
+// value from the existing read-only `quick_panel_tray_defaults` answer instead
+// of the full shell settings command or a gateway settings round trip. The menu
+// bar keeps its own tray interval and is never driven by this preference.
 
 import { useEffect, useState } from "react";
+import { quickPanelBridge } from "./bridge";
 import {
   DEFAULT_QUICK_PANEL_REFRESH,
+  parsePanelPreferences,
   quickPanelRefreshIntervalMs,
-  readQuickPanelRefreshSettings,
+  type QuickPanelDefaultPage,
   type QuickPanelRefreshSettings,
 } from "./refresh/refreshSettings";
 
-/** Event the main window dispatches after saving a refresh preference. */
+/** Event the main window dispatches after saving a panel preference. */
 export const QUICK_PANEL_REFRESH_SETTINGS_EVENT = "orlaya:quick-panel-refresh-settings-changed";
-
-const SETTINGS_PATH = "/api/settings";
 
 export interface QuickPanelRefreshOptions {
   /** Only read while the gateway session is ready */
   enabled: boolean;
-  /** Injectable settings fetcher for tests and embedding */
-  fetchSettings?: (signal?: AbortSignal) => Promise<unknown>;
+  /** Injectable tray-defaults loader for tests and embedding */
+  loadDefaults?: () => Promise<unknown>;
   /** Injectable window event target for tests */
   eventTarget?: Pick<Window, "addEventListener" | "removeEventListener">;
 }
@@ -31,63 +32,61 @@ export interface QuickPanelRefreshResult {
   settings: QuickPanelRefreshSettings;
   /** Polling interval in milliseconds, or null when auto refresh is off */
   intervalMs: number | null;
-}
-
-async function defaultFetchSettings(signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(SETTINGS_PATH, {
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: { accept: "application/json" },
-    signal,
-  });
-  if (!response.ok) throw new Error(`Settings request failed (${response.status})`);
-  return response.json();
+  /** Page the panel opens on when the last page is not remembered */
+  defaultPage: QuickPanelDefaultPage;
+  /** Whether a reopen restores the last viewed page */
+  rememberPage: boolean;
 }
 
 /**
- * Read the panel refresh preference and keep it in sync with the settings modal.
+ * Read the panel preference from the shell and keep it in sync.
  *
- * A failed read keeps the last known preference instead of dropping to a
- * different polling rate, and the listener picks up changes made in the main
- * window while this window is hidden.
+ * A failed read keeps the last known preference instead of changing the polling
+ * rate, and the listener picks up a change saved in the main window while this
+ * window was hidden.
  *
- * @param options Session readiness, settings fetcher and event target
- * @return The active preference and its polling interval
+ * @param options Session readiness, tray-defaults loader and event target
+ * @return The active preference, its polling interval and the page preferences
  */
 export function useQuickPanelRefresh(options: QuickPanelRefreshOptions): QuickPanelRefreshResult {
-  const { enabled, fetchSettings = defaultFetchSettings, eventTarget } = options;
+  const { enabled, loadDefaults, eventTarget } = options;
   const [settings, setSettings] = useState<QuickPanelRefreshSettings>(DEFAULT_QUICK_PANEL_REFRESH);
+  const [defaultPage, setDefaultPage] = useState<QuickPanelDefaultPage>("overview");
+  const [rememberPage, setRememberPage] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    const controller = new AbortController();
+    const load = loadDefaults ?? (() => quickPanelBridge.trayDefaults());
     const adopt = (payload: unknown) => {
       if (!active) return;
-      setSettings(readQuickPanelRefreshSettings(payload));
+      const parsed = parsePanelPreferences(payload);
+      setSettings(parsed.refresh);
+      setDefaultPage(parsed.defaultPage);
+      setRememberPage(parsed.rememberPage);
     };
-    fetchSettings(controller.signal)
+    load()
       .then(adopt)
       .catch(() => {
         // Keep the current preference; a failed read must not change polling
       });
-    const target =
-      eventTarget ?? (typeof window !== "undefined" ? window : undefined);
+    const target = eventTarget ?? (typeof window !== "undefined" ? window : undefined);
     const reload = () => {
-      fetchSettings()
+      load()
         .then(adopt)
         .catch(() => {});
     };
     target?.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
     return () => {
       active = false;
-      controller.abort();
       target?.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
     };
-  }, [enabled, fetchSettings, eventTarget]);
+  }, [enabled, loadDefaults, eventTarget]);
 
   return {
     settings,
     intervalMs: quickPanelRefreshIntervalMs(settings),
+    defaultPage,
+    rememberPage,
   };
 }

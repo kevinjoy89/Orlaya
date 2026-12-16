@@ -33,8 +33,8 @@ describe("quick panel page refresh wiring", () => {
     expect(page).not.toContain("trayUsageInterval");
     const refresh = read("src/panel/pages/quick-panel/useQuickPanelRefresh.ts");
     expect(refresh).not.toContain("trayUsageInterval");
-    expect(refresh).toContain("/api/settings");
-    expect(refresh).toContain("quickPanelAutoRefresh");
+    expect(refresh).toContain("quickPanelBridge.trayDefaults()");
+    expect(refresh).toContain("parsePanelPreferences");
   });
 
   it("stops the overview polling on collapse and restarts it on every reopen", () => {
@@ -57,19 +57,22 @@ describe("quick panel account identity reaches the cache", () => {
   });
 });
 
-describe("quick panel refresh settings stay a gateway preference", () => {
-  it("is stored in the gateway settings row, not in the shell settings file", () => {
+describe("quick panel refresh settings live in the desktop shell", () => {
+  it("is absent from the gateway settings row", () => {
     const settings = read("src/lib/db/repos/settingsRepo.ts");
-    expect(settings).toContain("quickPanelAutoRefresh");
-    expect(settings).toContain("quickPanelRefreshInterval");
-    const rust = read("desktop-tauri/src-tauri/src/settings.rs");
-    expect(rust).not.toContain("quickPanelAutoRefresh");
-    expect(rust).not.toContain("quickPanelRefreshInterval");
+    expect(settings).not.toContain("quickPanelAutoRefresh");
+    expect(settings).not.toContain("quickPanelRefreshInterval");
+    const route = read("src/server/routes/api/settings/route.ts");
+    expect(route).not.toContain("quickPanelAutoRefresh");
+    expect(route).not.toContain("quickPanelRefreshInterval");
   });
 
-  it("validates the interval on the settings route", () => {
-    const route = read("src/server/routes/api/settings/route.ts");
-    expect(route).toContain("isQuickPanelRefreshInterval");
-    expect(route).toContain("quickPanelAutoRefresh must be a boolean");
+  it("is served to the panel by the narrow read-only shell command", () => {
+    const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+    expect(rust).toContain("quickPanelAutoRefresh");
+    expect(rust).toContain("quickPanelRefreshInterval");
+    // The panel ACL grants only the narrow commands; the settings command is
+    // still listed as forbidden in the same module's capability assertion
+    expect(rust).toContain("allow-shell-get-settings");
   });
 });

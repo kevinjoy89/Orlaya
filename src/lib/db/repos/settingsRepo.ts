@@ -23,6 +23,11 @@ export const DEFAULT_SETTINGS = {
   usageCostCurrency: "USD",
   // Mask account identities in the quick panel by default
   maskAccountInfo: true,
+  // Quick panel auto refresh: polling stops when off, and the interval stays
+  // one of 15/30/60 seconds. These are panel preferences and stay independent
+  // from the tray refresh interval in the desktop shell settings.
+  quickPanelAutoRefresh: true,
+  quickPanelRefreshInterval: 30,
   // See DEFAULT_AUTO_RETRY in engine/services/autoRetry.ts for the full defaults
   autoRetry: {
     enabled: true,
@@ -130,6 +135,16 @@ export function mergeWithDefaults(raw) {
   }
   if (typeof merged.maskAccountInfo !== "boolean") {
     merged.maskAccountInfo = DEFAULT_SETTINGS.maskAccountInfo;
+  }
+  if (typeof merged.quickPanelAutoRefresh !== "boolean") {
+    merged.quickPanelAutoRefresh = DEFAULT_SETTINGS.quickPanelAutoRefresh;
+  }
+  if (
+    merged.quickPanelRefreshInterval !== 15 &&
+    merged.quickPanelRefreshInterval !== 30 &&
+    merged.quickPanelRefreshInterval !== 60
+  ) {
+    merged.quickPanelRefreshInterval = DEFAULT_SETTINGS.quickPanelRefreshInterval;
   }
   if (merged.capacityAdapter && typeof merged.capacityAdapter === "object") {
     for (const capKey of Object.keys(merged.capacityAdapter)) {

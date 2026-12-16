@@ -7,6 +7,7 @@ import { isLoopbackHeadroomUrl } from "@/lib/headroom/detect.js";
 import { applyTrustedProxySetting } from "@/lib/auth/localTrust";
 import bcrypt from "bcryptjs";
 import { PROTECTED_SETTING_KEYS } from "@/lib/db/protectedSettings.js";
+import { isQuickPanelRefreshInterval } from "@/shared/quickPanel/refresh";
 
 
 const SETTINGS_RESPONSE_HEADERS = {
@@ -52,6 +53,23 @@ export async function PATCH(request) {
       typeof body.maskAccountInfo !== "boolean"
     ) {
       return jsonResponse({ error: "maskAccountInfo must be a boolean" }, { status: 400 });
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(body, "quickPanelAutoRefresh") &&
+      typeof body.quickPanelAutoRefresh !== "boolean"
+    ) {
+      return jsonResponse({ error: "quickPanelAutoRefresh must be a boolean" }, { status: 400 });
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(body, "quickPanelRefreshInterval") &&
+      !isQuickPanelRefreshInterval(body.quickPanelRefreshInterval)
+    ) {
+      return jsonResponse(
+        { error: "quickPanelRefreshInterval must be one of 15, 30 or 60" },
+        { status: 400 },
+      );
     }
 
     // The headroom proxy is a service the gateway starts on this machine and

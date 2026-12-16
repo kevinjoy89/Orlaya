@@ -1,0 +1,69 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
+
+describe("quick panel shell wiring", () => {
+  const css = read("src/panel/pages/quick-panel/quick-panel.css");
+
+  it("uses the teal-green palette and a dark theme token block", () => {
+    expect(css).toContain("--qp-ink: #0f766e");
+    expect(css).toContain("--qp-ink: #5eead4");
+    expect(css).toContain("html.dark .quick-panel");
+    expect(css).toContain("--qp-surface: #262626");
+  });
+
+  it("keeps header and footer fixed around a scrollable middle region", () => {
+    expect(css).toMatch(/grid-template-rows:\s*auto auto minmax\(0, 1fr\) auto/);
+    expect(css).toMatch(/\.qp-main\s*\{[^}]*overflow:\s*auto/);
+    expect(css).toMatch(/\.qp-main\s*\{[^}]*min-height:\s*0/);
+  });
+
+  it("fades and shifts the panel in, honoring reduced-motion preferences", () => {
+    expect(css).toContain("@keyframes qp-open");
+    expect(css).toMatch(/from\s*\{[^}]*opacity:\s*0[^}]*translateY\(-5px\)/);
+    expect(css).toContain("animation: qp-open");
+    expect(css).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("keeps the Laceflower mark colors available without the dashboard stylesheet", () => {
+    expect(css).toContain("stroke-\\[\\#185748\\]");
+    expect(css).toContain("fill-\\[\\#3b8d6f\\]");
+  });
+
+  it("ships a dedicated HTML entry with the pre-paint theme restore", () => {
+    const html = read("src/panel/quick-panel.html");
+    expect(html).toContain('src="/quick-panel.tsx"');
+    expect(html).toContain("localStorage.getItem('theme')");
+    expect(html).not.toContain('src="/main.tsx"');
+    const entry = read("src/panel/quick-panel.tsx");
+    expect(entry).toContain("ThemeProvider");
+    expect(entry).toContain("QuickPanelPage");
+    expect(entry).not.toContain("ShellSettingsHost");
+    const vite = read("vite.config.ts");
+    expect(vite).toContain('"quick-panel": resolve(REPO_ROOT, "src/panel/quick-panel.html")');
+  });
+
+  it("reopening resets the scroll position and page, and Escape asks the shell to hide", () => {
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    expect(page).toContain("orlaya:quick-panel-shown");
+    expect(page).toContain("main.scrollTop = 0");
+    expect(page).toContain('setActiveTab("overview")');
+    expect(page).toContain('event.key !== "Escape"');
+    expect(page).toContain("quickPanelBridge.hide()");
+    const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+    expect(rust).toContain("orlaya:quick-panel-shown");
+    expect(rust).toContain("pub fn quick_panel_hide");
+    expect(rust).toContain("pub async fn quick_panel_open_main");
+  });
+
+  it("only exposes the two narrow bridge calls from the panel", () => {
+    const bridge = read("src/panel/pages/quick-panel/bridge.ts");
+    const commands = [...bridge.matchAll(/invoke<[^>]*>\(\s*"([^"]+)"/g)].map((m) => m[1]);
+    expect(commands.sort()).toEqual(["quick_panel_hide", "quick_panel_open_main"]);
+    expect(bridge).not.toContain("shell_get_settings");
+  });
+});

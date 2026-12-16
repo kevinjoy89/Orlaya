@@ -211,6 +211,7 @@ fn edit_submenu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 /// another window or from the tray icon menu"，`tauri-2.12.1/src/tray/mod.rs:467`）。
 pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
+        tray::ID_QUICK_PANEL => super::quick_panel::toggle(app),
         tray::ID_OPEN => window::show_window(app),
         tray::ID_SETTINGS => super::commands::open_settings(app, None),
         tray::ID_CHECK_UPDATE => super::commands::request_update_check(app),

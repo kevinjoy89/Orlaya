@@ -115,6 +115,8 @@ pub struct Strings {
     pub front: &'static str,
     pub close: &'static str,
     pub open_dashboard: &'static str,
+    /// Native tray menu entry for the quick panel (also the Linux entry point).
+    pub quick_panel: &'static str,
     pub gateway_addr: &'static str,
     pub quit_app: &'static str,
     pub tray_tooltip: &'static str,
@@ -165,6 +167,7 @@ static EN: Strings = Strings {
     front: "Bring All to Front",
     close: "Close Window",
     open_dashboard: "Open Dashboard",
+    quick_panel: "Quick Panel",
     gateway_addr: "Gateway Address",
     quit_app: "Quit Orlaya",
     tray_tooltip: "Orlaya Gateway",
@@ -214,6 +217,7 @@ static ZH_CN: Strings = Strings {
     front: "前置全部窗口",
     close: "关闭窗口",
     open_dashboard: "打开面板",
+    quick_panel: "快捷面板",
     gateway_addr: "网关地址",
     quit_app: "退出 Orlaya",
     tray_tooltip: "Orlaya 网关",
@@ -262,6 +266,7 @@ static ZH_TW: Strings = Strings {
     front: "將全部視窗移至最前",
     close: "關閉視窗",
     open_dashboard: "開啟控制台",
+    quick_panel: "快捷面板",
     gateway_addr: "閘道位址",
     quit_app: "結束 Orlaya",
     tray_tooltip: "Orlaya 閘道",
@@ -333,7 +338,7 @@ impl Strings {
     ///
     /// 为什么要它：这条表会随菜单增长，逐个字段手写断言必然漏；遍历能让"新增键忘翻译"
     /// 立刻红。键名与 `MENU_TRANSLATIONS` 的驼峰键一一对应，便于和 JS 侧对账。
-    pub fn all(&self) -> [(&'static str, &'static str); 45] {
+    pub fn all(&self) -> [(&'static str, &'static str); 46] {
         [
             ("view", self.view),
             ("window", self.window),
@@ -354,6 +359,7 @@ impl Strings {
             ("front", self.front),
             ("close", self.close),
             ("openDashboard", self.open_dashboard),
+            ("quickPanel", self.quick_panel),
             ("gatewayAddr", self.gateway_addr),
             ("quitApp", self.quit_app),
             ("trayTooltip", self.tray_tooltip),
@@ -483,7 +489,7 @@ mod tests {
         let keys = |l: Locale| of(l).all().map(|(k, _)| k).to_vec();
         assert_eq!(keys(Locale::En), keys(Locale::ZhCn));
         assert_eq!(keys(Locale::En), keys(Locale::ZhTw));
-        assert_eq!(keys(Locale::En).len(), 45);
+        assert_eq!(keys(Locale::En).len(), 46);
     }
 
     /// 语义上就是拉丁技术词、中文语境不翻译的键（如 "tokens"——与用量页一致）。

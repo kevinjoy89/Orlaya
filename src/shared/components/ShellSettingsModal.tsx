@@ -25,19 +25,28 @@ import GatewaySettingsSection from "@/shared/components/settings/GatewaySettings
 import IntegrationsSettings from "@/shared/components/settings/IntegrationsSettings";
 import SecuritySettings from "@/shared/components/settings/SecuritySettings";
 import UsageSettings from "@/shared/components/settings/UsageSettings";
+import TraySettings from "@/shared/components/settings/TraySettings";
 import { APP_CONFIG } from "@/shared/constants/config";
 
 // 分段表（方案 A）。顺序即左栏顺序，平铺不分簇：
 //   1. General：通用（整合主题语言外观与桌面自启/关窗行为，桌面项仅在壳就绪时呈现）
-//   2. Network：网络出站代理
-//   3. Data & Logs：数据与日志（整合可观测性日志开关与数据库指标/清理/配置备份）
-//   4. Security：安全与 SSO
-//   5. Gateway Settings：网关设置（嵌入 profile 页）
-//   6. Integrations：外部生态集成（models.dev 定价与模型目录同步）
-//   7. Software Update：软件更新（按用户要求移至最后一项，shellOnly 仅在桌面壳呈现）
-const SECTIONS = [
+//   2. Usage：用量统计口径与显示币种（网关设置）
+//   3. Menu bar & tray：托盘行为与快捷面板偏好（壳设置，shellOnly）
+//   4. Network：网络出站代理
+//   5. Data & Logs：数据与日志（整合可观测性日志开关与数据库指标/清理/配置备份）
+//   6. Security：安全与 SSO
+//   7. Gateway Settings：网关设置（嵌入 profile 页）
+//   8. Integrations：外部生态集成（models.dev 定价与模型目录同步）
+//   9. Software Update：软件更新（按用户要求移至最后一项，shellOnly 仅在桌面壳呈现）
+export const SECTIONS = [
   { key: "general", icon: "settings", label: "General" },
   { key: "usage", icon: "insights", label: "Usage" },
+  {
+    key: "tray",
+    icon: "dock",
+    label: "Menu bar & tray",
+    shellOnly: true,
+  },
   { key: "network", icon: "lan", label: "Network" },
   { key: "datalogs", icon: "database", label: "Data & Logs" },
   { key: "security", icon: "shield", label: "Security" },
@@ -51,6 +60,25 @@ const SECTIONS = [
   },
 ];
 
+// 外部（端点页横幅、快捷面板的设置入口）可以指定要打开哪一段。历史键名与
+// 拼写变体在这里归一：调用方写 "menu-bar" 也能落到 tray，不必知道内部键名。
+// 提到模块作用域是为了让测试能直接断言映射，而不是去 grep 源码字符串。
+export const normalizeSectionKey = (key?: string) => {
+  if (key === "appearance" || key === "window") return "general";
+  if (key === "observability" || key === "storage" || key === "data-logs")
+    return "datalogs";
+  if (key === "pricing" || key === "integration" || key === "integrations")
+    return "integrations";
+  if (
+    key === "menu-bar" ||
+    key === "menubar" ||
+    key === "tray-settings" ||
+    key === "traySettings"
+  )
+    return "tray";
+  return key;
+};
+
 const NOOP_UNSUBSCRIBE = (_onStoreChange?: () => void) => () => {};
 
 export default function ShellSettingsModal({ isOpen, onClose, initialSection }: any) {
@@ -62,17 +90,8 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
     () => false,
   );
   const [shell, setShell] = useState(null);
-  // 外部（端点页的安全横幅）可以指定要打开哪一段。宿主用 key 重挂载本组件来切换，
-  // 所以这里只需要把请求值当初始值——不在 effect 里 setState（本仓把
-  // react-hooks/set-state-in-effect 定为 error）。
-  const normalizeSectionKey = (key) => {
-    if (key === "appearance" || key === "window") return "general";
-    if (key === "observability" || key === "storage" || key === "data-logs")
-      return "datalogs";
-    if (key === "pricing" || key === "integration" || key === "integrations")
-      return "integrations";
-    return key;
-  };
+  // 宿主用 key 重挂载本组件来切换分段，所以这里只需要把请求值当初始值——
+  // 不在 effect 里 setState（本仓把 react-hooks/set-state-in-effect 定为 error）。
   const resolvedInitial = normalizeSectionKey(initialSection);
   const [active, setActive] = useState(
     SECTIONS.some((s) => s.key === resolvedInitial) ? resolvedInitial : "general",
@@ -148,8 +167,12 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
           <GeneralSettings shell={shell} onSettingChange={applyShellSetting} />
         );
       case "usage":
+        // 用量段只读写网关设置（/api/settings），不再接收壳层设置快照：
+        // 托盘项已迁到「菜单栏与托盘」段，留着这两个 prop 会让人以为它还管壳设置
+        return <UsageSettings />;
+      case "tray":
         return (
-          <UsageSettings shell={shell} onSettingChange={applyShellSetting} />
+          <TraySettings shell={shell} onSettingChange={applyShellSetting} />
         );
       case "network":
         return <NetworkSettings />;

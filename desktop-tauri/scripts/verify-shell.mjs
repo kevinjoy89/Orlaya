@@ -16,6 +16,7 @@
  *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
  *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
+ *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, main window section=tray
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -240,6 +241,16 @@ const SCENARIOS = [
       "[selftest][quick-panel-pin] PASS offscreen-window-restored-to-a-work-area",
       "[selftest][quick-panel-pin] PASS real-monitor-work-area-placement-fits",
       "[selftest][quick-panel-pin] DONE passed=12 failed=0",
+    ],
+  },
+  {
+    id: "A8", selftest: "quick-panel-settings", sigterm: true,
+    title: "quick-panel-settings: the panel settings entry collapses an unpinned panel, keeps a pinned one and lands the main window on section=tray",
+    expect: [
+      "[selftest][quick-panel-settings] PASS settings-entry-is-reachable",
+      "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
+      "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
+      "[selftest][quick-panel-settings] DONE passed=3 failed=0",
     ],
   },
 ];

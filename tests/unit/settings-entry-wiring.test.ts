@@ -104,3 +104,68 @@ describe("设置入口文案 i18n", () => {
     }
   });
 });
+
+// 设置入口的「直达分组」与「前端写入的键壳层真的接受」两条守卫。
+//
+// 直达：快捷面板只发 target="settings"，映射到具体分段是壳层的职责。任何一边改名
+// 都会让「设置按钮打开设置」仍然成立、但落在错误的分段上——用户能打开面板却看不到
+// 托盘项，属于零报错的静默错位。
+//
+// 可写：前端 setSetting 的键名必须出现在壳层的 WRITABLE_SETTING_KEYS 里，否则
+// 壳层直接拒绝（返回错误或原样返回），控件看起来能动、偏好重启后全丢。
+describe("设置入口直达菜单栏与托盘分组", () => {
+  const RUST_QUICK_PANEL = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+  const RUST_COMMANDS = read("desktop-tauri/src-tauri/src/shell/commands.rs");
+  const VIEW = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
+  const BRIDGE = read("src/panel/pages/quick-panel/bridge.ts");
+  const MODAL = read("src/shared/components/ShellSettingsModal.tsx");
+
+  it("面板设置按钮发 settings，壳层再映射到常量分段", () => {
+    expect(VIEW).toContain('openMain("settings")');
+    expect(BRIDGE).toContain('| "settings"');
+    const section = RUST_QUICK_PANEL.match(
+      /QUICK_PANEL_SETTINGS_SECTION: &str = "([^"]+)"/,
+    )?.[1];
+    expect(section).toBe("tray");
+    expect(RUST_QUICK_PANEL).toContain(
+      "open_settings(app, Some(QUICK_PANEL_SETTINGS_SECTION))",
+    );
+    // 模态框分段表必须有这个 key，否则 initialSection 会被回落成 general
+    const table = MODAL.slice(
+      MODAL.indexOf("export const SECTIONS = ["),
+      MODAL.indexOf("];", MODAL.indexOf("export const SECTIONS = [")),
+    );
+    const keys = [...table.matchAll(/key: "([a-z]+)"/g)].map((m) => m[1]);
+    expect(keys).toContain(section);
+  });
+
+  it("前端写入的每个壳层设置键都在壳层可写白名单里", () => {
+    // 从 TraySettings 与 GeneralSettings 的 setSetting 调用点收集键名
+    const sources = [
+      read("src/shared/components/settings/TraySettings.tsx"),
+      read("src/shared/components/settings/GeneralSettings.tsx"),
+    ].join("\n");
+    const written = new Set(
+      [...sources.matchAll(/onSettingChange\??\.\(\s*"([A-Za-z]+)"/g)].map((m) => m[1]),
+    );
+    expect(written.size).toBeGreaterThanOrEqual(9);
+    const writable = new Set(
+      [
+        ...RUST_COMMANDS
+          .slice(
+            RUST_COMMANDS.indexOf("const WRITABLE_SETTING_KEYS"),
+            RUST_COMMANDS.indexOf("];", RUST_COMMANDS.indexOf("const WRITABLE_SETTING_KEYS")),
+          )
+          .matchAll(/"([A-Za-z]+)"/g),
+      ].map((m) => m[1]),
+    );
+    expect(writable.size).toBeGreaterThanOrEqual(10);
+    // launchAtLogin 走独立分支（写系统登录项，不落 shell-settings.json），
+    // 因此它不在白名单里却同样是合法可写键——白名单只覆盖落盘的键。
+    expect(RUST_COMMANDS).toContain('if key == "launchAtLogin"');
+    const rejected = [...written].filter(
+      (key) => key !== "launchAtLogin" && !writable.has(key),
+    );
+    expect(rejected, `壳层会拒绝这些键：${rejected.join(", ")}`).toEqual([]);
+  });
+});

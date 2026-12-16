@@ -3310,5 +3310,12 @@
   "Quota": "額度",
   "Routing": "路由",
   "15s": "15 秒",
-  "60s": "60 秒"
+  "60s": "60 秒",
+  "Icon only": "僅圖示",
+  "Total tokens": "總 Token",
+  "Reference cost": "參考成本",
+  "Lowest remaining quota": "最低剩餘額度",
+  "Menu bar metric": "選單列指標",
+  "What the menu bar shows next to the icon": "選單列圖示旁顯示什麼",
+  "Manage watched quotas ›": "管理關注額度 ›"
 }

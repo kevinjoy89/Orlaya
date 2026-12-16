@@ -52,6 +52,24 @@ pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
 pub const TRAY_USAGE_SOURCES: [&str; 2] = ["gateway", "local"];
 pub const DEFAULT_TRAY_USAGE_SOURCE: &str = "gateway";
 
+/// 托盘左键单击动作（「恢复单击打开主窗口」偏好的落盘键）。
+///   quickPanel — 切换快捷面板（默认，保持既有行为）；mainWindow — 直接打开主窗口
+pub const TRAY_LEFT_CLICK_ACTIONS: [&str; 2] = ["quickPanel", "mainWindow"];
+pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
+
+/// 快捷面板首次打开时的默认页面（与面板分段键一一对应）。
+pub const QUICK_PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
+pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
+
+/// 快捷面板自动刷新间隔档位（面板发字符串，页面自己换算毫秒）。
+pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
+pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
+
+/// 快捷面板偏好默认值。写成常量是为了让「默认开着自动刷新、不记住页面」
+/// 这两个决定只在一个地方表达，`Default` 与 `normalize` 都从这里取值。
+pub const DEFAULT_QUICK_PANEL_REMEMBER_PAGE: bool = false;
+pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
     #[serde(rename = "closeAction")]
@@ -83,6 +101,21 @@ pub struct ShellSettings {
     /// 上报网关聚合，ADR-0012）。
     #[serde(rename = "agentUsageEnabled")]
     pub agent_usage_enabled: bool,
+    /// 托盘左键单击动作：quickPanel/mainWindow。
+    #[serde(rename = "trayLeftClickAction")]
+    pub tray_left_click_action: String,
+    /// 快捷面板默认页面：overview/quota/usage/routing。
+    #[serde(rename = "quickPanelDefaultPage")]
+    pub quick_panel_default_page: String,
+    /// 是否记住上次停留的快捷面板页面（默认 false）。
+    #[serde(rename = "quickPanelRememberPage")]
+    pub quick_panel_remember_page: bool,
+    /// 快捷面板是否自动刷新（默认 true）。
+    #[serde(rename = "quickPanelAutoRefresh")]
+    pub quick_panel_auto_refresh: bool,
+    /// 快捷面板自动刷新间隔：15s/30s/60s。
+    #[serde(rename = "quickPanelRefreshInterval")]
+    pub quick_panel_refresh_interval: String,
 }
 
 impl Default for ShellSettings {
@@ -99,8 +132,31 @@ impl Default for ShellSettings {
             tray_usage_interval: DEFAULT_TRAY_USAGE_INTERVAL.to_string(),
             tray_usage_source: DEFAULT_TRAY_USAGE_SOURCE.to_string(),
             agent_usage_enabled: true,
+            tray_left_click_action: DEFAULT_TRAY_LEFT_CLICK_ACTION.to_string(),
+            quick_panel_default_page: DEFAULT_QUICK_PANEL_DEFAULT_PAGE.to_string(),
+            quick_panel_remember_page: DEFAULT_QUICK_PANEL_REMEMBER_PAGE,
+            quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
+            quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
         }
     }
+}
+
+/// 枚举型设置键的统一取值校验：非法/缺失一律回退 `default`。
+///
+/// 抽成 helper 是为了让新增枚举键只需加一行常量与一行调用，不必重抄
+/// 「取字符串 → 过滤白名单 → 回退默认 → to_string」这四步；后续的托盘、
+/// 面板偏好键都走这里。
+fn enum_value(map: &serde_json::Map<String, Value>, key: &str, allowed: &[&str], default: &str) -> String {
+    map.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| allowed.contains(s))
+        .unwrap_or(default)
+        .to_string()
+}
+
+/// 布尔型设置键的统一取值校验：非法/缺失一律回退 `default`。
+fn bool_value(map: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
+    map.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 
 pub fn settings_path(data_dir: &Path) -> PathBuf {
@@ -176,6 +232,34 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .get("agentUsageEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(base.agent_usage_enabled),
+        tray_left_click_action: enum_value(
+            map,
+            "trayLeftClickAction",
+            &TRAY_LEFT_CLICK_ACTIONS,
+            DEFAULT_TRAY_LEFT_CLICK_ACTION,
+        ),
+        quick_panel_default_page: enum_value(
+            map,
+            "quickPanelDefaultPage",
+            &QUICK_PANEL_DEFAULT_PAGES,
+            DEFAULT_QUICK_PANEL_DEFAULT_PAGE,
+        ),
+        quick_panel_remember_page: bool_value(
+            map,
+            "quickPanelRememberPage",
+            base.quick_panel_remember_page,
+        ),
+        quick_panel_auto_refresh: bool_value(
+            map,
+            "quickPanelAutoRefresh",
+            base.quick_panel_auto_refresh,
+        ),
+        quick_panel_refresh_interval: enum_value(
+            map,
+            "quickPanelRefreshInterval",
+            &QUICK_PANEL_REFRESH_INTERVALS,
+            DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
+        ),
     }
 }
 

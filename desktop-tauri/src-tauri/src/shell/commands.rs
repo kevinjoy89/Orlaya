@@ -47,6 +47,11 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "trayUsageInterval",
     "trayUsageSource",
     "agentUsageEnabled",
+    "trayLeftClickAction",
+    "quickPanelDefaultPage",
+    "quickPanelRememberPage",
+    "quickPanelAutoRefresh",
+    "quickPanelRefreshInterval",
 ];
 
 /// 设置写入：`launchAtLogin` 写系统登录项，其余键写 `<dataDir>/shell-settings.json`，
@@ -306,6 +311,62 @@ pub fn request_update_check(app: &AppHandle) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Every persisted shell setting must be reachable from the panel except
+    /// the updater cache, which only the shell may write.
+    ///
+    /// This keeps `WRITABLE_SETTING_KEYS` in sync with `ShellSettings`: adding
+    /// a key to the struct without adding it here would silently make the new
+    /// setting read-only from the UI, and adding a key here that the struct
+    /// drops would be a setting the panel writes but never reads back.
+    #[test]
+    fn writable_keys_cover_every_persisted_setting_except_the_updater_cache() {
+        let value = serde_json::to_value(crate::settings::ShellSettings::default()).unwrap();
+        let persisted: Vec<&str> = value
+            .as_object()
+            .expect("settings serialize to an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let shell_only = ["lastCheckAt", "lastCheckResult"];
+        for key in &persisted {
+            if shell_only.contains(key) {
+                assert!(
+                    !WRITABLE_SETTING_KEYS.contains(key),
+                    "{key} is the updater cache and must stay shell-only"
+                );
+                continue;
+            }
+            assert!(
+                WRITABLE_SETTING_KEYS.contains(key),
+                "{key} is persisted but not writable from the panel"
+            );
+        }
+        for key in WRITABLE_SETTING_KEYS {
+            assert!(
+                persisted.contains(key),
+                "{key} is writable but not part of ShellSettings"
+            );
+        }
+    }
+
+    /// The quick panel and tray settings this change adds must all be writable,
+    /// otherwise the settings UI could display them but never save them.
+    #[test]
+    fn tray_and_quick_panel_keys_are_writable() {
+        for key in [
+            "trayLeftClickAction",
+            "quickPanelDefaultPage",
+            "quickPanelRememberPage",
+            "quickPanelAutoRefresh",
+            "quickPanelRefreshInterval",
+        ] {
+            assert!(
+                WRITABLE_SETTING_KEYS.contains(&key),
+                "{key} must be writable from the panel"
+            );
+        }
+    }
 
     /// ★ 显示层防线：关闭自动检查的用户也要能看到旧结论失效。
     #[test]

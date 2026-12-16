@@ -38,6 +38,8 @@ export interface UsageCostBucket extends UsageCostGroup {}
 
 export interface UsageCostSummary {
   currency: UsageCurrency;
+  /** Publication dates of the exchange rates used to convert displayed amounts */
+  rateDates?: string[];
   total: UsageCostTotals;
   byModel: UsageCostGroup[];
   byRawModel?: UsageCostGroup[];

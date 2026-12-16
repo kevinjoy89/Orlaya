@@ -1,0 +1,283 @@
+/* Routing observation page: endpoint bar, explicit period statistics, active
+   requests and the latest ten trimmed requests. Uses the quick panel tokens so
+   light/dark themes follow the rest of the window. */
+
+.qp-routing {
+  --qp-good: #047857;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+}
+
+html.dark .qp-routing {
+  --qp-good: #22c55e;
+}
+
+.qp-routing .qp-good {
+  color: var(--qp-good);
+}
+
+.qp-routing .qp-bad {
+  color: var(--qp-danger);
+}
+
+.qp-routing .qp-muted {
+  color: var(--qp-muted);
+}
+
+.qp-routing-banner {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+  font-size: 12px;
+}
+
+.qp-routing-endpoint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--qp-border);
+  border-radius: 11px;
+  background: var(--qp-alt);
+}
+
+.qp-routing-address {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qp-routing-host {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+}
+
+.qp-routing-url {
+  overflow: hidden;
+  color: var(--qp-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.qp-routing-copy {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--qp-border);
+  border-radius: 8px;
+  background: var(--qp-surface);
+  color: var(--qp-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qp-routing-copy:hover {
+  border-color: var(--qp-ink);
+}
+
+.qp-routing-hint {
+  margin: -4px 2px 0;
+  color: var(--qp-muted);
+  font-size: 11px;
+}
+
+.qp-routing-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+  font-size: 12px;
+}
+
+.qp-routing-period {
+  font-weight: 650;
+}
+
+.qp-routing-stat b {
+  font-weight: 650;
+}
+
+.qp-routing-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.qp-routing-section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.qp-routing-section-header small {
+  font-size: 11px;
+}
+
+.qp-routing-open-details {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.qp-routing-active,
+.qp-routing-recent {
+  padding: 9px 11px;
+  border: 1px solid var(--qp-border);
+  border-radius: 11px;
+}
+
+.qp-routing-active-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qp-routing-active-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.qp-routing-account {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--qp-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.qp-routing-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--qp-ink);
+  font-weight: 650;
+}
+
+.qp-routing-list {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qp-routing-list > li + li {
+  border-top: 1px solid var(--qp-border);
+}
+
+.qp-routing-row,
+.qp-routing-summary-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 2px;
+}
+
+.qp-routing-summary-row {
+  cursor: pointer;
+  list-style: none;
+}
+
+.qp-routing-summary-row::-webkit-details-marker {
+  display: none;
+}
+
+.qp-routing-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qp-routing-model {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.qp-routing-status {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qp-routing-row-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.qp-routing-row-meta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-routing-detail-slot {
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--qp-alt);
+}
+
+.qp-routing-empty {
+  padding: 20px 0 14px;
+  text-align: center;
+  color: var(--qp-muted);
+}
+
+.qp-routing-empty h5 {
+  margin: 0 0 4px;
+  color: var(--qp-text);
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.qp-routing-empty p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.qp-routing .qp-routing-copy:focus-visible,
+.qp-routing .qp-routing-open-details:focus-visible,
+.qp-routing .qp-primary:focus-visible {
+  outline: 2px solid var(--qp-ink);
+  outline-offset: 1px;
+}
+
+@media (max-width: 400px) {
+  .qp-routing-endpoint {
+    flex-wrap: wrap;
+  }
+
+  .qp-routing-row-meta {
+    flex-wrap: wrap;
+  }
+}

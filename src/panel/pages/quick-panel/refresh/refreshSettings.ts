@@ -12,6 +12,7 @@ import {
   DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
   QUICK_PANEL_REFRESH_INTERVALS as SHARED_INTERVALS,
   isQuickPanelRefreshInterval,
+  normalizeQuickPanelRefreshInterval,
   type QuickPanelRefreshInterval,
 } from "@/shared/quickPanel/refresh";
 
@@ -37,7 +38,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export { isQuickPanelRefreshInterval };
+export { isQuickPanelRefreshInterval, normalizeQuickPanelRefreshInterval };
 
 /**
  * Normalize one stored preference pair.
@@ -53,9 +54,11 @@ export function parseQuickPanelRefreshSettings(raw: unknown): QuickPanelRefreshS
   const data = isRecord(raw) ? raw : {};
   return {
     autoRefresh: data.autoRefresh !== false,
-    intervalSeconds: isQuickPanelRefreshInterval(data.intervalSeconds)
-      ? data.intervalSeconds
-      : DEFAULT_QUICK_PANEL_REFRESH.intervalSeconds,
+    // Both representations are accepted so a value written by either the
+    // gateway settings row or the desktop shell settings file stays valid
+    intervalSeconds:
+      normalizeQuickPanelRefreshInterval(data.intervalSeconds) ??
+      DEFAULT_QUICK_PANEL_REFRESH.intervalSeconds,
   };
 }
 

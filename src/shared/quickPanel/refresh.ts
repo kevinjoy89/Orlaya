@@ -28,3 +28,21 @@ export function isQuickPanelRefreshInterval(
     (QUICK_PANEL_REFRESH_INTERVALS as readonly number[]).includes(value)
   );
 }
+
+/**
+ * Normalize a stored interval, accepting both the numeric gateway value and the
+ * string form the desktop shell settings file uses.
+ *
+ * @param value Stored interval in either representation
+ * @return The supported interval, or null when the value is not usable
+ */
+export function normalizeQuickPanelRefreshInterval(
+  value: unknown,
+): QuickPanelRefreshInterval | null {
+  if (isQuickPanelRefreshInterval(value)) return value;
+  if (typeof value === "string") {
+    const parsed = Number(value.trim());
+    if (isQuickPanelRefreshInterval(parsed)) return parsed;
+  }
+  return null;
+}

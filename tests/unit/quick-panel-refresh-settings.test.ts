@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   DEFAULT_QUICK_PANEL_REFRESH,
   QUICK_PANEL_REFRESH_INTERVALS,
+  normalizeQuickPanelRefreshInterval,
   parseQuickPanelRefreshSettings,
   quickPanelRefreshIntervalMs,
   readQuickPanelRefreshSettings,
@@ -47,6 +48,28 @@ describe("quick panel refresh settings defaults", () => {
       );
     }
     expect(parseQuickPanelRefreshSettings({ autoRefresh: false }).autoRefresh).toBe(false);
+  });
+});
+
+describe("quick panel refresh settings interval representations", () => {
+  it("accepts the numeric gateway value and the string shell value alike", () => {
+    expect(normalizeQuickPanelRefreshInterval(15)).toBe(15);
+    expect(normalizeQuickPanelRefreshInterval("15")).toBe(15);
+    expect(normalizeQuickPanelRefreshInterval(" 60 ")).toBe(60);
+    for (const value of ["45", "", "abc", true, {}, [], null, undefined, 45]) {
+      expect(normalizeQuickPanelRefreshInterval(value), String(value)).toBeNull();
+    }
+  });
+
+  it("parses a string interval written by the desktop shell settings file", () => {
+    expect(parseQuickPanelRefreshSettings({ intervalSeconds: "60" })).toEqual({
+      autoRefresh: true,
+      intervalSeconds: 60,
+    });
+    expect(parseQuickPanelRefreshSettings({ intervalSeconds: "45" })).toEqual({
+      autoRefresh: true,
+      intervalSeconds: 30,
+    });
   });
 });
 

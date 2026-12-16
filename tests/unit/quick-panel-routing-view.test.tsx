@@ -211,12 +211,36 @@ describe("RoutingView live routing observation", () => {
     const withoutSlot = render();
     expect(withoutSlot).not.toContain("<details");
     expect(withoutSlot).toContain('data-trace-id=""');
+    // Only a request that carries a recorded trace can expand; the slot renders
+    // whatever the caller supplies for that trace.
+    const traced = snapshot({
+      recent: snapshot().recent.map((row) =>
+        row.id === "r2"
+          ? {
+            ...row,
+            traceId: "req-r2",
+            trace: {
+              requestId: "req-r2",
+              startedAt: row.timestamp,
+              finishedAt: row.timestamp,
+              finalStatus: "error" as const,
+              fallbackCount: 0,
+              totalDurationMs: 0,
+              availableTokens: 0,
+              attempts: [],
+            },
+          }
+          : row,
+      ),
+    });
     const withSlot = render({
+      snapshot: traced,
       renderRequestDetail: (request) => <div data-testid="trace-slot">attempts for {request.id}</div>,
     });
     expect(withSlot).toContain("<details");
     expect(withSlot).toContain("attempts for r2");
     expect(withSlot).toContain('data-testid="trace-slot"');
+    expect(withSlot).toContain('data-trace-id="req-r2"');
   });
 });
 

@@ -47,6 +47,13 @@ export async function PATCH(request) {
       return jsonResponse({ error: "usageCostCurrency must be USD or CNY" }, { status: 400 });
     }
 
+    if (
+      Object.prototype.hasOwnProperty.call(body, "maskAccountInfo") &&
+      typeof body.maskAccountInfo !== "boolean"
+    ) {
+      return jsonResponse({ error: "maskAccountInfo must be a boolean" }, { status: 400 });
+    }
+
     // The headroom proxy is a service the gateway starts on this machine and
     // then fetches server-side (health probe, token optimizer). A stored
     // non-loopback address would turn those fetches into an intranet probe, so

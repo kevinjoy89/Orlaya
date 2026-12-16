@@ -1,0 +1,319 @@
+/* Quota tab: filter bar, prioritized groups and compact window rows. */
+.qp-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qp-quota-toolbar {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+}
+
+.qp-quota-filter {
+  flex: 1;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--qp-muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qp-quota-filter:hover {
+  color: var(--qp-ink);
+}
+
+.qp-quota-filter-active {
+  background: var(--qp-surface);
+  color: var(--qp-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.13);
+}
+
+.qp-quota-filter:focus-visible,
+.qp-quota-action:focus-visible {
+  outline: 2px solid var(--qp-ink);
+  outline-offset: 1px;
+}
+
+.qp-quota-notice {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.qp-quota-notice-warn {
+  background: color-mix(in srgb, var(--qp-danger) 12%, transparent);
+  color: var(--qp-danger);
+}
+
+.qp-quota-updated {
+  color: var(--qp-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.qp-quota-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qp-quota-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qp-quota-group-title {
+  margin: 0;
+  color: var(--qp-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.qp-quota-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--qp-border);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: var(--qp-surface);
+}
+
+.qp-quota-card-depleted {
+  border-left-color: var(--qp-danger);
+}
+
+.qp-quota-card-tight {
+  border-left-color: var(--qp-danger);
+}
+
+.qp-quota-card-auth {
+  border-left-color: var(--qp-danger);
+}
+
+.qp-quota-card-attention {
+  border-left-color: #b45309;
+}
+
+.qp-quota-card-normal {
+  border-left-color: #047857;
+}
+
+.qp-quota-card-unknown {
+  border-left-color: var(--qp-border);
+}
+
+html.dark .qp-quota-card-attention {
+  border-left-color: #fbbf24;
+}
+
+html.dark .qp-quota-card-normal {
+  border-left-color: #22c55e;
+}
+
+.qp-quota-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.qp-quota-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.qp-quota-provider {
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.qp-quota-account {
+  overflow: hidden;
+  color: var(--qp-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-quota-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+  color: var(--qp-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qp-quota-card-depleted .qp-quota-badge,
+.qp-quota-card-tight .qp-quota-badge,
+.qp-quota-card-auth .qp-quota-badge {
+  background: color-mix(in srgb, var(--qp-danger) 14%, transparent);
+  color: var(--qp-danger);
+}
+
+.qp-quota-card-attention .qp-quota-badge {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.qp-quota-card-normal .qp-quota-badge {
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+}
+
+html.dark .qp-quota-card-attention .qp-quota-badge {
+  background: #4a3410;
+  color: #fbbf24;
+}
+
+.qp-quota-windows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qp-quota-window {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.qp-quota-window-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.qp-quota-window-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-quota-window-percent {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.qp-quota-window-depleted .qp-quota-window-percent,
+.qp-quota-window-tight .qp-quota-window-percent {
+  color: var(--qp-danger);
+}
+
+.qp-quota-window-attention .qp-quota-window-percent {
+  color: #b45309;
+}
+
+html.dark .qp-quota-window-attention .qp-quota-window-percent {
+  color: #fbbf24;
+}
+
+.qp-quota-window-normal .qp-quota-window-percent {
+  color: var(--qp-ink);
+}
+
+.qp-quota-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--qp-alt);
+}
+
+.qp-quota-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  color: var(--qp-ink);
+}
+
+.qp-quota-window-depleted .qp-quota-bar-fill,
+.qp-quota-window-tight .qp-quota-bar-fill {
+  color: var(--qp-danger);
+}
+
+.qp-quota-window-attention .qp-quota-bar-fill {
+  color: #b45309;
+}
+
+html.dark .qp-quota-window-attention .qp-quota-bar-fill {
+  color: #fbbf24;
+}
+
+.qp-quota-window-time {
+  color: var(--qp-muted);
+  font-size: 11px;
+}
+
+.qp-quota-auth {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.qp-quota-auth p {
+  margin: 0;
+  color: var(--qp-muted);
+  font-size: 12px;
+}
+
+.qp-quota-action {
+  padding: 6px 10px;
+  border: 1px solid var(--qp-border);
+  border-radius: 8px;
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qp-quota-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 0;
+  text-align: center;
+  color: var(--qp-muted);
+}
+
+.qp-quota-empty h3 {
+  margin: 0;
+  color: var(--qp-text);
+  font-size: 14px;
+  font-weight: 620;
+}
+
+.qp-quota-empty p {
+  margin: 0;
+  font-size: 12px;
+}

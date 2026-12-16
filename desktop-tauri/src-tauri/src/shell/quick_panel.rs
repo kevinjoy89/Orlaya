@@ -1,5 +1,5 @@
-//! Restricted quick panel window: lifecycle, navigation policy and the three
-//! narrow commands its webview may invoke.
+//! Restricted quick panel window: lifecycle, navigation policy and the narrow
+//! commands its webview may invoke (window lifecycle plus read-only quota).
 //!
 //! The window is created on demand, hidden and reused. It shares the per-launch
 //! gateway guard token and the actual gateway port with the main window, but
@@ -27,6 +27,10 @@ pub const QUICK_PANEL_PAGE: &str = "/quick-panel";
 /// Evaluation that wakes the quick panel page after the window is revealed.
 const SHOWN_EVAL: &str =
     "window.dispatchEvent(new Event('orlaya:quick-panel-shown'))";
+
+/// Evaluation that tells the quick panel page it was hidden so dedicated polling stops.
+const HIDDEN_EVAL: &str =
+    "window.dispatchEvent(new Event('orlaya:quick-panel-hidden'))";
 
 /// Managed in-memory runtime of the reused quick panel window.
 struct QuickPanelRuntime {
@@ -236,9 +240,7 @@ fn reveal(app: &AppHandle, window: &tauri::WebviewWindow) {
 pub(super) fn toggle(app: &AppHandle) {
     if let Some(existing) = window(app) {
         if existing.is_visible().unwrap_or(false) {
-            if let Err(e) = existing.hide() {
-                log::warn!("隐藏快捷面板失败：{e}");
-            }
+            hide(app);
         } else {
             reveal(app, &existing);
         }
@@ -254,6 +256,7 @@ pub(super) fn toggle(app: &AppHandle) {
 /// Hide the quick panel without touching the main window.
 pub(super) fn hide(app: &AppHandle) {
     if let Some(window) = window(app) {
+        let _ = window.eval(HIDDEN_EVAL);
         if let Err(e) = window.hide() {
             log::warn!("隐藏快捷面板失败：{e}");
         }
@@ -1613,7 +1616,7 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        assert_eq!(block.matches(".permission(").count(), 7, "only the seven narrow panel permissions");
+        assert_eq!(block.matches(".permission(").count(), 8, "seven narrow panel permissions plus the read-only local quota snapshot");
         for allowed in [
             "\"allow-quick-panel-hide\"",
             "\"allow-quick-panel-open-main\"",
@@ -1622,6 +1625,7 @@ mod tests {
             "\"allow-quick-panel-set-pinned\"",
             "\"allow-quick-panel-start-drag\"",
             "\"allow-quick-panel-set-content-height\"",
+            "\"allow-local-agent-quota-snapshot\"",
         ] {
             assert!(block.contains(allowed), "quick panel needs {allowed}");
         }
@@ -1631,6 +1635,11 @@ mod tests {
             "allow-shell-check-update",
             "core:default",
             "allow-shell-context-menu",
+            "allow-local-agent-checkin",
+            "allow-local-agent-consume-codex-reset-credit",
+            "allow-local-agent-workbuddy-oauth-start",
+            "allow-local-agent-minimax-oauth-start",
+            "\"allow-local-agent-quota\"",
         ] {
             assert!(!block.contains(forbidden), "quick panel must not get {forbidden}");
         }

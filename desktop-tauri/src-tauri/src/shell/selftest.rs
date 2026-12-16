@@ -32,6 +32,7 @@
 //! ORLAYA_SHELL_SELFTEST=tray-click             # tray click arbitration selftest (single / double / rapid / menu rebuild)
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-pin        # multi-monitor work-area placement, pin, drag and content-height selftest
+//! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry: collapse/hold, main window section=tray
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -89,7 +90,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin / quick-panel-settings）");
         return;
     };
 
@@ -116,6 +117,9 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::QuickPanelPin => {
             super::quick_panel::run_pin_selftest(app);
         }
+        Scenario::QuickPanelSettings => {
+            super::quick_panel::run_settings_selftest(app);
+        }
     }
 }
 
@@ -129,6 +133,7 @@ pub enum Scenario {
     TrayClick,
     QuickPanel,
     QuickPanelPin,
+    QuickPanelSettings,
 }
 
 #[cfg(debug_assertions)]
@@ -141,6 +146,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "tray-click" => Some(Scenario::TrayClick),
         "quick-panel" => Some(Scenario::QuickPanel),
         "quick-panel-pin" => Some(Scenario::QuickPanelPin),
+        "quick-panel-settings" => Some(Scenario::QuickPanelSettings),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -179,5 +185,16 @@ mod tests {
         assert_eq!(parse("quit:now"), None);
         // 空分段也算未知：避免 `open-settings:` 静默退化成"无分段"
         assert_eq!(parse("open-settings:"), None);
+    }
+
+    /// The quick panel settings scenario is its own entry so the verify script
+    /// can assert the hand-off without the pin/multi-monitor prerequisites.
+    #[test]
+    fn parses_the_quick_panel_settings_scenario() {
+        assert_eq!(
+            parse("quick-panel-settings"),
+            Some(Scenario::QuickPanelSettings)
+        );
+        assert_eq!(parse("  quick-panel-settings  "), Some(Scenario::QuickPanelSettings));
     }
 }

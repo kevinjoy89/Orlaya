@@ -219,6 +219,41 @@ pub(super) enum TrayClickInput {
     NativeDoubleClick,
 }
 
+/// What a single left click on the tray icon must do.
+///
+/// The default keeps the existing behaviour (toggle the quick panel); users who
+/// prefer the previous single-click-to-main-window behaviour opt in through the
+/// `trayLeftClickAction` shell setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TraySingleClickAction {
+    ToggleQuickPanel,
+    OpenMainWindow,
+}
+
+/// Map the persisted `trayLeftClickAction` value to the click action.
+///
+/// Pure so the mapping is testable without an app handle. Unknown values fall
+/// back to toggling the panel: `settings::normalize` already rejects them, but
+/// this function must stay total for hand-edited files and future callers.
+pub(super) fn single_click_action(value: &str) -> TraySingleClickAction {
+    match value {
+        "mainWindow" => TraySingleClickAction::OpenMainWindow,
+        _ => TraySingleClickAction::ToggleQuickPanel,
+    }
+}
+
+/// Read the current single-click action from the shell settings.
+///
+/// A missing data dir or unreadable settings file falls back to the default
+/// action instead of failing the click.
+pub(super) fn current_single_click_action(app: &AppHandle) -> TraySingleClickAction {
+    let settings = match crate::gateway::resolve_data_dir(app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
+    };
+    single_click_action(&settings.tray_left_click_action)
+}
+
 /// Feed one normalised left-button signal through the shared arbiter and run
 /// whatever it resolves to. The Tauri listener and the debug selftest both
 /// enter here so they exercise the same path.
@@ -250,10 +285,16 @@ fn perform_tray_gesture(app: &AppHandle, gesture: TrayClickGesture) {
         .expect("tray gesture log lock poisoned")
         .push(gesture);
     match gesture {
-        TrayClickGesture::SingleClick => {
-            log::info!("托盘单击 → 切换快捷面板");
-            super::quick_panel::toggle(app);
-        }
+        TrayClickGesture::SingleClick => match current_single_click_action(app) {
+            TraySingleClickAction::ToggleQuickPanel => {
+                log::info!("托盘单击 → 切换快捷面板");
+                super::quick_panel::toggle(app);
+            }
+            TraySingleClickAction::OpenMainWindow => {
+                log::info!("托盘单击 → 打开主窗口（trayLeftClickAction=mainWindow）");
+                super::quick_panel::open_main_window(app);
+            }
+        },
         TrayClickGesture::DoubleClick => {
             log::info!("托盘双击 → 打开主窗口并收起快捷面板");
             super::quick_panel::open_main_window(app);
@@ -474,6 +515,37 @@ pub(super) fn run_tray_click_selftest(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The single-click action maps only the explicit opt-in to the main
+    /// window; every other value keeps the default panel toggle.
+    #[test]
+    fn single_click_action_maps_the_persisted_setting() {
+        assert_eq!(
+            single_click_action("quickPanel"),
+            TraySingleClickAction::ToggleQuickPanel
+        );
+        assert_eq!(
+            single_click_action("mainWindow"),
+            TraySingleClickAction::OpenMainWindow
+        );
+        for unknown in ["", "MAINWINDOW", "main-window", "nope"] {
+            assert_eq!(
+                single_click_action(unknown),
+                TraySingleClickAction::ToggleQuickPanel,
+                "{unknown:?} must keep the default panel toggle"
+            );
+        }
+    }
+
+    /// The default shell settings keep the existing single-click behaviour.
+    #[test]
+    fn default_settings_toggle_the_panel() {
+        let settings = crate::settings::ShellSettings::default();
+        assert_eq!(
+            single_click_action(&settings.tray_left_click_action),
+            TraySingleClickAction::ToggleQuickPanel
+        );
+    }
 
     #[test]
     fn tray_icon_event_listener_is_registered_in_one_place_only() {

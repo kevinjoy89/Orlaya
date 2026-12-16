@@ -558,13 +558,13 @@ pub(super) fn on_close_requested(app: &AppHandle, api: &tauri::CloseRequestApi) 
     hide(app);
 }
 
-/// Main window path for a quick panel navigation target.
+/// Main window path (optionally with a query) for a quick panel navigation target.
 pub fn main_window_path_for(target: &str) -> Option<&'static str> {
     match target {
         "dashboard" => Some("/dashboard"),
         "quota" => Some("/dashboard/quota-query"),
         "usage" => Some("/dashboard/usage"),
-        "routing" => Some("/dashboard/live-log"),
+        "routing" => Some("/dashboard/usage?tab=details"),
         "login" => Some("/login"),
         _ => None,
     }
@@ -595,11 +595,15 @@ pub(super) fn open_main(app: &AppHandle, target: &str) -> Result<(), String> {
         return Ok(());
     };
     let on_gateway = current.host_str() == Some("127.0.0.1") || current.host_str() == Some("localhost");
-    if on_gateway && (current.path() != path || current.port() != Some(port)) {
+    if on_gateway {
+        // Compare the full parsed URL so query targets such as the request
+        // details tab are not treated as a different path on every click.
         let wanted = tauri::Url::parse(&format!("http://127.0.0.1:{port}{path}"))
             .map_err(|e| format!("invalid main window url: {e}"))?;
-        if let Err(e) = main.navigate(wanted) {
-            log::warn!("快捷面板转到主窗口页面失败：{e}");
+        if current != wanted {
+            if let Err(e) = main.navigate(wanted) {
+                log::warn!("快捷面板转到主窗口页面失败：{e}");
+            }
         }
     }
     Ok(())
@@ -1651,7 +1655,7 @@ mod tests {
         assert_eq!(main_window_path_for("dashboard"), Some("/dashboard"));
         assert_eq!(main_window_path_for("quota"), Some("/dashboard/quota-query"));
         assert_eq!(main_window_path_for("usage"), Some("/dashboard/usage"));
-        assert_eq!(main_window_path_for("routing"), Some("/dashboard/live-log"));
+        assert_eq!(main_window_path_for("routing"), Some("/dashboard/usage?tab=details"));
         assert_eq!(main_window_path_for("login"), Some("/login"));
         assert_eq!(main_window_path_for("settings"), None);
         assert_eq!(main_window_path_for("../etc/passwd"), None);

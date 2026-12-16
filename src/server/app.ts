@@ -12,6 +12,7 @@ import { rewriteToAppPath } from "./rewrites.js";
 import { dispatchMimoProxy } from "./mimoProxy.js";
 import { dispatchGuard } from "./guard.js";
 import { servePublicAsset, servePanelPage, servePanelAsset, staticMethodResponse } from "./static.js";
+import { isRoutedInferenceRequest, recordRoutedResponse } from "./quickPanel/routingOutcome.js";
 
 const NOT_FOUND_HTML = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>";
 
@@ -100,6 +101,11 @@ export function createGatewayApp(options: DispatchOptions): GatewayApp {
     if (match) {
       const response = await dispatchRoute(request, match.registration, match.params);
       if (debug) console.log(`[dispatch] handler done status=${response?.status}`);
+      // Count one final outcome per routed inference request, after fallbacks
+      // have produced the response the client actually receives.
+      if (isRoutedInferenceRequest(request.method, appPath)) {
+        void recordRoutedResponse(response).catch(() => {});
+      }
       return withNoStore(response, pathname);
     }
     if (debug) console.log("[dispatch] no route, falling back to static/404");

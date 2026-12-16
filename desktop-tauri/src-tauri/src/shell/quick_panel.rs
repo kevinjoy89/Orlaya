@@ -1,4 +1,4 @@
-//! Restricted quick panel window: lifecycle, navigation policy and the two
+//! Restricted quick panel window: lifecycle, navigation policy and the three
 //! narrow commands its webview may invoke.
 //!
 //! The window is created on demand, hidden and reused. It shares the per-launch
@@ -613,6 +613,25 @@ pub(super) fn open_main(app: &AppHandle, target: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
+}
+
+/// Shape the tray data source and period the quick panel follows by default
+fn tray_defaults_value(settings: &crate::settings::ShellSettings) -> serde_json::Value {
+    serde_json::json!({
+        "source": settings.tray_usage_source,
+        "period": settings.tray_usage_period,
+    })
+}
+
+/// Return the tray data source and period without exposing the rest of the
+/// shell settings; falls back to the setting defaults before a data dir exists
+#[tauri::command]
+pub fn quick_panel_tray_defaults(app: AppHandle) -> serde_json::Value {
+    let settings = match crate::gateway::resolve_data_dir(&app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
+    };
+    tray_defaults_value(&settings)
 }
 
 /// Read the session-only pin flag.
@@ -1594,10 +1613,11 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        assert_eq!(block.matches(".permission(").count(), 6, "only the six narrow panel permissions");
+        assert_eq!(block.matches(".permission(").count(), 7, "only the seven narrow panel permissions");
         for allowed in [
             "\"allow-quick-panel-hide\"",
             "\"allow-quick-panel-open-main\"",
+            "\"allow-quick-panel-tray-defaults\"",
             "\"allow-quick-panel-pin-state\"",
             "\"allow-quick-panel-set-pinned\"",
             "\"allow-quick-panel-start-drag\"",
@@ -1626,6 +1646,7 @@ mod tests {
         for command in [
             "quick_panel_hide",
             "quick_panel_open_main",
+            "quick_panel_tray_defaults",
             "quick_panel_pin_state",
             "quick_panel_set_pinned",
             "quick_panel_start_drag",
@@ -1648,6 +1669,21 @@ mod tests {
         assert!(shell_mod.contains("quick_panel::on_window_moved"));
         assert!(shell_mod.contains("quick_panel::on_scale_factor_changed"));
         assert!(shell_mod.contains("quick_panel::init(app)"));
+    }
+
+    #[test]
+    fn tray_defaults_follow_the_shell_settings() {
+        let mut settings = crate::settings::ShellSettings::default();
+        assert_eq!(
+            tray_defaults_value(&settings),
+            serde_json::json!({ "source": "gateway", "period": "day" })
+        );
+        settings.tray_usage_source = "local".into();
+        settings.tray_usage_period = "month".into();
+        assert_eq!(
+            tray_defaults_value(&settings),
+            serde_json::json!({ "source": "local", "period": "month" })
+        );
     }
 
     #[test]

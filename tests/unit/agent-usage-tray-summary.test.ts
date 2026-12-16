@@ -20,12 +20,22 @@ interface TrayBucket {
 type TraySummary = Record<"day" | "week" | "month" | "year" | "all", TrayBucket>;
 
 // 被测 db 模块用到的最小能力（真实导出远多于这些）
+interface AgentUsageTotal {
+  requests: number;
+  tokens: number;
+  prompt: number;
+  completion: number;
+  cacheRead: number;
+  cacheMiss: number;
+}
+
 interface TrayDb {
   initDb: () => Promise<void>;
   getAgentTraySummary: () => Promise<TraySummary>;
+  getAgentUsageSummary: (filter: Record<string, unknown>) => Promise<{ total: AgentUsageTotal }>;
   ingestAgentUsageEvents: (
     events: AgentUsageEvent[],
-  ) => Promise<{ accepted: number }>;
+  ) => Promise<{ accepted: number; deduped: number }>;
   updateSettings: (patch: Record<string, unknown>) => Promise<void>;
 }
 
@@ -61,21 +71,31 @@ const PERIODS: readonly (keyof TraySummary)[] = [
   "all",
 ];
 
+// Fixed local Thursday so calendar windows are deterministic in every timezone.
+const FIXED_NOW = new Date(2026, 11, 17, 12, 0, 0);
+const at = (year: number, month: number, day: number, hour: number) =>
+  new Date(year, month - 1, day, hour).toISOString();
+
 const originalDataDir = process.env.DATA_DIR;
 let tempDir: string | undefined;
 let db: TrayDb;
 let driver: DriverModule;
+let resolveWindowFromParams: typeof import("@/lib/usagePeriod").resolveWindowFromParams;
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(FIXED_NOW);
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "orlaya-agent-tray-"));
   process.env.DATA_DIR = tempDir;
   vi.resetModules();
   db = (await import("@/lib/db/index.js")) as unknown as TrayDb;
   await db.initDb();
   driver = (await import("@/lib/db/driver.js")) as unknown as DriverModule;
+  ({ resolveWindowFromParams } = await import("@/lib/usagePeriod"));
 });
 
 afterAll(() => {
+  vi.useRealTimers();
   if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;
@@ -189,6 +209,89 @@ describe("agent tray summary", () => {
     expect(summary.year.requests).toBe(1);
     expect(summary.all.requests).toBe(2);
     expect(summary.all.tokens).toBe(360);
+  });
+
+  it("dedupes replayed calls, keeps cache inclusive, and matches the main-window summary across periods", async () => {
+    await clearEvents();
+    const events: AgentUsageEvent[] = [
+      eventAt(at(2026, 12, 17, 11), { dedupeKey: "s1#0", sessionId: "s1" }),
+      // A fork replays the same call under a new session and dedupe key.
+      eventAt(at(2026, 12, 17, 11), { dedupeKey: "s2#0", sessionId: "s2" }),
+      // Yesterday (same week) with missing optional cache metrics: they count as 0.
+      eventAt(at(2026, 12, 16, 10), {
+        dedupeKey: "s3#1",
+        sessionId: "s3",
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheCreationTokens: undefined as unknown as number,
+        cacheReadTokens: undefined as unknown as number,
+        thinkingTokens: undefined as unknown as number,
+      }),
+      // Earlier this month with a cache read.
+      eventAt(at(2026, 12, 1, 9), {
+        dedupeKey: "s4#0",
+        sessionId: "s4",
+        inputTokens: 1,
+        outputTokens: 1,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 1,
+        thinkingTokens: 0,
+      }),
+      // Previous year: only counted by the all-time bucket.
+      eventAt(at(2025, 12, 31, 9), {
+        dedupeKey: "s5#0",
+        sessionId: "s5",
+        inputTokens: 2,
+        outputTokens: 2,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 1,
+        thinkingTokens: 0,
+      }),
+    ];
+    const ingested = await db.ingestAgentUsageEvents(events);
+    expect(ingested).toEqual({ accepted: 4, deduped: 1 });
+
+    const summary = await db.getAgentTraySummary();
+    expect(summary.day).toEqual({
+      tokens: 180,
+      requests: 1,
+      prompt: 130,
+      completion: 50,
+      cached: 20,
+    });
+    expect(summary.week).toEqual({
+      tokens: 195,
+      requests: 2,
+      prompt: 140,
+      completion: 55,
+      cached: 20,
+    });
+    expect(summary.month).toEqual({
+      tokens: 198,
+      requests: 3,
+      prompt: 142,
+      completion: 56,
+      cached: 21,
+    });
+    expect(summary.year).toEqual(summary.month);
+    expect(summary.all).toEqual({
+      tokens: 203,
+      requests: 4,
+      prompt: 145,
+      completion: 58,
+      cached: 22,
+    });
+
+    for (const period of PERIODS) {
+      const filter = await resolveWindowFromParams(new URLSearchParams({ period }));
+      const main = await db.getAgentUsageSummary(filter as Record<string, unknown>);
+      const bucket = summary[period];
+      expect(bucket.tokens, period + " tokens").toBe(main.total.tokens);
+      expect(bucket.requests, period + " requests").toBe(main.total.requests);
+      expect(bucket.prompt, period + " prompt").toBe(main.total.prompt);
+      expect(bucket.completion, period + " completion").toBe(main.total.completion);
+      expect(bucket.cached, period + " cached").toBe(main.total.cacheRead);
+    }
   });
 
   it("follows the rolling period mode shared with the dashboard", async () => {

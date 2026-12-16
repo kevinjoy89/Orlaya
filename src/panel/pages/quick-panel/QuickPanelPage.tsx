@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
+import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
 import { RoutingPage } from "./RoutingPage";
 import { quickPanelBridge } from "./bridge";
+import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
+import { useUsageOverview } from "./useUsageOverview";
 import { useQuickPanelContentHeight, useQuickPanelWindow } from "./useQuickPanelWindow";
 
 /** Event dispatched by the shell whenever the reused window is shown again. */
@@ -20,6 +23,10 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
 export function QuickPanelPage() {
   const locale = useQuickPanelLocale();
   const { state, refresh } = useQuickPanelSession();
+  const overview = useUsageOverview({
+    enabled: state.status === "ready",
+    shownEvent: QUICK_PANEL_SHOWN_EVENT,
+  });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -52,6 +59,8 @@ export function QuickPanelPage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
+      // An open dropdown consumes the first Escape; the next one collapses the panel
+      if (quickPanelEscapeLayer.consume()) return;
       collapse();
     };
     window.addEventListener(QUICK_PANEL_SHOWN_EVENT, onShown);
@@ -61,6 +70,8 @@ export function QuickPanelPage() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [refresh, collapse]);
+
+  const openUsage = useCallback(() => openMain("usage"), [openMain]);
 
   const port = typeof window !== "undefined" ? Number(window.location.port) || undefined : undefined;
 
@@ -72,7 +83,10 @@ export function QuickPanelPage() {
       port={port}
       onTabChange={changeTab}
       onHide={collapse}
-      onRefresh={() => void refresh()}
+      onRefresh={() => {
+        void refresh();
+        void overview.refresh();
+      }}
       onOpenMain={openMain}
       mainRef={mainRef}
       pinned={pinned}
@@ -80,7 +94,16 @@ export function QuickPanelPage() {
       onHeaderPointerDown={onHeaderPointerDown}
       panelRef={panelRef}
     >
-      {activeTab === "routing" ? (
+      {activeTab === "overview" ? (
+        <OverviewPage
+          locale={locale}
+          state={overview.state}
+          onSelectSource={overview.selectSource}
+          onSelectPeriod={overview.selectPeriod}
+          onRetry={() => void overview.retry()}
+          onOpenUsage={openUsage}
+        />
+      ) : activeTab === "routing" ? (
         <RoutingPage
           locale={locale}
           onOpenDetails={() => openMain("routing")}

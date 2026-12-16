@@ -12,6 +12,7 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
+import { useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { useQuickPanelContentHeight, useQuickPanelWindow } from "./useQuickPanelWindow";
 
 /** Event dispatched by the shell whenever the reused window is shown again. */
@@ -26,9 +27,14 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
 export function QuickPanelPage() {
   const locale = useQuickPanelLocale();
   const { state, refresh } = useQuickPanelSession();
+  // The refresh preference lives in the gateway settings row; the menu bar keeps
+  // its own tray interval in the desktop shell settings
+  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
   const overview = useUsageOverview({
     enabled: state.status === "ready",
+    sessionStatus: state.status,
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
+    intervalMs: refreshSettings.intervalMs,
   });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   const [panelVisible, setPanelVisible] = useState(
@@ -91,7 +97,8 @@ export function QuickPanelPage() {
   const openUsage = useCallback(() => openMain("usage"), [openMain]);
 
   // One refresh gesture reloads the session, the overview store and the quota
-  // section so the whole panel reflects the same moment
+  // section so the whole panel reflects the same moment. Every tab merges the
+  // gesture into its own in-flight request instead of stacking a second one
   const handleRefresh = useCallback(() => {
     void refresh();
     void overview.refresh();
@@ -115,6 +122,9 @@ export function QuickPanelPage() {
       onTogglePin={togglePin}
       onHeaderPointerDown={onHeaderPointerDown}
       panelRef={panelRef}
+      updatedAt={overview.state.updatedAt}
+      refreshing={overview.state.refreshing}
+      refreshError={overview.state.error && overview.state.summary !== null}
     >
       {activeTab === "overview" ? (
         <OverviewPage

@@ -1,0 +1,63 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
+
+describe("quick panel page refresh wiring", () => {
+  const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+
+  it("reads the panel refresh preference and passes its interval to the overview", () => {
+    expect(page).toContain("useQuickPanelRefresh");
+    expect(page).toContain("intervalMs: refreshSettings.intervalMs");
+    expect(page).toContain("sessionStatus: state.status");
+  });
+
+  it("shows the last successful update, the failure note and the manual refresh in the footer", () => {
+    expect(page).toContain("updatedAt={overview.state.updatedAt}");
+    expect(page).toContain("refreshing={overview.state.refreshing}");
+    expect(page).toContain("refreshError={overview.state.error");
+  });
+
+  it("clears panel data as soon as the session locks", () => {
+    expect(page).toContain("clearQuickPanelQuotaCache()");
+    expect(page).toContain('state.status === "locked"');
+  });
+
+  it("keeps the menu bar interval out of the panel refresh preference", () => {
+    // The tray interval is a desktop shell setting; the panel must never read
+    // or write it from the panel window
+    expect(page).not.toContain("trayUsageInterval");
+    const refresh = read("src/panel/pages/quick-panel/useQuickPanelRefresh.ts");
+    expect(refresh).not.toContain("trayUsageInterval");
+    expect(refresh).toContain("/api/settings");
+    expect(refresh).toContain("quickPanelAutoRefresh");
+  });
+
+  it("stops the overview polling on collapse and restarts it on every reopen", () => {
+    const hook = read("src/panel/pages/quick-panel/useUsageOverview.ts");
+    expect(hook).toContain("hiddenEvent");
+    expect(hook).toContain("store.stop()");
+    expect(hook).toContain("store.start()");
+    expect(hook).toContain("visibilitychange");
+  });
+});
+
+describe("quick panel refresh settings stay a gateway preference", () => {
+  it("is stored in the gateway settings row, not in the shell settings file", () => {
+    const settings = read("src/lib/db/repos/settingsRepo.ts");
+    expect(settings).toContain("quickPanelAutoRefresh");
+    expect(settings).toContain("quickPanelRefreshInterval");
+    const rust = read("desktop-tauri/src-tauri/src/settings.rs");
+    expect(rust).not.toContain("quickPanelAutoRefresh");
+    expect(rust).not.toContain("quickPanelRefreshInterval");
+  });
+
+  it("validates the interval on the settings route", () => {
+    const route = read("src/server/routes/api/settings/route.ts");
+    expect(route).toContain("isQuickPanelRefreshInterval");
+    expect(route).toContain("quickPanelAutoRefresh must be a boolean");
+  });
+});

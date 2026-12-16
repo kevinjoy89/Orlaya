@@ -11,6 +11,11 @@ import {
 } from "./strings";
 import type { QuickPanelStatus } from "./session";
 import { QuickPanelPinButton } from "./QuickPanelPinButton";
+import {
+  formatQuickPanelUpdatedAt,
+  quickPanelAgeSeconds,
+  quickPanelFreshness,
+} from "./freshness";
 
 export type { QuickPanelLocale, QuickPanelTab, QuickPanelTarget, QuickPanelStatus };
 
@@ -36,6 +41,14 @@ export interface QuickPanelViewProps {
   onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
   /** Ref to the root section for content-height measurement */
   panelRef?: RefObject<HTMLElement | null>;
+  /** Timestamp of the last successful data update shown in the footer */
+  updatedAt?: number | null;
+  /** Injectable clock for deterministic freshness wording in tests */
+  now?: number;
+  /** True while a data request is in flight */
+  refreshing?: boolean;
+  /** True when the latest refresh failed but old data is still shown */
+  refreshError?: boolean;
 }
 
 const TAB_ICONS: Record<QuickPanelTab, string> = {
@@ -101,9 +114,32 @@ export function QuickPanelView({
   onTogglePin,
   onHeaderPointerDown,
   panelRef,
+  updatedAt = null,
+  now = Date.now(),
+  refreshing = false,
+  refreshError = false,
 }: QuickPanelViewProps) {
-  const t = (key: QuickPanelStringKey) => quickPanelText(locale, key);
+  const t = (key: QuickPanelStringKey, vars?: Record<string, string | number>) =>
+    quickPanelText(locale, key, vars);
   const openMain = (target: QuickPanelTarget) => onOpenMain?.(target);
+
+  // The footer keeps the last successful timestamp even when the refresh failed
+  const stamp = (() => {
+    const age = quickPanelAgeSeconds(updatedAt, now);
+    if (age === null) return t("updatedNever");
+    switch (quickPanelFreshness(updatedAt, now)) {
+      case "justNow":
+        return t("updatedJustNow");
+      case "secondsAgo":
+        return t("updatedSecondsAgo", { seconds: age });
+      case "minutesAgo":
+        return t("updatedMinutesAgo", { minutes: Math.floor(age / 60) });
+      case "hoursAgo":
+        return t("updatedHoursAgo", { hours: Math.floor(age / 3600) });
+      default:
+        return t("updatedNever");
+    }
+  })();
 
   return (
     <section
@@ -225,10 +261,44 @@ export function QuickPanelView({
         )}
       </main>
 
-      <footer className="qp-footer">
-        <span className="qp-stamp" aria-live="polite">
-          {port ? quickPanelText(locale, "listeningOn", { port }) : ""}
+      <footer className="qp-footer" data-refreshing={refreshing ? "true" : "false"}>
+        <span
+          className="qp-stamp"
+          data-testid="qp-updated"
+          data-port={port ? String(port) : undefined}
+          aria-live="polite"
+          // The exact time and the gateway port stay available on hover so the
+          // footer keeps the freshness wording readable at the panel width
+          title={[
+            formatQuickPanelUpdatedAt(updatedAt, locale),
+            port ? t("listeningOn", { port }) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {refreshing ? t("updating") : stamp}
         </span>
+        {refreshError ? (
+          <span
+            className="qp-stamp-failure"
+            data-testid="qp-refresh-failed"
+            role="status"
+            title={t("showingLastSuccessful")}
+          >
+            {t("refreshFailedShort")}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="qp-icon-button qp-footer-refresh"
+          data-testid="qp-footer-refresh"
+          aria-label={t("refresh")}
+          title={t("refresh")}
+          onClick={() => onRefresh?.()}
+        >
+          <Icon path={ACTION_ICONS.refresh} size={15} />
+        </button>
+        <span className="qp-spacer" />
         <button
           type="button"
           className="qp-link"

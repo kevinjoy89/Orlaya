@@ -116,6 +116,30 @@ export const QUICK_PANEL_STRINGS = {
   overviewRetry: { en: "Retry", "zh-CN": "重试", "zh-TW": "重試" },
   overviewRefreshFailed: { en: "Refresh failed", "zh-CN": "刷新失败", "zh-TW": "重新整理失敗" },
   openUsageAnalytics: { en: "Open Usage Analytics", "zh-CN": "前往用量分析", "zh-TW": "前往用量分析" },
+  updatedJustNow: { en: "Updated just now", "zh-CN": "刚刚更新", "zh-TW": "剛剛更新" },
+  updatedSecondsAgo: {
+    en: "Updated {seconds}s ago",
+    "zh-CN": "{seconds} 秒前更新",
+    "zh-TW": "{seconds} 秒前更新",
+  },
+  updatedMinutesAgo: {
+    en: "Updated {minutes}m ago",
+    "zh-CN": "{minutes} 分钟前更新",
+    "zh-TW": "{minutes} 分鐘前更新",
+  },
+  updatedHoursAgo: {
+    en: "Updated {hours}h ago",
+    "zh-CN": "{hours} 小时前更新",
+    "zh-TW": "{hours} 小時前更新",
+  },
+  updatedNever: { en: "Not updated yet", "zh-CN": "尚未更新", "zh-TW": "尚未更新" },
+  updating: { en: "Updating…", "zh-CN": "正在更新…", "zh-TW": "正在更新…" },
+  refreshFailedShort: { en: "Refresh failed", "zh-CN": "刷新失败", "zh-TW": "重新整理失敗" },
+  showingLastSuccessful: {
+    en: "Showing the last successful data",
+    "zh-CN": "显示上次成功的数据",
+    "zh-TW": "顯示上次成功的資料",
+  },
 } satisfies Record<string, Entry>;
 
 export type QuickPanelStringKey = keyof typeof QUICK_PANEL_STRINGS;

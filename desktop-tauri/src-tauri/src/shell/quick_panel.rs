@@ -539,7 +539,7 @@ pub(super) fn open_main_window(app: &AppHandle) {
 /// foreground app, so macOS sends focus loss right after show and would race
 /// the scripted checks. The selftest invokes the focus-loss handler explicitly.
 #[cfg(debug_assertions)]
-static SELFTEST_IGNORE_FOCUS_LOSS: std::sync::atomic::AtomicBool =
+pub(super) static SELFTEST_IGNORE_FOCUS_LOSS: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 /// Focus loss of the floating window: a pinned window stays visible so the

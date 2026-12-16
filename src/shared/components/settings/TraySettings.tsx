@@ -5,7 +5,7 @@
 // `ShellSettings` 的 serde 名一一对应，取值白名单也照抄那边——前端不做
 // 二次校验，非法值由壳层 normalize 回退默认。
 //
-// 后续的菜单栏指标、系统通知与全局快捷键都在本段继续扩展（各自一个 Group），
+// 后续的菜单栏指标与系统通知都在本段继续扩展（各自一个 Group），
 // 这样「托盘相关的开关都在同一处」这个承诺不会因为后续工单而分裂。
 import {
   Group,
@@ -32,10 +32,18 @@ export interface TraySettingsShell {
   quickPanelRememberPage?: boolean;
   quickPanelAutoRefresh?: boolean;
   quickPanelRefreshInterval?: string;
+  /** 全局快捷键的规范形式（如 `Ctrl+Shift+O`）；空串表示未绑定 */
+  quickPanelShortcut?: string;
   /** 运行平台（载荷字段，不落盘）：macos / windows / linux */
   platform?: string;
   /** 本地会话采集开关（关闭时托盘本地数字恒为 0） */
   agentUsageEnabled?: boolean;
+}
+
+/** 壳层拒绝绑定后回传的错误：码用于查文案，message 用于排障 */
+export interface ShortcutErrorInfo {
+  code: string;
+  message?: string;
 }
 
 export interface TraySettingsProps {
@@ -43,6 +51,8 @@ export interface TraySettingsProps {
   shell?: TraySettingsShell;
   /** 壳层设置写回回调 */
   onSettingChange?: (key: string, value: unknown) => void | Promise<void>;
+  /** 最近一次快捷键写入失败（由宿主在 setSetting 抛错后传入） */
+  shortcutError?: ShortcutErrorInfo | null;
   /** 进入主窗口的关注额度管理（额度页）；缺省时入口不跳转 */
   onManageQuota?: () => void;
 }
@@ -53,16 +63,85 @@ export interface TraySettingsProps {
  * 写成常量是为了让「托盘设置只在这一个文件里增长」可被测试断言：后续工单加
  * Group 时先改这里，顺序就不会被后来的插入打乱。
  */
-export const TRAY_GROUPS = ["leftClick", "metrics", "trayUsage", "quickPanel"] as const;
+export const TRAY_GROUPS = [
+  "leftClick",
+  "metrics",
+  "trayUsage",
+  "quickPanel",
+  "shortcuts",
+] as const;
 
 /**
  * 后续工单在本段扩展的分区占位（顺序即最终渲染顺序）。
  *
  * 只占位置、不渲染控件：这几个分区各自依赖尚未交付的壳侧能力
- * （全局快捷键注册、菜单栏指标渲染、系统通知权限），先放出可交互的假开关
+ * （菜单栏指标渲染、系统通知权限），先放出可交互的假开关
  * 会让用户以为设置已经生效。实现时把它们并入 TRAY_GROUPS 并删掉这里的条目。
  */
-export const TRAY_RESERVED_GROUPS = ["shortcuts", "notifications"] as const;
+export const TRAY_RESERVED_GROUPS = ["notifications"] as const;
+
+// 只按下修饰键时 keydown 的 key 值；这些不算一次组合，避免录制过程中把
+// 「刚按住 Ctrl」当成一个绑定写出去
+const MODIFIER_KEYS = ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"];
+
+/**
+ * 把一次 keydown 事件归一成壳层能解析的组合键字符串。
+ *
+ * 归一规则与壳层 `shortcut_spec` 的规范形式一致：修饰键顺序固定为
+ * Ctrl → Alt → Shift → Command，主键单字符大写。没有修饰键、或只按了修饰键时
+ * 返回空串——壳层会拒绝这种绑定，前端在这里就不产出，避免把无效值发下去。
+ *
+ * @param {object} event 键盘事件（只需 key 与四个修饰位）
+ * @returns {string} 组合键字符串；不构成有效组合时为空串
+ * @author wei
+ * @since 2026-12-17
+ */
+export function acceleratorFromEvent(event: {
+  key?: string;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+  metaKey?: boolean;
+}): string {
+  const key = event.key ?? "";
+  if (!key || MODIFIER_KEYS.includes(key)) return "";
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push("Ctrl");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey) parts.push("Shift");
+  if (event.metaKey) parts.push("Command");
+  if (parts.length === 0) return "";
+  // 空格键的 key 是一个空格字符，直接拼进去会得到 "Ctrl+ " 这种不可读的值
+  const main = key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key;
+  parts.push(main);
+  return parts.join("+");
+}
+
+/**
+ * 把壳层返回的错误码翻成可读提示。
+ *
+ * 文案留在前端而不是壳层：壳层的错误只带稳定的码与英文 message，
+ * 面板按当前语言渲染，不必为了一个提示去改 Rust 侧的字典。
+ *
+ * @param {string} code 壳层返回的错误码
+ * @returns {string} 面向用户的中文提示
+ * @author wei
+ * @since 2026-12-17
+ */
+export function shortcutErrorNotice(code: string): string {
+  switch (code) {
+    case "shortcut_invalid":
+      return "快捷键至少需要一个修饰键（Ctrl/Alt/Shift/Command），且只能有一个主键";
+    case "shortcut_unsupported":
+      return "这个按键不支持作为全局快捷键，请换一个";
+    case "shortcut_conflict":
+      return "这个组合已被其他应用占用，原绑定保持不变，请换一个组合";
+    case "shortcut_unavailable":
+      return "系统拒绝了这次注册，原绑定保持不变，请稍后重试";
+    default:
+      return "快捷键保存失败，原绑定保持不变";
+  }
+}
 
 // 左键单击动作（与壳层 TRAY_LEFT_CLICK_ACTIONS 一一对应）
 const LEFT_CLICK_OPTIONS = [
@@ -121,6 +200,7 @@ const DEFAULT_PAGE_OPTIONS = [
 export default function TraySettings({
   shell,
   onSettingChange,
+  shortcutError,
   onManageQuota,
 }: TraySettingsProps) {
   // A saved panel preference must reach an already open quick panel window,
@@ -156,6 +236,9 @@ export default function TraySettings({
   const defaultPage = DEFAULT_PAGE_OPTIONS.some((o) => o.value === shell?.quickPanelDefaultPage)
     ? (shell?.quickPanelDefaultPage as string)
     : "overview";
+  // 当前生效的绑定。壳层只回传规范化后的值；写入失败时快照不变，
+  // 输入框因此自然回显旧绑定，不需要前端另存一份「上次成功的值」。
+  const shortcut = shell?.quickPanelShortcut ?? "";
 
   if (!trayAvailable) return null;
 
@@ -306,6 +389,48 @@ export default function TraySettings({
             shell={shell}
             onSettingChange={changeSetting}
           />
+        </Group>
+
+        {/* 全局快捷键：录制式输入。用户按下组合即写入，清除写空串 */}
+        <Group>
+          <Row
+            label="Global shortcut"
+            hint="Show or hide the quick panel from anywhere; needs at least one modifier"
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                data-settings-input="quickPanelShortcut"
+                aria-label="Global shortcut"
+                value={shortcut}
+                placeholder="Not set"
+                onKeyDown={(event: any) => {
+                  // 录制：按下的组合直接成为新绑定；不构成有效组合时什么也不发
+                  const next = acceleratorFromEvent(event);
+                  if (!next) return;
+                  event.preventDefault();
+                  changeSetting("quickPanelShortcut", next);
+                }}
+                className="w-[168px] rounded-[8px] border border-border-subtle bg-surface-2 px-2 py-1 text-[12px] text-text-main"
+              />
+              {shortcut ? (
+                <button
+                  type="button"
+                  data-settings-clear="quickPanelShortcut"
+                  onClick={() => changeSetting("quickPanelShortcut", "")}
+                  className="rounded-[8px] border border-border-subtle px-2 py-1 text-[12px] text-text-muted"
+                >
+                  Clear shortcut
+                </button>
+              ) : null}
+            </div>
+          </Row>
+          {shortcutError ? (
+            <div className="px-4 py-3">
+              <Notice tone="error">{shortcutErrorNotice(shortcutError.code)}</Notice>
+            </div>
+          ) : null}
         </Group>
       </SectionBody>
     </>

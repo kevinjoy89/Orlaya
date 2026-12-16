@@ -41,12 +41,15 @@ fn tmp(name: &str) -> std::path::PathBuf {
 /// 10 变 11 是托盘用量数据源 `trayUsageSource`（默认 gateway）。
 /// 11 -> 16 adds the tray and quick panel preferences: `trayLeftClickAction`,
 /// `quickPanelDefaultPage`, `quickPanelRememberPage`, `quickPanelAutoRefresh`
-/// and `quickPanelRefreshInterval`. 16 -> 17 adds the menu bar metric
-/// `trayMetric`, which now also decides `trayUsageEnabled`.
+/// and `quickPanelRefreshInterval`.
+/// 16 -> 17 adds the menu bar metric `trayMetric`, which now also decides
+/// `trayUsageEnabled`.
+/// 17 -> 18 adds the global quick panel shortcut `quickPanelShortcut` (empty
+/// string = unbound, which is the default).
 /// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
 /// 那三个是**载荷**字段，不落盘。
 #[test]
-fn js_case_02_default_shape_is_exactly_the_seventeen_known_keys() {
+fn js_case_02_default_shape_is_exactly_the_eighteen_known_keys() {
     let value = serde_json::to_value(ShellSettings::default()).unwrap();
     let map = value.as_object().expect("设置必须是 JSON 对象");
     let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
@@ -65,6 +68,7 @@ fn js_case_02_default_shape_is_exactly_the_seventeen_known_keys() {
             "quickPanelDefaultPage",
             "quickPanelRefreshInterval",
             "quickPanelRememberPage",
+            "quickPanelShortcut",
             "trayLeftClickAction",
             "trayMetric",
             "trayUsageEnabled",
@@ -72,7 +76,7 @@ fn js_case_02_default_shape_is_exactly_the_seventeen_known_keys() {
             "trayUsagePeriod",
             "trayUsageSource"
         ],
-        "the key set must be exactly these 17 (an extra key is unregistered; a missing one reads as undefined in the panel)"
+        "the key set must be exactly these 18 (an extra key is unregistered; a missing one reads as undefined in the panel)"
     );
     assert_eq!(map["closeAction"], json!("dock"));
     assert_eq!(map["checkUpdates"], json!(true));
@@ -99,6 +103,11 @@ fn js_case_02_default_shape_is_exactly_the_seventeen_known_keys() {
     assert_eq!(map["quickPanelRememberPage"], json!(false));
     assert_eq!(map["quickPanelAutoRefresh"], json!(true));
     assert_eq!(map["quickPanelRefreshInterval"], json!("30s"));
+    assert_eq!(
+        map["quickPanelShortcut"],
+        json!(""),
+        "the global shortcut starts unbound"
+    );
 }
 
 /// Tray left-click action: two accepted values, illegal or missing input falls

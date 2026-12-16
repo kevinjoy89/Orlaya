@@ -47,6 +47,7 @@ mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
 #[cfg(test)]
 mod settings_contract;
+mod shortcut;
 mod signals;
 mod tray;
 mod tray_click;
@@ -154,6 +155,10 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // `ShellState::new` 里再算一遍（值相同，但白跑一次）。
     app.manage(ShellState::new(app));
     quick_panel::init(app);
+    // Global shortcut: registered from the settings file so a binding survives
+    // a restart. The plugin itself is registered in main.rs, which owns the
+    // builder; this only binds the stored combination.
+    shortcut::init(app);
     log::info!(
         "菜单语言检测：{:?}（{}）",
         locale(app),

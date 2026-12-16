@@ -183,7 +183,16 @@ export async function getUsageCostSummary(source: Source, window: { startDate?: 
   const serialize = (map: Map<string, Group>): UsageCostGroup[] => Array.from(map, ([key, entry]) => ({
     key, label: entry.label, totals: finalize(entry.total, currency), models: [...entry.models],
     items: serialize(entry.items), providers: serialize(entry.providers), model: entry.model, provider: entry.provider, lastUsed: entry.lastUsed }));
-  return { currency, total: finalize(total, currency), byModel: serialize(groups.byModel), byRawModel: serialize(groups.byRawModel), byProvider: serialize(groups.byProvider),
+  // Publication dates of the rates that converted any amount, so a surface that
+  // shows a converted total can also say which day the rate came from
+  const rateDates = [...new Set(rows.flatMap((row) => {
+    const rate = rates.get(row.day);
+    if (!rate) return [];
+    const converted = [row.referenceCurrency, row.channelCurrency, row.legacy != null ? row.legacyCurrency : null]
+      .some((unit) => unit != null && unit !== currency);
+    return converted ? [rate.date] : [];
+  }))].sort();
+  return { currency, rateDates, total: finalize(total, currency), byModel: serialize(groups.byModel), byRawModel: serialize(groups.byRawModel), byProvider: serialize(groups.byProvider),
     byAccount: serialize(groups.byAccount), byApiKey: serialize(groups.byApiKey), byEndpoint: serialize(groups.byEndpoint),
     buckets: serialize(groups.buckets).sort((left, right) => left.key.localeCompare(right.key)) };
 }

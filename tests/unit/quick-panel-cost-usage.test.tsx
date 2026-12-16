@@ -118,3 +118,14 @@ describe("quick panel usage cost wiring guards", () => {
     expect(panel).toContain("state.source === source && state.period === period");
   });
 });
+
+it("styles the channel cost block so it separates from the usage hero", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, join, resolve } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const css = readFileSync(join(repo, "src/panel/pages/quick-panel/cost/cost.css"), "utf8");
+
+  expect(css).toMatch(/\.qp-usage-cost-panel\s*\{[^}]*border-top/);
+  expect(css).toMatch(/\.qp-cost-figure\s*\{[^}]*font-size/);
+});

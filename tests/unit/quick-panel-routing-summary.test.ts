@@ -266,6 +266,7 @@ describe("quick panel routing summary — recent requests and masking", () => {
       "status",
       "timestamp",
       "totalTokens",
+      "trace",
       "traceId",
     ]);
   });

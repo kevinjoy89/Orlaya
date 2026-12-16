@@ -3325,5 +3325,10 @@
   "Lowest remaining quota": "最低剩余额度",
   "Menu bar metric": "菜单栏指标",
   "What the menu bar shows next to the icon": "菜单栏图标旁显示什么",
-  "Manage watched quotas ›": "管理关注额度 ›"
+  "Manage watched quotas ›": "管理关注额度 ›",
+  "System notifications": "系统通知",
+  "Only when something gets worse": "仅在状态升级时提醒",
+  "System notifications are blocked": "系统通知已被阻止",
+  "System notifications are blocked for Orlaya. Allow them in your system settings to get these alerts.": "Orlaya 的系统通知已被阻止。请在系统设置中允许，才能收到这些提醒。",
+  "Alerts cover the gateway, sign-in, refresh failures, routing failures and the watched quotas. A repeat at the same severity stays silent; a new alert only follows a recovery.": "提醒覆盖网关、登录、刷新失败、路由失败和关注的额度。相同严重程度的重复不会重复提醒；恢复后才会开始新的提醒周期。"
 }

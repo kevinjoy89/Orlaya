@@ -195,6 +195,16 @@ pub fn settings_payload(app: &AppHandle) -> Result<Value, String> {
             Value::String(manager.canonical()),
         );
     }
+    // Live notification permission, so the settings section can show an honest
+    // "blocked" hint instead of a switch that looks on while the OS drops every
+    // notification. Payload-only: the value is the OS state, not a preference.
+    if let Some(state) = app.try_state::<super::notify::NotificationState>() {
+        let permission = state.0.permission();
+        map.insert(
+            "notifyPermission".into(),
+            serde_json::to_value(permission).unwrap_or(Value::Null),
+        );
+    }
     let app_version = app.package_info().version.to_string();
     map.insert("appVersion".into(), Value::String(app_version.clone()));
     // 陈旧「有更新」的第二道防线（第一道在 `updater::checker` 的缓存失效里）

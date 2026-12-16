@@ -112,6 +112,12 @@ pub fn reload_throttled(app: &AppHandle) {
 }
 
 /// 一轮：读配置 → 拉取并更新托盘（或清理）→ 返回下次睡眠时长。
+///
+/// The menu bar shows exactly one metric, chosen by `trayMetric`. Tokens and
+/// requests come from the tray summary (which also feeds the tooltip), cost and
+/// the lowest remaining quota come from the metric endpoint, and `icon` clears
+/// the title entirely. Any unavailable value clears the title: the menu bar must
+/// never show a zero it did not measure.
 #[cfg(target_os = "macos")]
 async fn tick(app: &AppHandle) -> Duration {
     let settings = match crate::gateway::resolve_data_dir(app) {
@@ -127,34 +133,117 @@ async fn tick(app: &AppHandle) -> Duration {
         return IDLE_POLL;
     }
 
+    let metric = settings.tray_metric.as_str();
     let period = settings.tray_usage_period.as_str();
     let source = settings.tray_usage_source.as_str();
-    let Some(summary_all) = fetch_summary(app, source).await else {
-        // 网关未就绪/请求失败：保持纯图标，不摆占位符——数字只在真正取到
-        // 数据时出现（对齐竞品的初始态处理）；tooltip 恢复默认（网关标识）。
-        set_title(app, "");
-        restore_tooltip(app);
-        return IDLE_POLL;
-    };
-    let Some(summary) = summary_all.get(period) else {
-        log::warn!("托盘用量：响应缺少周期 {period}");
-        set_title(app, "");
-        restore_tooltip(app);
-        return IDLE_POLL;
-    };
-    let total = summary.get("tokens").and_then(Value::as_u64).unwrap_or(0);
-    let title = compact(total);
-    set_title(app, &title);
 
-    // tooltip 三行：源名·周期 / tokens 缩写与输入·输出·缓存拆分 / 请求数。
-    // 文案走 i18n（三语）；括号与分隔符统一半角（与 magpie 一致）。
-    let locale = super::locale(app);
-    let tooltip = build_tooltip(source, period, locale, summary);
-    set_tooltip(app, &tooltip);
-    log::info!("托盘用量已更新：{title}（{tooltip}）");
+    // `icon` never needs a number, but the tooltip still describes the period
+    if metric == "icon" {
+        let Some(summary_all) = fetch_summary(app, source).await else {
+            clear(app);
+            return IDLE_POLL;
+        };
+        let Some(summary) = summary_all.get(period) else {
+            clear(app);
+            return IDLE_POLL;
+        };
+        set_title(app, "");
+        set_tooltip(app, &build_tooltip(source, period, super::locale(app), summary));
+        return interval_ms(&settings.tray_usage_interval);
+    }
+
+    // Cost and the lowest quota are answered by the metric endpoint; the two
+    // usage counters come from the tray summary so one refresh fills both the
+    // title and the tooltip.
+    let title = if metric == "cost" || metric == "lowestQuota" {
+        fetch_metric_title(app, metric, period, source).await
+    } else {
+        let Some(summary_all) = fetch_summary(app, source).await else {
+            // 网关未就绪/请求失败：保持纯图标，不摆占位符——数字只在真正取到
+            // 数据时出现（对齐竞品的初始态处理）；tooltip 恢复默认（网关标识）。
+            clear(app);
+            return IDLE_POLL;
+        };
+        let Some(summary) = summary_all.get(period) else {
+            log::warn!("托盘用量：响应缺少周期 {period}");
+            clear(app);
+            return IDLE_POLL;
+        };
+        let title = summary_metric_title(metric, summary);
+        // tooltip 三行：源名·周期 / tokens 缩写与输入·输出·缓存拆分 / 请求数。
+        // 文案走 i18n（三语）；括号与分隔符统一半角（与 magpie 一致）。
+        let locale = super::locale(app);
+        let tooltip = build_tooltip(source, period, locale, summary);
+        set_tooltip(app, &tooltip);
+        title
+    };
+
+    match title {
+        Some(title) => {
+            set_title(app, &title);
+            log::info!("托盘用量已更新：{title}");
+        }
+        None => {
+            // Unavailable or unknown: clear the title instead of printing zero
+            set_title(app, "");
+        }
+    }
 
     // 刷新间隔按当前配置换算。
     interval_ms(&settings.tray_usage_interval)
+}
+
+/// Ask the gateway for the menu bar title of a metric that needs its own
+/// aggregation (cost, lowest quota).
+///
+/// The endpoint already reduces the answer to a display value and reports an
+/// explicit `unknown`, which becomes `None` here so the caller clears the title.
+#[cfg(target_os = "macos")]
+async fn fetch_metric_title(
+    app: &AppHandle,
+    metric: &str,
+    period: &str,
+    source: &str,
+) -> Option<String> {
+    let gw = app.try_state::<crate::gateway::Gateway>()?;
+    let port = gw.port;
+    let data_dir = crate::gateway::resolve_data_dir(app).ok()?;
+    let token = cli_token(&data_dir)?;
+    let client = reqwest::Client::builder()
+        .timeout(FETCH_TIMEOUT)
+        .build()
+        .ok()?;
+    let resp = client
+        .get(format!(
+            "http://127.0.0.1:{port}{}?metric={metric}&period={period}&source={source}",
+            metric_path()
+        ))
+        .header("X-CLI-Token", token)
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        log::warn!("托盘指标：{metric} 返回 {}", resp.status());
+        return None;
+    }
+    let body = resp.json::<Value>().await.ok()?;
+    if body.get("status").and_then(Value::as_str) != Some("known") {
+        return None;
+    }
+    match metric {
+        "cost" => {
+            let (amount, currency) = cost_amount(&body)?;
+            cost_title(amount, &currency)
+        }
+        "lowestQuota" => quota_title(quota_percent(&body)),
+        _ => None,
+    }
+}
+
+/// Path of the menu bar metric endpoint.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn metric_path() -> &'static str {
+    "/api/quick-panel/tray/metric"
 }
 
 /// Title for a metric that the tray-summary payload can answer directly.
@@ -203,6 +292,18 @@ pub(crate) fn cost_title(amount: f64, currency: &str) -> Option<String> {
 /// currency the panel cannot render) is unknown.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn cost_amount(summary: &Value) -> Option<(f64, String)> {
+    // The metric endpoint answers a flat `{amount, currency}`; the cost summary
+    // answers grouped amounts. Accept both so there is one place that decides
+    // what a usable cost is.
+    if let (Some(amount), Some(currency)) = (
+        summary.get("amount").and_then(Value::as_f64),
+        summary.get("currency").and_then(Value::as_str),
+    ) {
+        if (currency == "USD" || currency == "CNY") && amount.is_finite() && amount >= 0.0 {
+            return Some((amount, currency.to_string()));
+        }
+        return None;
+    }
     let currency = summary.get("currency")?.as_str()?.to_string();
     if currency != "USD" && currency != "CNY" {
         return None;
@@ -529,6 +630,24 @@ mod tests {
         assert_eq!(summary_metric_title("cost", &summary), None);
         assert_eq!(summary_metric_title("lowestQuota", &summary), None);
         assert_eq!(summary_metric_title("icon", &summary), None);
+    }
+
+    /// The flat metric payload and the grouped cost summary share one reader.
+    #[test]
+    fn cost_amount_accepts_the_flat_metric_payload() {
+        let flat = serde_json::json!({"status": "known", "metric": "cost", "amount": 1.75, "currency": "USD"});
+        assert_eq!(cost_amount(&flat), Some((1.75, "USD".to_string())));
+        let flat_cny = serde_json::json!({"amount": 12.0, "currency": "CNY"});
+        assert_eq!(cost_amount(&flat_cny), Some((12.0, "CNY".to_string())));
+        // A currency the panel cannot render, or a negative amount, stays unknown
+        assert_eq!(cost_amount(&serde_json::json!({"amount": 1.0, "currency": "EUR"})), None);
+        assert_eq!(cost_amount(&serde_json::json!({"amount": -1.0, "currency": "USD"})), None);
+    }
+
+    /// The metric endpoint path is the contract the gateway route serves.
+    #[test]
+    fn metric_path_matches_the_gateway_route() {
+        assert_eq!(metric_path(), "/api/quick-panel/tray/metric");
     }
 
     /// Cost extraction picks the amount already in the display currency.

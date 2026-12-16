@@ -1,0 +1,226 @@
+/* Usage tab: composition, metric switch, trend bars and the dimension ranking. */
+.qp-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qp-usage-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qp-usage-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  color: var(--qp-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.qp-usage-cost small {
+  color: var(--qp-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.qp-usage-cost [data-unknown="true"] {
+  color: var(--qp-muted);
+  font-weight: 500;
+}
+
+.qp-usage-metric,
+.qp-usage-dimensions {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+}
+
+.qp-usage-metric .qp-period,
+.qp-usage-dimensions .qp-period {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.qp-usage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qp-usage-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qp-usage-heading .qp-usage-title {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.qp-usage-title {
+  margin: 0;
+  color: var(--qp-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.qp-usage-empty-rank {
+  margin: 0;
+  color: var(--qp-muted);
+  font-size: 12px;
+}
+
+.qp-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 92px;
+  margin-bottom: 14px;
+  padding: 0 1px;
+  border-bottom: 1px solid var(--qp-border);
+}
+
+.qp-trend-hour {
+  gap: 1px;
+}
+
+.qp-bar {
+  position: relative;
+  flex: 1;
+  min-width: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--qp-ink);
+  opacity: 0.85;
+  transition: height 0.15s ease-out;
+}
+
+.qp-bar-empty {
+  min-height: 2px;
+  background: var(--qp-border);
+  opacity: 1;
+}
+
+.qp-bar-label {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: -14px;
+  color: var(--qp-muted);
+  font-size: 9px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+/* Only the hour grid has room for every label: show one in four. */
+.qp-trend-hour .qp-bar:nth-child(4n + 1) .qp-bar-label {
+  opacity: 1;
+}
+
+/* The day grid labels its first and last bucket so the range stays readable. */
+.qp-trend:not(.qp-trend-hour) .qp-bar:first-child .qp-bar-label,
+.qp-trend:not(.qp-trend-hour) .qp-bar:last-child .qp-bar-label {
+  opacity: 1;
+}
+
+.qp-trend:not(.qp-trend-hour) .qp-bar:last-child .qp-bar-label {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.qp-ranks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.qp-rank {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.qp-rank-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-rank-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--qp-ink);
+}
+
+.qp-rank-dot[data-rank="1"] {
+  background: #7099d6;
+}
+
+.qp-rank-dot[data-rank="2"] {
+  background: #9b88ce;
+}
+
+.qp-rank-dot[data-rank="3"] {
+  background: #c18c52;
+}
+
+.qp-rank-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--qp-alt);
+  overflow: hidden;
+}
+
+.qp-rank-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--qp-ink);
+  opacity: 0.7;
+}
+
+.qp-rank b {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: end;
+}
+
+.qp-rank small {
+  grid-column: 2 / 4;
+  color: var(--qp-muted);
+  font-size: 10px;
+  text-align: end;
+}
+
+.qp-rank[data-unknown="true"] b,
+.qp-rank[data-unknown="true"] small {
+  color: var(--qp-muted);
+}
+
+.qp-top-models {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qp-bar {
+    transition: none;
+  }
+}

@@ -135,7 +135,7 @@ function buildUsageMeta(clientTool, requestedModel) {
   return Object.keys(meta).length ? meta : undefined;
 }
 
-export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, endpoint, requestDetailId, clientTool, requestedModel, requestRecorder = noopRequestRecorder, label = "USAGE", silent = false }: any) {
+export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, endpoint, requestDetailId, clientTool, requestedModel, durationMs, requestRecorder = noopRequestRecorder, label = "USAGE", silent = false }: any) {
   if (!tokens || typeof tokens !== "object") return;
 
   const input = tokens.prompt_tokens ?? tokens.input_tokens;
@@ -168,6 +168,7 @@ export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, 
     apiKey: apiKey || undefined,
     endpoint: endpoint || null,
     requestDetailId,
+    durationMs,
     // 来源标注：本机 Agent 用量事件级对账的匹配键（agentUsageRepo.reconcileEvent）。
     // requestedModel 是客户端请求里写的模型名（如 combo/工具内部名），上游解析后的
     // provider model 与它往往不同，只靠 model 相等无法对账。

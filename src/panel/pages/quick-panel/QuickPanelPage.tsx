@@ -4,6 +4,7 @@ import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import { clearQuickPanelQuotaCache } from "./quota/runtime";
+import { RoutingPage } from "./RoutingPage";
 import { quickPanelBridge } from "./bridge";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
@@ -100,6 +101,12 @@ export function QuickPanelPage() {
           visible={panelVisible}
           sessionStatus={state.status}
           onOpenMain={openMain}
+        />
+      ) : activeTab === "routing" ? (
+        <RoutingPage
+          locale={locale}
+          onOpenDetails={() => openMain("routing")}
+          onUnauthorized={() => void refresh()}
         />
       ) : undefined}
     </QuickPanelView>

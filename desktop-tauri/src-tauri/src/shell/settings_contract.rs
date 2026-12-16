@@ -33,15 +33,15 @@ fn tmp(name: &str) -> std::path::PathBuf {
 }
 
 /// JS case 2：默认值**形状固定**——新增键必须显式登记，不能悄悄长出来。
-/// JS 用 `toEqual` 深比全部键；Rust 等价断言是"序列化后恰有这 11 个键 + 值正确"。
+/// JS 用 `toEqual` 深比全部键；Rust 等价断言是"序列化后恰有这 16 个键 + 值正确"。
 ///
 /// ⚠️ 键数从 6 变 9 是本仓新增的 `locale`（见 `settings.rs` 头注）与
 /// 托盘用量三键 `trayUsageEnabled` / `trayUsagePeriod` / `trayUsageInterval`；
 /// 9 变 10 是本机 Agent 用量开关 `agentUsageEnabled`（默认 true）；
 /// 10 变 11 是托盘用量数据源 `trayUsageSource`（默认 gateway）。
-/// 11 变 16 是快捷面板偏好五键：`trayLeftClickAction`（托盘左键动作）、
-/// `quickPanelDefaultPage`、`quickPanelRememberPage`、`quickPanelAutoRefresh`、
-/// `quickPanelRefreshInterval`。
+/// 11 -> 16 adds the tray and quick panel preferences: `trayLeftClickAction`,
+/// `quickPanelDefaultPage`, `quickPanelRememberPage`, `quickPanelAutoRefresh`
+/// and `quickPanelRefreshInterval`.
 /// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
 /// 那三个是**载荷**字段，不落盘。
 #[test]
@@ -70,7 +70,7 @@ fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
             "trayUsagePeriod",
             "trayUsageSource"
         ],
-        "键集合必须恰好是这 16 个（多一个=新键没登记，少一个=面板读到 undefined）"
+        "the key set must be exactly these 16 (an extra key is unregistered; a missing one reads as undefined in the panel)"
     );
     assert_eq!(map["closeAction"], json!("dock"));
     assert_eq!(map["checkUpdates"], json!(true));
@@ -90,7 +90,7 @@ fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
     assert_eq!(
         map["trayLeftClickAction"],
         json!("quickPanel"),
-        "托盘左键默认切换快捷面板（保持既有行为）"
+        "the tray left click toggles the panel by default (existing behaviour)"
     );
     assert_eq!(map["quickPanelDefaultPage"], json!("overview"));
     assert_eq!(map["quickPanelRememberPage"], json!(false));
@@ -98,15 +98,17 @@ fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
     assert_eq!(map["quickPanelRefreshInterval"], json!("30s"));
 }
 
-/// 托盘左键单击动作：两档取值，非法/缺失回退 `quickPanel`。
+/// Tray left-click action: two accepted values, illegal or missing input falls
+/// back to `quickPanel`.
 ///
-/// 这是「恢复单击打开主窗口」偏好的落盘键；缺省保持既有行为（单击切换快捷面板）。
+/// This is the persisted key behind "restore single-click to the main window";
+/// the default keeps the existing toggle-the-panel behaviour.
 #[test]
 fn tray_left_click_action_falls_back_and_roundtrips() {
     assert_eq!(
         normalize(&json!({})).tray_left_click_action,
         "quickPanel",
-        "缺省保持既有行为：单击切换快捷面板"
+        "the default keeps the existing toggle-the-panel behaviour"
     );
     assert_eq!(
         normalize(&json!({ "trayLeftClickAction": "mainWindow" })).tray_left_click_action,
@@ -116,7 +118,7 @@ fn tray_left_click_action_falls_back_and_roundtrips() {
         assert_eq!(
             normalize(&json!({ "trayLeftClickAction": bad })).tray_left_click_action,
             "quickPanel",
-            "trayLeftClickAction={bad} 应回退默认"
+            "trayLeftClickAction={bad} must fall back to the default"
         );
     }
     let d = tmp("tray-left-click-roundtrip");
@@ -125,10 +127,11 @@ fn tray_left_click_action_falls_back_and_roundtrips() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 快捷面板偏好四键：默认页面、记住上次页面、自动刷新、刷新间隔。
+/// The four quick panel preferences: default page, remember last page,
+/// auto-refresh and refresh interval.
 ///
-/// 默认值刻意选「概览 / 不记住 / 开自动刷新 / 30s」：首次打开落在概览，
-/// 且不因为一次浏览就把用户的默认页改掉。
+/// The defaults are deliberately overview / off / on / 30s: the first open
+/// lands on the overview and a single visit never rewrites the user's default.
 #[test]
 fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     let defaults = normalize(&json!({}));
@@ -148,7 +151,7 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     assert!(bad.quick_panel_auto_refresh);
     assert_eq!(bad.quick_panel_refresh_interval, "30s");
 
-    // 每个合法取值都要被接受（白名单与面板分段选项一一对应）
+    // Every accepted value must survive; the allow-list matches the panel sections
     for page in ["overview", "quota", "usage", "routing"] {
         assert_eq!(
             normalize(&json!({"quickPanelDefaultPage": page})).quick_panel_default_page,
@@ -177,11 +180,12 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// 旧配置升级：文件里只有升级前那 11 个键时，读取要能补齐新键默认值，
-/// 写回后新键出现且旧值一个不丢。
+/// Legacy upgrade: a file holding only the previous 11 keys must still read,
+/// fill the new keys with defaults, and keep every old value after a write.
 ///
-/// 这条守的是真实升级路径：用户的 `shell-settings.json` 是上个版本写的，
-/// 新版本第一次读它时**不能**因为缺键就报错或把旧值抹掉。
+/// This guards the real upgrade path: the user's `shell-settings.json` was
+/// written by the previous version, and the first read by a new version must
+/// not fail or erase old values just because keys are missing.
 #[test]
 fn legacy_eleven_key_file_upgrades_without_losing_values() {
     let d = tmp("legacy-upgrade");
@@ -200,7 +204,7 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
     });
     std::fs::write(settings_path(&d), legacy.to_string()).unwrap();
 
-    // 读取：旧值全部保留，新键取默认
+    // Read: every old value survives, the new keys take their defaults
     let before = read(&d);
     assert_eq!(before.close_action, "tray");
     assert!(!before.check_updates);
@@ -212,13 +216,13 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
     assert_eq!(before.tray_usage_interval, "5min");
     assert_eq!(before.tray_usage_source, "local");
     assert!(!before.agent_usage_enabled);
-    assert_eq!(before.tray_left_click_action, "quickPanel", "缺失的新键取默认");
+    assert_eq!(before.tray_left_click_action, "quickPanel", "a missing new key takes its default");
     assert_eq!(before.quick_panel_default_page, "overview");
     assert!(!before.quick_panel_remember_page);
     assert!(before.quick_panel_auto_refresh);
     assert_eq!(before.quick_panel_refresh_interval, "30s");
 
-    // 写回（哪怕是无关键的 patch）：新键落盘，旧值一个不丢
+    // Write back even a patch that only touches a new key: it lands on disk and nothing else is lost
     write(&d, json!({"trayLeftClickAction": "mainWindow"}));
     let text = std::fs::read_to_string(settings_path(&d)).unwrap();
     let after: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -230,7 +234,7 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
         "quickPanelRefreshInterval",
         "trayLeftClickAction",
     ] {
-        assert!(map.contains_key(key), "写回后新键 {key} 必须出现在文件里");
+        assert!(map.contains_key(key), "the new key {key} must appear on disk after a write");
     }
     assert_eq!(map["closeAction"], json!("tray"));
     assert_eq!(map["trayUsageSource"], json!("local"));

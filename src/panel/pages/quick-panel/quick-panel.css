@@ -767,3 +767,65 @@ html.dark .fill-\[\#3b8d6f\] {
 .qp-quota-reminders-open {
   align-self: flex-start;
 }
+
+/* Anomaly hints: one compact row per source that needs attention.
+   The list sits directly under the tab bar so a problem is visible without
+   scrolling, and each row keeps its single recovery entry on the right. */
+.qp-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 17px 8px;
+}
+
+.qp-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+  border: 1px solid var(--qp-border);
+}
+
+.qp-alert-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.qp-alert-title {
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.qp-alert-body {
+  color: var(--qp-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* The severity only tints the title and the left edge: the body stays muted so
+   the hint never competes with the page content for attention */
+.qp-alert-warn {
+  border-left: 2px solid var(--qp-warn);
+}
+
+.qp-alert-warn .qp-alert-title {
+  color: var(--qp-warn);
+}
+
+.qp-alert-bad {
+  border-left: 2px solid var(--qp-danger);
+}
+
+.qp-alert-bad .qp-alert-title {
+  color: var(--qp-danger);
+}
+
+.qp-alert-action {
+  flex-shrink: 0;
+  font-size: 11px;
+}

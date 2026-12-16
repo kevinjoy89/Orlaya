@@ -6,6 +6,7 @@ import { RoutingView } from "./RoutingView";
 import { useQuickPanelRouting } from "./useQuickPanelRouting";
 import { copyRoutingAddress } from "./routingFormat";
 import { QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
+import { publishRoutingAlerts } from "./alerts/routingPublish";
 import type { RoutingFeedEnvironment } from "./routingFeed";
 import { RoutingTraceDetail } from "./RoutingTraceDetail";
 import "./routing.css";
@@ -52,6 +53,15 @@ export function RoutingPage({
   useEffect(() => {
     if (state.status === "locked") onUnauthorized?.();
   }, [state.status, onUnauthorized]);
+
+  // Publish the failure counters the panel hints read. The routing feed is the
+  // only place that knows them, and it only exists while this tab is open, so
+  // the panel root cannot fetch them itself - and must not, or enabling
+  // notifications would add a routing collection of its own
+  useEffect(() => {
+    if (!state.snapshot) return;
+    publishRoutingAlerts(state.snapshot);
+  }, [state.snapshot]);
 
   // One manual refresh gesture reloads every data tab, so the routing tab also
   // re-reads its summary instead of waiting for the next stream message

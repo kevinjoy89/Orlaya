@@ -41,11 +41,12 @@ fn tmp(name: &str) -> std::path::PathBuf {
 /// 10 变 11 是托盘用量数据源 `trayUsageSource`（默认 gateway）。
 /// 11 -> 16 adds the tray and quick panel preferences: `trayLeftClickAction`,
 /// `quickPanelDefaultPage`, `quickPanelRememberPage`, `quickPanelAutoRefresh`
-/// and `quickPanelRefreshInterval`.
+/// and `quickPanelRefreshInterval`. 16 -> 17 adds the menu bar metric
+/// `trayMetric`, which now also decides `trayUsageEnabled`.
 /// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
 /// 那三个是**载荷**字段，不落盘。
 #[test]
-fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
+fn js_case_02_default_shape_is_exactly_the_seventeen_known_keys() {
     let value = serde_json::to_value(ShellSettings::default()).unwrap();
     let map = value.as_object().expect("设置必须是 JSON 对象");
     let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
@@ -65,12 +66,13 @@ fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
             "quickPanelRefreshInterval",
             "quickPanelRememberPage",
             "trayLeftClickAction",
+            "trayMetric",
             "trayUsageEnabled",
             "trayUsageInterval",
             "trayUsagePeriod",
             "trayUsageSource"
         ],
-        "the key set must be exactly these 16 (an extra key is unregistered; a missing one reads as undefined in the panel)"
+        "the key set must be exactly these 17 (an extra key is unregistered; a missing one reads as undefined in the panel)"
     );
     assert_eq!(map["closeAction"], json!("dock"));
     assert_eq!(map["checkUpdates"], json!(true));
@@ -78,6 +80,7 @@ fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
     assert_eq!(map["lastCheckResult"], json!(null));
     assert_eq!(map["ignoredVersion"], json!(null));
     assert_eq!(map["locale"], json!(null), "默认未选择语言");
+    assert_eq!(map["trayMetric"], json!("icon"), "默认仅图标，与既有 trayUsageEnabled=false 等价");
     assert_eq!(map["trayUsageEnabled"], json!(false), "托盘用量默认关闭");
     assert_eq!(map["trayUsagePeriod"], json!("day"));
     assert_eq!(map["trayUsageInterval"], json!("1min"));
@@ -362,4 +365,95 @@ fn js_case_15_settings_path_is_fixed_under_data_dir() {
 fn known_divergence_js_accepts_array_last_check_result_rust_drops_it() {
     let n = normalize(&json!({"lastCheckResult": [1, 2, 3]}));
     assert_eq!(n.last_check_result, None, "Rust 丢弃数组（JS 会保留）");
+}
+
+/// The menu bar metric: five mutually exclusive choices behind one key.
+///
+/// The default is `tokens`, which is what the previous `trayUsageEnabled=true`
+/// meant; a legacy file without `trayMetric` therefore keeps showing the token
+/// count, and a legacy `trayUsageEnabled=false` maps to `icon` so an upgrading
+/// user still sees no number. `trayUsageEnabled` stays in the key set because
+/// the panel and older builds still read it, but it is now derived from
+/// `trayMetric` rather than being the source of truth.
+#[test]
+fn tray_metric_defaults_from_the_legacy_toggle_and_roundtrips() {
+    // No key at all: the toggle decides, and a fresh install is icon-only
+    assert_eq!(normalize(&json!({})).tray_metric, "icon");
+    assert_eq!(
+        normalize(&json!({"trayUsageEnabled": true})).tray_metric,
+        "tokens",
+        "a legacy file with the toggle on keeps showing tokens"
+    );
+    assert_eq!(
+        normalize(&json!({"trayUsageEnabled": false})).tray_metric,
+        "icon",
+        "a legacy file with the toggle off keeps showing the icon only"
+    );
+
+    // Every accepted value survives, and the toggle follows it
+    for metric in ["icon", "tokens", "cost", "requests", "lowestQuota"] {
+        let s = normalize(&json!({"trayMetric": metric}));
+        assert_eq!(s.tray_metric, metric);
+        assert_eq!(
+            s.tray_usage_enabled,
+            metric != "icon",
+            "trayUsageEnabled is derived from trayMetric so older readers stay correct"
+        );
+    }
+
+    // trayMetric wins over a contradicting legacy toggle
+    let s = normalize(&json!({"trayMetric": "cost", "trayUsageEnabled": false}));
+    assert_eq!(s.tray_metric, "cost");
+    assert!(s.tray_usage_enabled);
+
+    // Illegal or missing values fall back to the legacy derivation, never panic
+    for bad in [json!("nope"), json!(1), json!(null), json!([]), json!("")] {
+        let s = normalize(&json!({"trayMetric": bad, "trayUsageEnabled": true}));
+        assert_eq!(s.tray_metric, "tokens", "trayMetric={bad} must fall back");
+    }
+
+    let d = tmp("tray-metric-roundtrip");
+    write(&d, json!({"trayMetric": "lowestQuota"}));
+    let back = read(&d);
+    assert_eq!(back.tray_metric, "lowestQuota");
+    assert!(back.tray_usage_enabled);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The legacy `trayUsageEnabled` toggle and the new `trayMetric` must never
+/// disagree on disk.
+///
+/// `trayUsageEnabled` is derived from the metric now, so a write of the old
+/// boolean has to move the metric with it; otherwise turning the existing
+/// switch off would be undone by the next normalize and the switch would look
+/// broken. Turning it on restores the token count, which is what the switch
+/// always showed.
+#[test]
+fn legacy_toggle_writes_move_the_metric_with_them() {
+    let d = tmp("legacy-toggle-bridge");
+
+    // Off: the metric becomes icon, so the derived toggle reads false
+    write(&d, json!({"trayMetric": "tokens"}));
+    write(&d, json!({"trayUsageEnabled": false}));
+    let off = read(&d);
+    assert_eq!(off.tray_metric, "icon", "turning the old switch off must clear the metric");
+    assert!(!off.tray_usage_enabled);
+
+    // On: the metric becomes tokens again
+    write(&d, json!({"trayUsageEnabled": true}));
+    let on = read(&d);
+    assert_eq!(on.tray_metric, "tokens");
+    assert!(on.tray_usage_enabled);
+
+    // Turning the switch on must not downgrade a metric the user picked
+    for metric in ["cost", "requests", "lowestQuota"] {
+        write(&d, json!({"trayMetric": metric}));
+        write(&d, json!({"trayUsageEnabled": true}));
+        assert_eq!(
+            read(&d).tray_metric,
+            metric,
+            "an explicit metric survives a redundant toggle write"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
 }

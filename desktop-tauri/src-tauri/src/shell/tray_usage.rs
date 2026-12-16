@@ -157,6 +157,103 @@ async fn tick(app: &AppHandle) -> Duration {
     interval_ms(&settings.tray_usage_interval)
 }
 
+/// Title for a metric that the tray-summary payload can answer directly.
+///
+/// Only `tokens` and `requests` live in that payload; `cost` and `lowestQuota`
+/// come from their own endpoints and return `None` here so a caller can never
+/// silently print a token count under the wrong metric. A missing or wrongly
+/// typed field is unknown and yields `None` - the caller clears the title
+/// rather than showing a zero, because "no data" and "zero usage" must not look
+/// the same on the menu bar.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn summary_metric_title(metric: &str, summary: &Value) -> Option<String> {
+    match metric {
+        "tokens" => summary.get("tokens").and_then(Value::as_u64).map(compact),
+        "requests" => summary
+            .get("requests")
+            .and_then(Value::as_u64)
+            .map(with_commas),
+        _ => None,
+    }
+}
+
+/// Title for the reference cost, already converted into the display currency.
+///
+/// The symbol follows the global usage cost currency setting; an amount that is
+/// negative or not finite (or a currency the panel does not know) is unknown and
+/// yields `None`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn cost_title(amount: f64, currency: &str) -> Option<String> {
+    let symbol = match currency {
+        "USD" => "$",
+        "CNY" => "¥",
+        _ => return None,
+    };
+    if !amount.is_finite() || amount < 0.0 {
+        return None;
+    }
+    Some(format!("{symbol}{amount:.2}"))
+}
+
+/// Read the reference cost from the gateway cost summary.
+///
+/// The summary groups reference amounts per currency and sorts the display
+/// currency first, so the first entry that matches the declared currency is the
+/// number the user asked for. Anything else (no priced record, an amount in a
+/// currency the panel cannot render) is unknown.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn cost_amount(summary: &Value) -> Option<(f64, String)> {
+    let currency = summary.get("currency")?.as_str()?.to_string();
+    if currency != "USD" && currency != "CNY" {
+        return None;
+    }
+    let entries = summary.get("total")?.get("reference")?.as_array()?;
+    for entry in entries {
+        let unit = entry.get("currency").and_then(Value::as_str)?;
+        if unit != currency {
+            continue;
+        }
+        let amount = entry.get("amount").and_then(Value::as_f64)?;
+        if !amount.is_finite() || amount < 0.0 {
+            continue;
+        }
+        return Some((amount, currency));
+    }
+    None
+}
+
+/// Read the lowest remaining percentage from the tray metric endpoint.
+///
+/// The endpoint answers `{status, percent}`; only a `known` status carries a
+/// number. `unknown` means the watch scope had nothing comparable, which must
+/// clear the title instead of reading as a depleted `0%`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn quota_percent(summary: &Value) -> Option<f64> {
+    if summary.get("status").and_then(Value::as_str) != Some("known") {
+        return None;
+    }
+    let percent = summary.get("percent").and_then(Value::as_f64)?;
+    if !percent.is_finite() || percent < 0.0 {
+        return None;
+    }
+    Some(percent)
+}
+
+/// Title for the lowest remaining quota percentage in the watch scope.
+///
+/// `None` means the scope had no comparable project, which is deliberately not
+/// rendered as `0%`: zero means depleted, unknown means we do not know.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn quota_title(percent: Option<f64>) -> Option<String> {
+    let value = percent?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    // Match the panel's formatter: at most two decimals, trailing zeros dropped
+    let rounded = (value * 100.0).round() / 100.0;
+    Some(format!("{}%", trim_zeros(format!("{rounded:.2}"))))
+}
+
 /// 数据源 → 托盘聚合端点路径。
 ///
 /// 未知取值回落网关端点（与 `settings::normalize` 的白名单兜底一致）。
@@ -404,6 +501,108 @@ mod tests {
 
         let zh_local = build_tooltip("local", "week", i18n::Locale::ZhCn, &summary);
         assert!(zh_local.starts_with("本地会话 · 周\n"), "{zh_local}");
+    }
+
+    /// The menu bar title for each metric, and the unknown case.
+    ///
+    /// An unknown or unavailable value must clear the title instead of printing
+    /// `0`: a zero token count and "we could not read the number" look the same
+    /// on the menu bar but mean opposite things, and the spec forbids showing an
+    /// unavailable metric as zero.
+    #[test]
+    fn metric_titles_follow_the_selected_metric_and_never_print_unknown_as_zero() {
+        let summary = serde_json::json!({
+            "tokens": 39538, "requests": 1234,
+            "prompt": 1200, "completion": 800, "cached": 300
+        });
+        assert_eq!(summary_metric_title("tokens", &summary).as_deref(), Some("39.54K"));
+        assert_eq!(summary_metric_title("requests", &summary).as_deref(), Some("1,234"));
+        // An explicit zero is a real zero and stays visible
+        let zero = serde_json::json!({"tokens": 0, "requests": 0});
+        assert_eq!(summary_metric_title("tokens", &zero).as_deref(), Some("0"));
+        assert_eq!(summary_metric_title("requests", &zero).as_deref(), Some("0"));
+        // A missing or wrongly typed field is unknown, not zero
+        let missing = serde_json::json!({"tokens": null});
+        assert_eq!(summary_metric_title("tokens", &missing), None);
+        assert_eq!(summary_metric_title("requests", &missing), None);
+        // Metrics owned by other sources never fall through to a number here
+        assert_eq!(summary_metric_title("cost", &summary), None);
+        assert_eq!(summary_metric_title("lowestQuota", &summary), None);
+        assert_eq!(summary_metric_title("icon", &summary), None);
+    }
+
+    /// Cost extraction picks the amount already in the display currency.
+    ///
+    /// The gateway returns reference amounts grouped per currency and sorted
+    /// with the display currency first; a summary whose amounts are all in a
+    /// different currency is unknown, not zero.
+    #[test]
+    fn cost_amount_comes_from_the_display_currency_entry() {
+        let summary = serde_json::json!({
+            "currency": "CNY",
+            "total": { "reference": [
+                {"amount": 12.5, "currency": "CNY"},
+                {"amount": 3.0, "currency": "USD"}
+            ]}
+        });
+        assert_eq!(cost_amount(&summary), Some((12.5, "CNY".to_string())));
+
+        let usd_only = serde_json::json!({
+            "currency": "USD",
+            "total": { "reference": [{"amount": 1.25, "currency": "USD"}] }
+        });
+        assert_eq!(cost_amount(&usd_only), Some((1.25, "USD".to_string())));
+
+        // No priced record at all: unknown, so the title is cleared
+        let empty = serde_json::json!({"currency": "USD", "total": {"reference": []}});
+        assert_eq!(cost_amount(&empty), None);
+        // An entry in another currency cannot be shown under this symbol
+        let mismatched = serde_json::json!({
+            "currency": "USD",
+            "total": { "reference": [{"amount": 2.0, "currency": "CNY"}] }
+        });
+        assert_eq!(cost_amount(&mismatched), None);
+        // Malformed payloads stay unknown
+        assert_eq!(cost_amount(&serde_json::json!({})), None);
+        assert_eq!(cost_amount(&serde_json::json!(null)), None);
+    }
+
+    /// The lowest-quota endpoint reports either a percentage or unknown.
+    #[test]
+    fn quota_percent_reads_only_a_known_status() {
+        let known = serde_json::json!({"status": "known", "percent": 18.5});
+        assert_eq!(quota_percent(&known), Some(18.5));
+        // A zero is a real, depleted value and must survive
+        assert_eq!(quota_percent(&serde_json::json!({"status": "known", "percent": 0})), Some(0.0));
+        // Unknown status or a missing percentage never becomes zero
+        assert_eq!(quota_percent(&serde_json::json!({"status": "unknown", "percent": null})), None);
+        assert_eq!(quota_percent(&serde_json::json!({"status": "known"})), None);
+        assert_eq!(quota_percent(&serde_json::json!({"percent": 5})), None);
+        assert_eq!(quota_percent(&serde_json::json!(null)), None);
+    }
+
+    /// Cost titles use the display currency symbol and two decimals.
+    #[test]
+    fn cost_title_uses_the_display_currency() {
+        assert_eq!(cost_title(1.234, "USD").as_deref(), Some("$1.23"));
+        assert_eq!(cost_title(0.0, "USD").as_deref(), Some("$0.00"));
+        assert_eq!(cost_title(12.5, "CNY").as_deref(), Some("¥12.50"));
+        // An amount we cannot convert or read stays unknown
+        assert_eq!(cost_title(f64::NAN, "USD"), None);
+        assert_eq!(cost_title(-1.0, "USD"), None);
+        assert_eq!(cost_title(1.0, "EUR"), None);
+    }
+
+    /// Quota titles keep the percentage and clear the title when unknown.
+    #[test]
+    fn quota_title_shows_the_percentage_or_nothing() {
+        assert_eq!(quota_title(Some(18.0)).as_deref(), Some("18%"));
+        assert_eq!(quota_title(Some(9.6)).as_deref(), Some("9.6%"));
+        assert_eq!(quota_title(Some(0.0)).as_deref(), Some("0%"));
+        // Unknown (no comparable project) must not read as 0%
+        assert_eq!(quota_title(None), None);
+        assert_eq!(quota_title(Some(f64::NAN)), None);
+        assert_eq!(quota_title(Some(-3.0)), None);
     }
 
     #[test]

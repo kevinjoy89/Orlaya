@@ -6,6 +6,7 @@ import { RoutingView } from "./RoutingView";
 import { useQuickPanelRouting } from "./useQuickPanelRouting";
 import { copyRoutingAddress } from "./routingFormat";
 import type { RoutingFeedEnvironment } from "./routingFeed";
+import { RoutingTraceDetail } from "./RoutingTraceDetail";
 import "./routing.css";
 
 const COPIED_FEEDBACK_MS = 1800;
@@ -15,6 +16,7 @@ export interface RoutingPageProps {
   onOpenDetails?: () => void;
   onUnauthorized?: () => void;
   feedEnv?: RoutingFeedEnvironment;
+  /** Overrides the default attempt-trace renderer, mainly for tests. */
   renderRequestDetail?: (request: RoutingRecentRequest) => ReactNode;
 }
 
@@ -32,6 +34,13 @@ export function RoutingPage({
   const { state, refresh } = useQuickPanelRouting(feedEnv);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // A request without a recorded trace renders nothing here, so the row stays
+  // a plain summary instead of opening an empty attempt list.
+  const renderDetail = renderRequestDetail
+    ?? ((request: RoutingRecentRequest) => (
+      <RoutingTraceDetail locale={locale} trace={request.trace ?? null} />
+    ));
 
   useEffect(() => {
     return () => {
@@ -64,7 +73,7 @@ export function RoutingPage({
       onCopy={handleCopy}
       onRetry={() => void refresh()}
       onOpenDetails={onOpenDetails}
-      renderRequestDetail={renderRequestDetail}
+      renderRequestDetail={renderDetail}
     />
   );
 }

@@ -29,6 +29,7 @@
 //! ORLAYA_SHELL_SELFTEST=quit                   # 就绪后走 window::quit（正常退出路径，等价托盘「退出」）
 //! ORLAYA_SHELL_SELFTEST=open-settings:updates  # 就绪后走 open_settings(Some("updates"))（补发/分段）
 //! ORLAYA_SHELL_SELFTEST=open-settings          # 同上，不带分段
+//! ORLAYA_SHELL_SELFTEST=tray-click             # tray click arbitration selftest (single / double / rapid / menu rebuild)
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -86,7 +87,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section]）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click）");
         return;
     };
 
@@ -104,6 +105,9 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::OpenSettings(section) => {
             super::commands::open_settings(app, section.as_deref());
         }
+        Scenario::TrayClick => {
+            super::tray::run_tray_click_selftest(app);
+        }
     }
 }
 
@@ -114,6 +118,7 @@ pub enum Scenario {
     UpdateDialog,
     Quit,
     OpenSettings(Option<String>),
+    TrayClick,
 }
 
 #[cfg(debug_assertions)]
@@ -123,6 +128,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "update-dialog" => Some(Scenario::UpdateDialog),
         "quit" => Some(Scenario::Quit),
         "open-settings" => Some(Scenario::OpenSettings(None)),
+        "tray-click" => Some(Scenario::TrayClick),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -147,6 +153,7 @@ mod tests {
             Some(Scenario::OpenSettings(Some("updates".to_string())))
         );
         assert_eq!(parse("open-settings"), Some(Scenario::OpenSettings(None)));
+        assert_eq!(parse("tray-click"), Some(Scenario::TrayClick));
         // 前后空白容错（环境变量里常有人带空格）
         assert_eq!(parse("  quit  "), Some(Scenario::Quit));
     }

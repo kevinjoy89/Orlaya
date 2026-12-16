@@ -8,11 +8,12 @@
  * 事件**静默丢失**，只有"该出现的日志没出现"能发现它。此前那两条缝是临时加、跑完删，
  * 这里把 `ORLAYA_SHELL_SELFTEST`（`src/shell/selftest.rs`，**仅 debug 构建**）固化成可复跑门禁。
  *
- * 四个场景（每个都起一次真实二进制、真实 sidecar）：
+ * 场景（每个都起一次真实二进制、真实 sidecar）：
  *   A1 update-dialog          就绪后触发 request_update_check → 断言「监听已注册 + 收到结果」
  *   A2 open-settings:updates  就绪后触发 open_settings(Some("updates")) → 断言分段进入日志
  *   A3 quit                   就绪后走 window::quit（等价托盘「退出」）→ 断言回收
  *   A4 signal-only            不发接缝，直接 SIGTERM → 断言信号回收（接缝之外的基线）
+ *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -188,6 +189,17 @@ const SCENARIOS = [
     id: "A4", selftest: null, sigterm: true,
     title: "signal-only：不发接缝，SIGTERM 回收（基线）",
     expect: [],
+  },
+  {
+    id: "A5", selftest: "tray-click", sigterm: true,
+    title: "tray-click：单击/双击/快速连击/菜单重建后的实际可见结果",
+    expect: [
+      "[selftest][tray] PASS single-click-shows-main",
+      "[selftest][tray] PASS double-click-shows-main-once",
+      "[selftest][tray] PASS rapid-clicks-show-main-once",
+      "[selftest][tray] PASS menu-rebuild-keeps-click",
+      "[selftest][tray] DONE passed=4 failed=0",
+    ],
   },
 ];
 

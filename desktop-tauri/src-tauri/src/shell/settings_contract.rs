@@ -457,3 +457,33 @@ fn legacy_toggle_writes_move_the_metric_with_them() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Restart recovery: the metric must survive a fresh read of the file.
+///
+/// The tray reads the settings on every tick, so "restored after restart" is
+/// exactly "normalize(file) still reports the chosen metric". This also pins the
+/// icon-only case, where a previous version would have shown a number.
+#[test]
+fn every_metric_survives_a_restart() {
+    let d = tmp("metric-restart");
+    for metric in ["icon", "tokens", "cost", "requests", "lowestQuota"] {
+        write(&d, json!({"trayMetric": metric}));
+        // A restart is a fresh read from disk with no in-memory state
+        assert_eq!(read(&d).tray_metric, metric, "{metric} must survive a restart");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A user who never touches the new metric keeps the icon-only default.
+///
+/// The default matters: a fresh install must not start drawing a number in the
+/// menu bar just because a new setting exists, and the panel switch that used to
+/// control this still starts off.
+#[test]
+fn fresh_install_stays_icon_only() {
+    let d = tmp("fresh-install");
+    let settings = read(&d);
+    assert_eq!(settings.tray_metric, "icon");
+    assert!(!settings.tray_usage_enabled);
+    let _ = std::fs::remove_dir_all(&d);
+}

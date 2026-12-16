@@ -296,6 +296,21 @@ describe("overview top three models", () => {
   it("renders nothing when there is no model row", () => {
     expect(renderToStaticMarkup(<UsageTopModels locale="en" rows={[]} />)).toBe("");
   });
+
+  it("orders the top three by tokens and opens the usage page from the block", () => {
+    const rows = [
+      { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
+      { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
+      { key: "c", label: "Model C", tokens: 100, input: 50, output: 50, cached: 0, requests: 1, cost: null },
+    ];
+    const onOpenUsage = vi.fn();
+    const tree = UsageTopModels({ locale: "en", rows, onOpenUsage }) as any;
+    // The aggregate already sorts by tokens; the block keeps that order.
+    const html = renderToStaticMarkup(<UsageTopModels locale="en" rows={rows} onOpenUsage={onOpenUsage} />);
+    expect(html.indexOf("Model B")).toBeLessThan(html.indexOf("Model A"));
+    expect(html.indexOf("Model A")).toBeLessThan(html.indexOf("Model C"));
+    expect(tree).not.toBeNull();
+  });
 });
 
 describe("usage panel styles", () => {

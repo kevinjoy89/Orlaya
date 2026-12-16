@@ -19,6 +19,7 @@
  *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, main window section=tray
  *   A9 tray-metric           drives the menu bar metric → icon clears, each metric keeps its own shape
  *   A10 quick-panel-shortcut drives the global shortcut → real registration, shared toggle path, rebind, unbind, conflict rollback
+ *   A11 quick-panel-notify   drives the anomaly notifications → default off, denied permission, repeat suppression, escalation and recovery
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -281,6 +282,21 @@ const SCENARIOS = [
       "[selftest][shortcut] PASS conflict-keeps-the-old-binding",
       "[selftest][shortcut] PASS settings-save-registers-and-persists",
       "[selftest][shortcut] DONE passed=8 failed=0",
+    ],
+  },
+  {
+    id: "A11", selftest: "quick-panel-notify", sigterm: true,
+    title: "quick-panel-notify: the notification switch defaults off, a denied permission is reported, a same-level repeat stays silent, a further rise notifies and a recovery re-arms the kind",
+    expect: [
+      "[selftest][notify] PASS notifications-default-off",
+      "[selftest][notify] PASS disabled-preference-suppresses-delivery",
+      "[selftest][notify] PASS denied-permission-is-reported",
+      "[selftest][notify] PASS same-level-repeat-is-suppressed",
+      "[selftest][notify] PASS routing-failure-escalates",
+      "[selftest][notify] PASS quota-escalation-is-sanitized",
+      "[selftest][notify] PASS recovery-rearms-without-notifying",
+      "[selftest][notify] PASS copy-is-localized",
+      "[selftest][notify] DONE passed=8 failed=0",
     ],
   },
 ];

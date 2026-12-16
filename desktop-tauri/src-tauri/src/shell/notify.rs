@@ -578,6 +578,238 @@ pub fn quick_panel_notify_alert(
     }
 }
 
+/// Records what the selftest would have delivered, so the scenario can assert
+/// the real sink logic (preference, escalation, recovery) without posting to
+/// the developer's notification centre.
+#[cfg(debug_assertions)]
+pub struct RecordingTransport {
+    permission: Mutex<NotifyPermission>,
+    shown: Mutex<Vec<(String, String)>>,
+    prompts: Mutex<usize>,
+}
+
+#[cfg(debug_assertions)]
+impl RecordingTransport {
+    /// Build a recorder that grants the permission by default.
+    ///
+    /// @param permission Permission the recorder should report
+    /// @return The recorder
+    pub fn new(permission: NotifyPermission) -> Self {
+        Self {
+            permission: Mutex::new(permission),
+            shown: Mutex::new(Vec::new()),
+            prompts: Mutex::new(0),
+        }
+    }
+
+    /// Deliveries recorded so far.
+    pub fn shown(&self) -> Vec<(String, String)> {
+        self.shown.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Number of permission prompts this recorder answered.
+    pub fn prompts(&self) -> usize {
+        *self.prompts.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[cfg(debug_assertions)]
+impl NotifyTransport for RecordingTransport {
+    fn permission(&self) -> NotifyPermission {
+        *self.permission.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn request_permission(&self) -> NotifyPermission {
+        let mut prompts = self.prompts.lock().unwrap_or_else(|e| e.into_inner());
+        *prompts += 1;
+        self.permission()
+    }
+
+    fn show(&self, title: &str, body: &str) -> Result<(), String> {
+        self.shown
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((title.to_string(), body.to_string()));
+        Ok(())
+    }
+}
+
+/// Drive the real notification sink through every path the issue asks for.
+///
+/// The scenario uses a recording transport so it never posts to the developer's
+/// notification centre, but it exercises the production sink, the production
+/// escalation memory and the production copy table - a regression in any of
+/// those fails here.
+///
+/// @param app Running app handle (unused beyond logging context)
+#[cfg(debug_assertions)]
+pub(super) fn run_selftest(app: &tauri::AppHandle<tauri::Wry>) {
+    let _ = app;
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut check = |name: &str, ok: bool, detail: String| {
+        if ok {
+            passed += 1;
+            log::info!("[selftest][notify] PASS {name} {detail}");
+        } else {
+            failed += 1;
+            log::error!("[selftest][notify] FAIL {name} {detail}");
+        }
+    };
+
+    let observation = |pairs: &[(&str, &str)]| -> Vec<(String, Option<usize>)> {
+        ALERT_KINDS
+            .iter()
+            .map(|kind| {
+                let level = pairs
+                    .iter()
+                    .find(|(name, _)| name == kind)
+                    .map(|(_, level)| *level)
+                    .unwrap_or_else(|| match *kind {
+                        "routing" => "healthy",
+                        "quota" => "normal",
+                        _ => "ok",
+                    });
+                (kind.to_string(), escalation_rank(kind, level))
+            })
+            .collect()
+    };
+
+    // 1) Notifications are off by default: the sink must refuse to deliver even
+    //    for a genuine escalation, which is what makes "no notification before
+    //    the user asks" a property of the defaults
+    let defaults = crate::settings::ShellSettings::default();
+    check(
+        "notifications-default-off",
+        !defaults.quick_panel_notifications && !defaults.quick_panel_notify_permission_asked,
+        format!(
+            "enabled={} asked={}",
+            defaults.quick_panel_notifications, defaults.quick_panel_notify_permission_asked
+        ),
+    );
+
+    let recorder = std::sync::Arc::new(RecordingTransport::new(NotifyPermission::Granted));
+    let sink = NotificationSink::new(Box::new(RecordingTransportProxy(recorder.clone())));
+    check(
+        "disabled-preference-suppresses-delivery",
+        sink.notify(
+            false,
+            Locale::En,
+            "gateway",
+            "offline",
+            &observation(&[("gateway", "offline")]),
+        ) == NotifyOutcome::Disabled
+            && recorder.shown().is_empty(),
+        format!("shown={:?}", recorder.shown()),
+    );
+
+    // 2) A refused permission is reported as refused, not as a silent no-op
+    let denied = std::sync::Arc::new(RecordingTransport::new(NotifyPermission::Denied));
+    let denied_sink = NotificationSink::new(Box::new(RecordingTransportProxy(denied.clone())));
+    check(
+        "denied-permission-is-reported",
+        denied_sink.notify(
+            true,
+            Locale::En,
+            "auth",
+            "expired",
+            &observation(&[("auth", "expired")]),
+        ) == NotifyOutcome::Denied
+            && denied.shown().is_empty()
+            && denied_sink.permission() == NotifyPermission::Denied,
+        format!("shown={:?}", denied.shown()),
+    );
+
+    // 3) A repeated same-level observation does not deliver twice
+    let levels = observation(&[("routing", "degraded")]);
+    let first = sink.notify(true, Locale::En, "routing", "degraded", &levels);
+    let repeat = sink.notify(true, Locale::En, "routing", "degraded", &levels);
+    check(
+        "same-level-repeat-is-suppressed",
+        first == NotifyOutcome::Sent
+            && repeat == NotifyOutcome::Duplicate
+            && recorder.shown().len() == 1,
+        format!("first={first:?} repeat={repeat:?} shown={}", recorder.shown().len()),
+    );
+
+    // 4) A further rise inside the same anomaly notifies once more
+    let failing = observation(&[("routing", "failing")]);
+    let escalated = sink.notify(true, Locale::En, "routing", "failing", &failing);
+    check(
+        "routing-failure-escalates",
+        escalated == NotifyOutcome::Sent && recorder.shown().len() == 2,
+        format!("outcome={escalated:?} shown={}", recorder.shown().len()),
+    );
+
+    // 5) A quota escalation follows the same ladder, and the copy never carries
+    //    an account name, a body or a raw error
+    let tight = observation(&[("quota", "tight")]);
+    let depleted = observation(&[("quota", "depleted")]);
+    let quota_tight = sink.notify(true, Locale::En, "quota", "tight", &tight);
+    let quota_depleted = sink.notify(true, Locale::En, "quota", "depleted", &depleted);
+    let bodies = recorder.shown();
+    let leaked = bodies.iter().any(|(_, body)| {
+        body.contains('@') || body.contains("http") || body.contains("secret") || body.contains('{')
+    });
+    check(
+        "quota-escalation-is-sanitized",
+        quota_tight == NotifyOutcome::Sent
+            && quota_depleted == NotifyOutcome::Sent
+            && !leaked
+            && bodies.len() == 4,
+        format!(
+            "tight={quota_tight:?} depleted={quota_depleted:?} bodies={:?}",
+            bodies.iter().map(|(_, body)| body.clone()).collect::<Vec<_>>()
+        ),
+    );
+
+    // 6) Recovery is silent and re-arms the kind for a new cycle
+    let recovered = observation(&[]);
+    let recovery = sink.notify(true, Locale::En, "quota", "normal", &recovered);
+    let rearmed = sink.notify(true, Locale::En, "quota", "tight", &tight);
+    check(
+        "recovery-rearms-without-notifying",
+        recovery == NotifyOutcome::NotAnAlert
+            && rearmed == NotifyOutcome::Sent
+            && recorder.shown().len() == 5,
+        format!(
+            "recovery={recovery:?} rearmed={rearmed:?} shown={}",
+            recorder.shown().len()
+        ),
+    );
+
+    // 7) The copy table is localized: the same pair in zh-CN is not the English
+    //    sentence, which catches a missing translation silently falling back
+    let english = alert_copy(Locale::En, "gateway", "offline").map(|(_, body)| body);
+    let chinese = alert_copy(Locale::ZhCn, "gateway", "offline").map(|(_, body)| body);
+    check(
+        "copy-is-localized",
+        english.is_some() && chinese.is_some() && english != chinese,
+        format!("en={english:?} zh={chinese:?}"),
+    );
+
+    log::info!("[selftest][notify] DONE passed={passed} failed={failed}");
+}
+
+/// Adapter so the selftest can share one recorder with the sink.
+#[cfg(debug_assertions)]
+struct RecordingTransportProxy(std::sync::Arc<RecordingTransport>);
+
+#[cfg(debug_assertions)]
+impl NotifyTransport for RecordingTransportProxy {
+    fn permission(&self) -> NotifyPermission {
+        self.0.permission()
+    }
+
+    fn request_permission(&self) -> NotifyPermission {
+        self.0.request_permission()
+    }
+
+    fn show(&self, title: &str, body: &str) -> Result<(), String> {
+        self.0.show(title, body)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

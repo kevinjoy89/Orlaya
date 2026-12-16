@@ -35,6 +35,7 @@
 //! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry: collapse/hold, main window section=tray
 //! ORLAYA_SHELL_SELFTEST=quick-panel-shortcut   # global shortcut: register, trigger, rebind, unbind, conflict rollback
 //! ORLAYA_SHELL_SELFTEST=tray-metric            # menu bar metric titles: icon clears, each metric keeps its own shape
+//! ORLAYA_SHELL_SELFTEST=quick-panel-notify    # anomaly notifications: default off, denied permission, repeat suppression, escalation, recovery
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -92,7 +93,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin / quick-panel-settings）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin / quick-panel-settings / quick-panel-notify）");
         return;
     };
 
@@ -128,6 +129,9 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::TrayMetric => {
             super::tray_usage::run_metric_selftest(app);
         }
+        Scenario::QuickPanelNotify => {
+            super::notify::run_selftest(app);
+        }
     }
 }
 
@@ -144,6 +148,7 @@ pub enum Scenario {
     QuickPanelSettings,
     QuickPanelShortcut,
     TrayMetric,
+    QuickPanelNotify,
 }
 
 #[cfg(debug_assertions)]
@@ -159,6 +164,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "quick-panel-settings" => Some(Scenario::QuickPanelSettings),
         "quick-panel-shortcut" => Some(Scenario::QuickPanelShortcut),
         "tray-metric" => Some(Scenario::TrayMetric),
+        "quick-panel-notify" => Some(Scenario::QuickPanelNotify),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -210,6 +216,17 @@ mod tests {
             parse("quick-panel-shortcut"),
             Some(Scenario::QuickPanelShortcut)
         );
+    }
+
+    #[test]
+    fn parses_the_quick_panel_notify_scenario() {
+        assert_eq!(
+            parse("quick-panel-notify"),
+            Some(Scenario::QuickPanelNotify)
+        );
+        assert_eq!(parse("  quick-panel-notify  "), Some(Scenario::QuickPanelNotify));
+        // A near miss must not silently degrade to another scenario
+        assert_eq!(parse("quick-panel-notifications"), None);
     }
 
     #[test]

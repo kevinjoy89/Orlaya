@@ -4,6 +4,7 @@ import type { QuickPanelStatus } from "../session";
 import { QuotaView } from "./QuotaView";
 import { QUICK_PANEL_REFRESH_EVENT } from "./events";
 import { createQuotaRuntime, type QuotaRuntime } from "./runtime";
+import { resolveTabPolling } from "../refresh/tabPolling";
 
 /**
  * Decide whether the quota runtime may poll.
@@ -20,7 +21,7 @@ export function resolveQuotaEnabled(props: {
   visible: boolean;
   sessionStatus: QuickPanelStatus;
 }): boolean {
-  return props.active && props.visible && props.sessionStatus === "ready";
+  return resolveTabPolling(props);
 }
 
 export interface QuotaSectionProps {

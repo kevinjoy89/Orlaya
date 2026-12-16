@@ -54,6 +54,21 @@ export async function PATCH(request) {
       return jsonResponse({ error: "maskAccountInfo must be a boolean" }, { status: 400 });
     }
 
+    // The quick panel watchlist is a list of project ids; anything else would
+    // silently change which projects feed the overview reminders.
+    if (Object.prototype.hasOwnProperty.call(body, "quotaWatchlist")) {
+      const watchlist = body.quotaWatchlist;
+      const valid =
+        Array.isArray(watchlist) &&
+        watchlist.every((entry) => typeof entry === "string" && entry.trim().length > 0);
+      if (!valid) {
+        return jsonResponse(
+          { error: "quotaWatchlist must be an array of project ids" },
+          { status: 400 },
+        );
+      }
+    }
+
     // The headroom proxy is a service the gateway starts on this machine and
     // then fetches server-side (health probe, token optimizer). A stored
     // non-loopback address would turn those fetches into an intranet probe, so

@@ -74,6 +74,11 @@ pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
 pub const DEFAULT_QUICK_PANEL_REMEMBER_PAGE: bool = false;
 pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
 
+/// The global shortcut that toggles the quick panel. An empty string means
+/// "not bound", which is the default: a global shortcut owns its combination
+/// for the whole machine, so it must be an explicit user choice.
+pub const DEFAULT_QUICK_PANEL_SHORTCUT: &str = "";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
     #[serde(rename = "closeAction")]
@@ -120,6 +125,10 @@ pub struct ShellSettings {
     /// Quick panel auto-refresh interval: 15s/30s/60s.
     #[serde(rename = "quickPanelRefreshInterval")]
     pub quick_panel_refresh_interval: String,
+    /// Global shortcut that toggles the quick panel, in canonical form
+    /// (`Ctrl+Shift+O`); an empty string means unbound.
+    #[serde(rename = "quickPanelShortcut")]
+    pub quick_panel_shortcut: String,
 }
 
 impl Default for ShellSettings {
@@ -141,6 +150,7 @@ impl Default for ShellSettings {
             quick_panel_remember_page: DEFAULT_QUICK_PANEL_REMEMBER_PAGE,
             quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
             quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
+            quick_panel_shortcut: DEFAULT_QUICK_PANEL_SHORTCUT.to_string(),
         }
     }
 }
@@ -163,6 +173,18 @@ fn enum_value(map: &serde_json::Map<String, Value>, key: &str, allowed: &[&str],
 /// `default`.
 fn bool_value(map: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
     map.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// Canonical form of the global quick panel shortcut, or unbound.
+///
+/// A stored value that does not parse (hand-edited file, a key this platform
+/// cannot register) reads back as unbound rather than as a binding the user
+/// would see in the panel but that never fires.
+fn canonical_shortcut(map: &serde_json::Map<String, Value>) -> String {
+    map.get("quickPanelShortcut")
+        .and_then(Value::as_str)
+        .and_then(|raw| crate::shortcut_spec::canonicalize(raw).ok().flatten())
+        .unwrap_or_else(|| DEFAULT_QUICK_PANEL_SHORTCUT.to_string())
 }
 
 pub fn settings_path(data_dir: &Path) -> PathBuf {
@@ -266,6 +288,11 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             &QUICK_PANEL_REFRESH_INTERVALS,
             DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
         ),
+        // Canonicalise instead of merely accepting the raw string: two
+        // spellings of the same combination must compare equal, otherwise
+        // "did the binding change?" answers wrong and the panel shows a stale
+        // value. Unparsable input falls back to unbound, never to a guess.
+        quick_panel_shortcut: canonical_shortcut(map),
     }
 }
 

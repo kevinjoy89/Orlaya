@@ -52,6 +52,7 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "quickPanelRememberPage",
     "quickPanelAutoRefresh",
     "quickPanelRefreshInterval",
+    "quickPanelShortcut",
 ];
 
 /// 设置写入：`launchAtLogin` 写系统登录项，其余键写 `<dataDir>/shell-settings.json`，
@@ -69,12 +70,23 @@ pub async fn shell_set_settings(
         || key == "trayUsageInterval"
         || key == "trayUsageSource";
     let is_agent_usage = key == "agentUsageEnabled";
+    let is_shortcut = key == "quickPanelShortcut";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;
     } else if !WRITABLE_SETTING_KEYS.contains(&key.as_str()) {
         // Unknown keys are rejected: the updater cache (lastCheckAt /
         // lastCheckResult) and friends may only be written by the shell.
         return Err(format!("Unsupported settings key: {key}"));
+    } else if is_shortcut {
+        // The shortcut is applied to the system before it is persisted: a
+        // combination the OS refuses must not be written, otherwise the next
+        // launch reads a binding that never fires and the panel shows a lie.
+        let raw = value.as_str().unwrap_or_default().to_string();
+        let canonical = super::shortcut::apply_setting(&app, &raw).map_err(|e| e.to_json())?;
+        let data_dir = crate::gateway::resolve_data_dir(&app)?;
+        let mut patch = Map::new();
+        patch.insert(key, Value::String(canonical));
+        crate::settings::write(&data_dir, Value::Object(patch));
     } else {
         let data_dir = crate::gateway::resolve_data_dir(&app)?;
         let mut patch = Map::new();
@@ -89,6 +101,8 @@ pub async fn shell_set_settings(
     // `trayUsage*` 再走一条：立即拉一次用量（或清理显示），不等轮询兜底。
     if is_locale {
         super::set_app_locale(&app);
+    } else if is_shortcut {
+        // Nothing to refresh: the shortcut has no menu or tray representation.
     } else if is_tray_usage {
         super::tray_usage::reload(&app);
         super::tray::refresh(&app);
@@ -153,6 +167,17 @@ pub fn settings_payload(app: &AppHandle) -> Result<Value, String> {
         "platform".into(),
         Value::String(std::env::consts::OS.to_string()),
     );
+    // The binding the shell actually holds, not the one on disk. A launch that
+    // could not claim the stored combination (another application took it
+    // while Orlaya was closed) keeps the file untouched but must not show a
+    // shortcut that never fires - the panel would then report a feature that
+    // does not exist.
+    if let Some(manager) = app.try_state::<super::shortcut::ShortcutManager>() {
+        map.insert(
+            "quickPanelShortcut".into(),
+            Value::String(manager.canonical()),
+        );
+    }
     let app_version = app.package_info().version.to_string();
     map.insert("appVersion".into(), Value::String(app_version.clone()));
     // 陈旧「有更新」的第二道防线（第一道在 `updater::checker` 的缓存失效里）

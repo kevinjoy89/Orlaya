@@ -22,6 +22,7 @@ mod legacy_cleanup;
 mod local_agent_quota;
 mod settings;
 mod shell;
+mod shortcut_spec;
 mod speedtest;
 mod updater;
 
@@ -139,6 +140,11 @@ fn main() {
             Some(vec!["--from-autostart"]),
         ))
         .plugin(tauri_plugin_shell::init())
+        // Global shortcut: the handler is attached per registration
+        // (`shell::shortcut`), so the plugin is built with no shortcuts and no
+        // global handler - a global handler would also fire for combinations
+        // the user never bound.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         // 原生对话框：供 shell 的「检查更新…」结果提示（updater 保持无 UI）
         .plugin(tauri_plugin_dialog::init())

@@ -33,6 +33,7 @@
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-pin        # multi-monitor work-area placement, pin, drag and content-height selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry: collapse/hold, main window section=tray
+//! ORLAYA_SHELL_SELFTEST=quick-panel-shortcut   # global shortcut: register, trigger, rebind, unbind, conflict rollback
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -120,6 +121,9 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::QuickPanelSettings => {
             super::quick_panel::run_settings_selftest(app);
         }
+        Scenario::QuickPanelShortcut => {
+            super::shortcut::run_selftest(app);
+        }
     }
 }
 
@@ -134,6 +138,7 @@ pub enum Scenario {
     QuickPanel,
     QuickPanelPin,
     QuickPanelSettings,
+    QuickPanelShortcut,
 }
 
 #[cfg(debug_assertions)]
@@ -147,6 +152,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "quick-panel" => Some(Scenario::QuickPanel),
         "quick-panel-pin" => Some(Scenario::QuickPanelPin),
         "quick-panel-settings" => Some(Scenario::QuickPanelSettings),
+        "quick-panel-shortcut" => Some(Scenario::QuickPanelShortcut),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -189,6 +195,16 @@ mod tests {
 
     /// The quick panel settings scenario is its own entry so the verify script
     /// can assert the hand-off without the pin/multi-monitor prerequisites.
+    /// The global shortcut scenario is its own entry: it needs no pin or
+    /// multi-monitor prerequisite, only a gateway so the panel can be opened.
+    #[test]
+    fn parses_the_quick_panel_shortcut_scenario() {
+        assert_eq!(
+            parse("quick-panel-shortcut"),
+            Some(Scenario::QuickPanelShortcut)
+        );
+    }
+
     #[test]
     fn parses_the_quick_panel_settings_scenario() {
         assert_eq!(

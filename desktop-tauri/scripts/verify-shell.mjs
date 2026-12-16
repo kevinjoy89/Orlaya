@@ -17,6 +17,7 @@
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
  *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
  *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, main window section=tray
+ *   A9 quick-panel-shortcut  drives the global shortcut → real registration, shared toggle path, rebind, unbind, conflict rollback
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -251,6 +252,21 @@ const SCENARIOS = [
       "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
       "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
       "[selftest][quick-panel-settings] DONE passed=3 failed=0",
+    ],
+  },
+  {
+    id: "A9", selftest: "quick-panel-shortcut", sigterm: true,
+    title: "quick-panel-shortcut: the OS accepts the binding, the trigger runs the shared toggle, rebinding moves it, unbinding stops it and a refused rebinding rolls back",
+    expect: [
+      "[selftest][shortcut] PASS registration-reaches-the-os",
+      "[selftest][shortcut] PASS trigger-toggles-the-panel",
+      "[selftest][shortcut] PASS works-with-main-window-hidden",
+      "[selftest][shortcut] PASS rebind-releases-the-old-combination",
+      "[selftest][shortcut] PASS rebound-shortcut-still-toggles",
+      "[selftest][shortcut] PASS unbind-releases-and-stops-triggering",
+      "[selftest][shortcut] PASS conflict-keeps-the-old-binding",
+      "[selftest][shortcut] PASS settings-save-registers-and-persists",
+      "[selftest][shortcut] DONE passed=8 failed=0",
     ],
   },
 ];

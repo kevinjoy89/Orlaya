@@ -1,0 +1,365 @@
+/* Quick panel foundation: teal-green palette, light/dark tokens and a fixed
+   header/footer around the scrollable middle region. */
+
+html,
+body.qp-body,
+#root {
+  height: 100%;
+}
+
+body.qp-body {
+  margin: 0;
+  overflow: hidden;
+  background: #ffffff;
+  color: #0a0a0a;
+  font:
+    13px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+html.dark body.qp-body {
+  background: #262626;
+  color: #ededed;
+}
+
+.quick-panel {
+  --qp-surface: #ffffff;
+  --qp-alt: #f3f4f6;
+  --qp-border: #e8e8ea;
+  --qp-text: #0a0a0a;
+  --qp-muted: #6b7280;
+  --qp-ink: #0f766e;
+  --qp-soft: #e6f6f1;
+  --qp-primary-text: #ffffff;
+  --qp-danger: #cf222e;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--qp-surface);
+  color: var(--qp-text);
+  border: 1px solid var(--qp-border);
+  border-radius: 14px;
+  animation: qp-open 0.15s ease-out both;
+}
+
+html.dark .quick-panel {
+  --qp-surface: #262626;
+  --qp-alt: #303030;
+  --qp-border: #414141;
+  --qp-text: #ededed;
+  --qp-muted: #a7acb6;
+  --qp-ink: #5eead4;
+  --qp-soft: #15413b;
+  --qp-primary-text: #10201d;
+  --qp-danger: #ff838a;
+}
+
+/* BrandMark carries Tailwind arbitrary-value classes; these mirror the two
+   colour utilities it uses so the mark keeps its theme colours without
+   pulling the whole dashboard stylesheet into this bundle. */
+.stroke-\[\#185748\] {
+  stroke: #185748;
+}
+
+.fill-\[\#3b8d6f\] {
+  fill: #3b8d6f;
+}
+
+html.dark .stroke-\[\#185748\] {
+  stroke: #f1f9f0;
+}
+
+html.dark .fill-\[\#3b8d6f\] {
+  fill: #a0dfba;
+}
+
+@keyframes qp-open {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-panel {
+    animation: none;
+  }
+}
+
+.qp-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 13px 13px 10px 16px;
+  touch-action: none;
+}
+
+.qp-brand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+}
+
+.qp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 7px;
+  padding: 3px 8px;
+  border-radius: 14px;
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.qp-status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.qp-status-loading {
+  background: var(--qp-alt);
+  color: var(--qp-muted);
+}
+
+.qp-status-offline,
+.qp-status-locked {
+  background: var(--qp-soft);
+  color: var(--qp-danger);
+}
+
+.qp-spacer {
+  flex: 1;
+}
+
+.qp-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--qp-muted);
+  cursor: pointer;
+}
+
+.qp-icon-button:hover {
+  background: var(--qp-alt);
+  color: var(--qp-ink);
+}
+
+.qp-icon-button:focus-visible,
+.qp-tab:focus-visible,
+.qp-primary:focus-visible,
+.qp-link:focus-visible {
+  outline: 2px solid var(--qp-ink);
+  outline-offset: 1px;
+}
+
+.qp-nav {
+  display: flex;
+  gap: 2px;
+  margin: 0 17px 5px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+  color: var(--qp-muted);
+}
+
+.qp-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qp-tab:hover {
+  color: var(--qp-ink);
+}
+
+.qp-tab-selected {
+  background: var(--qp-surface);
+  color: var(--qp-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.13);
+}
+
+.qp-main {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 18px 12px;
+}
+
+.qp-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-top: 8px;
+}
+
+.qp-empty {
+  margin: auto;
+  padding: 48px 0;
+  text-align: center;
+  color: var(--qp-muted);
+}
+
+.qp-empty h3 {
+  margin: 0 0 6px;
+  color: var(--qp-text);
+  font-size: 14px;
+  font-weight: 620;
+}
+
+.qp-empty p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.qp-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 0;
+  text-align: center;
+}
+
+.qp-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--qp-soft);
+  color: var(--qp-ink);
+}
+
+.qp-notice h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.qp-notice p {
+  margin: 0;
+  color: var(--qp-muted);
+  font-size: 12px;
+}
+
+.qp-primary {
+  margin-top: 6px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--qp-ink);
+  color: var(--qp-primary-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qp-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--qp-border);
+  border-top-color: var(--qp-ink);
+  border-radius: 50%;
+  animation: qp-spin 1s linear infinite;
+}
+
+@keyframes qp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qp-spinner {
+    animation: none;
+  }
+}
+
+.qp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--qp-border);
+  color: var(--qp-muted);
+  font-size: 12px;
+}
+
+.qp-stamp {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--qp-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 400px) {
+  .qp-nav {
+    margin-inline: 12px;
+  }
+
+  .qp-main {
+    padding-inline: 12px;
+  }
+
+  .qp-header {
+    padding-inline: 9px;
+  }
+
+  .qp-brand {
+    font-size: 14px;
+  }
+
+  .qp-tab {
+    padding-inline: 3px;
+  }
+}

@@ -57,7 +57,12 @@ export default defineConfig(({ mode }) => {
       target: "es2020",
       sourcemap: false,
       rollupOptions: {
-        input: resolve(REPO_ROOT, "src/panel/index.html"),
+        // Two HTML entries: the dashboard shell and the small restricted quick
+        // panel shell served at /quick-panel.
+        input: {
+          index: resolve(REPO_ROOT, "src/panel/index.html"),
+          "quick-panel": resolve(REPO_ROOT, "src/panel/quick-panel.html"),
+        },
       },
       // The gateway serves public/ itself; no vite public dir.
       publicDir: false,

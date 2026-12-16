@@ -7,9 +7,14 @@
 //! accepts only the controlled fallback page and the gateway's `/quick-panel`
 //! page. Only the commands defined here are reachable from its webview.
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use super::i18n;
+use super::quick_panel_placement::{self as placement, MonitorArea, PanelPlacement, Point, Rect};
+use super::quick_panel_state::{PlacementIntent, QuickPanelMemory, QuickPanelPinState};
 use super::window::PanelOrigin;
 use super::ShellState;
 
@@ -22,6 +27,60 @@ pub const QUICK_PANEL_PAGE: &str = "/quick-panel";
 /// Evaluation that wakes the quick panel page after the window is revealed.
 const SHOWN_EVAL: &str =
     "window.dispatchEvent(new Event('orlaya:quick-panel-shown'))";
+
+/// Managed in-memory runtime of the reused quick panel window.
+struct QuickPanelRuntime {
+    memory: Mutex<QuickPanelMemory>,
+    dragging: AtomicBool,
+    last_monitor_layout: Mutex<Option<Vec<MonitorSignature>>>,
+}
+
+type MonitorSignature = (i32, i32, u32, u32, i32, i32, u32, u32, u64);
+
+impl QuickPanelRuntime {
+    fn new() -> Self {
+        Self {
+            memory: Mutex::new(QuickPanelMemory::new(window_spec().initial_height)),
+            dragging: AtomicBool::new(false),
+            last_monitor_layout: Mutex::new(None),
+        }
+    }
+}
+
+fn runtime(app: &AppHandle) -> Option<tauri::State<'_, QuickPanelRuntime>> {
+    app.try_state::<QuickPanelRuntime>()
+}
+
+fn memory_snapshot(app: &AppHandle) -> Option<QuickPanelMemory> {
+    runtime(app)?.memory.lock().ok().map(|memory| memory.clone())
+}
+
+fn update_memory<T>(app: &AppHandle, apply: impl FnOnce(&mut QuickPanelMemory) -> T) -> Option<T> {
+    let state = runtime(app)?;
+    let mut memory = state.memory.lock().ok()?;
+    Some(apply(&mut memory))
+}
+
+/// Whether the quick panel is currently pinned for this run.
+///
+/// Pinning is session-only state: it starts false on every launch and is not
+/// written to the shell settings file. Other shell modules may query it to
+/// decide whether the panel survives their own window transitions. The
+/// monitor watcher thread also consults the same state through the runtime.
+pub fn is_pinned(app: &AppHandle) -> bool {
+    app.try_state::<QuickPanelRuntime>()
+        .and_then(|state| state.memory.lock().ok().map(|memory| memory.pinned()))
+        .unwrap_or(false)
+}
+
+/// Manage the session state and start the monitor-layout watcher. Safe to call
+/// once from `shell::init`; repeated calls only ensure the state exists.
+pub(super) fn init(app: &AppHandle) {
+    if runtime(app).is_none() {
+        app.manage(QuickPanelRuntime::new());
+    }
+    start_monitor_watch(app);
+}
 
 /// Pure description of the window the builder creates.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -140,6 +199,8 @@ pub(super) fn ensure_window(app: &AppHandle) -> tauri::Result<Option<tauri::Webv
         .on_navigation(quick_panel_navigation_policy(origin.clone()))
         .on_new_window(deny_new_window())
         .build()?;
+    // Apply the work-area placement before the window can become visible.
+    layout_window(app, &built);
 
     // Mirror the main window: show the bundled fallback first, then navigate
     // to the quick panel page once the actual gateway is ready. The wait runs
@@ -160,7 +221,8 @@ pub(super) fn ensure_window(app: &AppHandle) -> tauri::Result<Option<tauri::Webv
     Ok(Some(built))
 }
 
-fn reveal(window: &tauri::WebviewWindow) {
+fn reveal(app: &AppHandle, window: &tauri::WebviewWindow) {
+    layout_window(app, window);
     if let Err(e) = window.show() {
         log::error!("显示快捷面板失败：{e}");
     }
@@ -178,12 +240,12 @@ pub(super) fn toggle(app: &AppHandle) {
                 log::warn!("隐藏快捷面板失败：{e}");
             }
         } else {
-            reveal(&existing);
+            reveal(app, &existing);
         }
         return;
     }
     match ensure_window(app) {
-        Ok(Some(created)) => reveal(&created),
+        Ok(Some(created)) => reveal(app, &created),
         Ok(None) => log::warn!("快捷面板：网关或守卫令牌尚未就绪，无法创建窗口"),
         Err(e) => log::error!("创建快捷面板窗口失败：{e}"),
     }
@@ -195,6 +257,264 @@ pub(super) fn hide(app: &AppHandle) {
         if let Err(e) = window.hide() {
             log::warn!("隐藏快捷面板失败：{e}");
         }
+    }
+}
+
+fn monitor_area(monitor: &tauri::Monitor) -> MonitorArea {
+    let position = monitor.position();
+    let size = monitor.size();
+    let work = monitor.work_area();
+    MonitorArea {
+        bounds: Rect {
+            x: position.x as f64,
+            y: position.y as f64,
+            width: size.width as f64,
+            height: size.height as f64,
+        },
+        work_area: Rect {
+            x: work.position.x as f64,
+            y: work.position.y as f64,
+            width: work.size.width as f64,
+            height: work.size.height as f64,
+        },
+        scale_factor: monitor.scale_factor(),
+    }
+}
+
+/// All current monitors in physical pixels, with the primary monitor first so
+/// the planner's fallback index always points at the primary screen.
+fn collect_monitors(app: &AppHandle) -> Vec<MonitorArea> {
+    let Ok(available) = app.available_monitors() else {
+        return Vec::new();
+    };
+    let mut monitors: Vec<MonitorArea> = available.iter().map(monitor_area).collect();
+    if let Ok(Some(primary)) = app.primary_monitor() {
+        let primary = monitor_area(&primary);
+        if let Some(index) = monitors.iter().position(|monitor| {
+            monitor.bounds == primary.bounds
+                && (monitor.scale_factor - primary.scale_factor).abs() < 0.01
+        }) {
+            if index != 0 {
+                let first = monitors.remove(index);
+                monitors.insert(0, first);
+            }
+        }
+    }
+    monitors
+}
+
+fn monitor_signature(monitors: &[MonitorArea]) -> Vec<MonitorSignature> {
+    monitors
+        .iter()
+        .map(|monitor| {
+            (
+                monitor.bounds.x.round() as i32,
+                monitor.bounds.y.round() as i32,
+                monitor.bounds.width.round() as u32,
+                monitor.bounds.height.round() as u32,
+                monitor.work_area.x.round() as i32,
+                monitor.work_area.y.round() as i32,
+                monitor.work_area.width.round() as u32,
+                monitor.work_area.height.round() as u32,
+                monitor.scale_factor.to_bits(),
+            )
+        })
+        .collect()
+}
+
+/// The tray icon centre remembered from the last tray event, or the pointer
+/// position when the panel is opened from a menu that has no tray rectangle.
+fn effective_anchor(app: &AppHandle, memory: &QuickPanelMemory) -> Option<Point> {
+    if let Some(anchor) = memory.anchor() {
+        return Some(anchor);
+    }
+    app.cursor_position().ok().map(|position| Point {
+        x: position.x,
+        y: position.y,
+    })
+}
+
+fn current_placement(window: &tauri::WebviewWindow) -> Option<PanelPlacement> {
+    let position = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    Some(PanelPlacement {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
+/// Remember the tray icon rectangle so the next reveal lands on its monitor
+/// and knows which edge hosts the menu bar or taskbar.
+pub(super) fn record_tray_anchor(app: &AppHandle, rect: tauri::Rect) {
+    if let Some(point) = tray_rect_center(&rect) {
+        update_memory(app, |memory| memory.set_anchor(point));
+    }
+}
+
+/// Tray rectangles arrive in physical pixels; their centre is the anchor the
+/// planner uses to pick the icon's monitor and bar edge.
+fn tray_rect_center(rect: &tauri::Rect) -> Option<Point> {
+    let (tauri::Position::Physical(position), tauri::Size::Physical(size)) =
+        (&rect.position, &rect.size)
+    else {
+        return None;
+    };
+    Some(Point {
+        x: position.x as f64 + size.width as f64 / 2.0,
+        y: position.y as f64 + size.height as f64 / 2.0,
+    })
+}
+
+/// Arrange the window for the current state: an unpinned or never-dragged
+/// pinned panel docks to the icon edge; a dragged pinned panel keeps its
+/// session position clamped into the monitor work area. Also synchronises the
+/// always-on-top flag with the pin state.
+fn layout_window(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let Some(memory) = memory_snapshot(app) else {
+        return;
+    };
+    let monitors = collect_monitors(app);
+    if monitors.is_empty() {
+        return;
+    }
+    let placed = match memory.intent() {
+        PlacementIntent::Detached(x, y) => {
+            placement::place_detached(&monitors, (x, y), memory.desired_height())
+        }
+        PlacementIntent::Docked => {
+            let anchor = effective_anchor(app, &memory);
+            let index = placement::monitor_for_point(&monitors, anchor);
+            Some(placement::place_panel(
+                &monitors[index],
+                anchor,
+                memory.desired_height(),
+            ))
+        }
+    };
+    let Some(placed) = placed else {
+        return;
+    };
+    if let Err(e) = window.set_always_on_top(memory.pinned()) {
+        log::warn!("设置快捷面板置顶状态失败：{e}");
+    }
+    if let Err(e) = window.set_size(PhysicalSize::new(placed.width, placed.height)) {
+        log::warn!("设置快捷面板尺寸失败：{e}");
+    }
+    if let Err(e) = window.set_position(PhysicalPosition::new(placed.x, placed.y)) {
+        log::warn!("设置快捷面板位置失败：{e}");
+    }
+    update_memory(app, |memory| memory.note_placement(placed.x, placed.y));
+}
+
+/// Watch monitor layout changes and restore the panel if it ends up outside
+/// every remaining work area (for example after a display is disconnected).
+fn start_monitor_watch(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        let quitting = app
+            .try_state::<ShellState>()
+            .map(|state| state.is_quitting())
+            .unwrap_or(false);
+        if quitting {
+            break;
+        }
+        let Some(window) = window(&app) else {
+            continue;
+        };
+        if !window.is_visible().unwrap_or(false) {
+            continue;
+        }
+        let Some(state) = runtime(&app) else {
+            continue;
+        };
+        if state.dragging.load(Ordering::SeqCst) {
+            continue;
+        }
+        let monitors = collect_monitors(&app);
+        if monitors.is_empty() {
+            continue;
+        }
+        let signature = monitor_signature(&monitors);
+        let changed = match state.last_monitor_layout.lock() {
+            Ok(mut last) => {
+                let changed = last.as_ref() != Some(&signature);
+                if changed {
+                    *last = Some(signature);
+                }
+                changed
+            }
+            Err(_) => false,
+        };
+        if changed {
+            log::info!("显示器布局发生变化，重新定位快捷面板");
+            layout_window(&app, &window);
+            continue;
+        }
+        let Some(memory) = memory_snapshot(&app) else {
+            continue;
+        };
+        let Some(current) = current_placement(&window) else {
+            continue;
+        };
+        let visible = match memory.intent() {
+            PlacementIntent::Detached(x, y) => {
+                let detached = PanelPlacement {
+                    x,
+                    y,
+                    width: current.width,
+                    height: current.height,
+                };
+                placement::ensure_visible(&monitors, detached, memory.desired_height()).is_none()
+            }
+            PlacementIntent::Docked => {
+                placement::ensure_visible(&monitors, current, memory.desired_height()).is_none()
+            }
+        };
+        if !visible {
+            log::info!("快捷面板超出当前显示器工作区，重新定位");
+            layout_window(&app, &window);
+        }
+    });
+}
+
+/// Change the session pin state. Unpinning forgets any dragged position and
+/// re-docks the panel beside the icon; pinning raises it above other windows.
+pub(super) fn set_pinned(app: &AppHandle, pinned: bool) -> bool {
+    if update_memory(app, |memory| memory.set_pinned(pinned)).is_none() {
+        return pinned;
+    }
+    if let Some(window) = window(app) {
+        if let Err(e) = window.set_always_on_top(pinned) {
+            log::warn!("设置快捷面板置顶状态失败：{e}");
+        }
+        layout_window(app, &window);
+    }
+    pinned
+}
+
+/// Remember a user move of a pinned window for the rest of this run.
+pub(super) fn on_window_moved(app: &AppHandle, position: PhysicalPosition<i32>) {
+    if update_memory(app, |memory| memory.note_window_moved(position.x, position.y))
+        .unwrap_or(false)
+    {
+        log::debug!("快捷面板已拖动到 ({}, {})", position.x, position.y);
+    }
+}
+
+/// A display scale change while dragging is handled when the drag finishes;
+/// otherwise keep the window at 420 logical pixels on the new monitor.
+pub(super) fn on_scale_factor_changed(app: &AppHandle) {
+    let Some(state) = runtime(app) else {
+        return;
+    };
+    if state.dragging.load(Ordering::SeqCst) {
+        return;
+    }
+    if let Some(window) = window(app) {
+        layout_window(app, &window);
     }
 }
 
@@ -212,9 +532,12 @@ pub(super) fn open_main_window(app: &AppHandle) {
 static SELFTEST_IGNORE_FOCUS_LOSS: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// Focus or close loss of the floating window: collapse it. Pinning is not part
-/// of the foundation yet, so losing focus always hides the panel.
+/// Focus loss of the floating window: a pinned window stays visible so the
+/// user can keep watching it while working elsewhere; an unpinned one collapses.
 pub(super) fn on_focus_lost(app: &AppHandle) {
+    if is_pinned(app) {
+        return;
+    }
     #[cfg(debug_assertions)]
     if SELFTEST_IGNORE_FOCUS_LOSS.load(std::sync::atomic::Ordering::SeqCst) {
         return;
@@ -286,6 +609,67 @@ pub(super) fn open_main(app: &AppHandle, target: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
+}
+
+/// Read the session-only pin flag.
+#[tauri::command]
+pub fn quick_panel_pin_state(app: AppHandle) -> QuickPanelPinState {
+    QuickPanelPinState {
+        pinned: is_pinned(&app),
+    }
+}
+
+/// Pin or unpin the quick panel for this run and return the resulting state.
+#[tauri::command]
+pub fn quick_panel_set_pinned(app: AppHandle, pinned: bool) -> QuickPanelPinState {
+    QuickPanelPinState {
+        pinned: set_pinned(&app, pinned),
+    }
+}
+
+/// Begin a native window drag; only a pinned panel can be dragged.
+#[tauri::command]
+pub fn quick_panel_start_drag(app: AppHandle) -> Result<(), String> {
+    if !is_pinned(&app) {
+        return Err("Quick panel is not pinned".to_string());
+    }
+    let Some(window) = window(&app) else {
+        return Err("Quick panel window is not open".to_string());
+    };
+    if let Some(state) = runtime(&app) {
+        state.dragging.store(true, Ordering::SeqCst);
+    }
+    let result = window
+        .start_dragging()
+        .map_err(|e| format!("start dragging failed: {e}"));
+    if let Some(state) = runtime(&app) {
+        state.dragging.store(false, Ordering::SeqCst);
+    }
+    if result.is_ok() {
+        if let Ok(position) = window.outer_position() {
+            update_memory(&app, |memory| {
+                memory.note_window_moved(position.x, position.y)
+            });
+        }
+        layout_window(&app, &window);
+    }
+    result
+}
+
+/// Accept a content height report from the page and resize the window within
+/// the 160..=680 logical range and the available work area.
+#[tauri::command]
+pub fn quick_panel_set_content_height(app: AppHandle, height: f64) -> Result<(), String> {
+    if !height.is_finite() || height <= 0.0 {
+        return Err("Quick panel content height must be a positive finite number".to_string());
+    }
+    let changed = update_memory(&app, |memory| memory.set_desired_height(height)).unwrap_or(false);
+    if changed {
+        if let Some(window) = window(&app) {
+            layout_window(&app, &window);
+        }
+    }
+    Ok(())
 }
 
 /// Hide the panel and focus the requested main window target.
@@ -642,6 +1026,473 @@ pub(super) fn run_selftest(app: &AppHandle) {
     });
 }
 
+/// Debug selftest driving the real window through pin, drag, content-height
+/// and work-area placement changes. Every check reads the actual window state
+/// (outer position/size, always-on-top, visibility) or the real page DOM.
+#[cfg(debug_assertions)]
+pub(super) fn run_pin_selftest(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        use std::time::{Duration, Instant};
+        let mut checks: Vec<(&'static str, bool, String)> = Vec::new();
+        let Some(port) = app.try_state::<crate::gateway::Gateway>().map(|gw| gw.port) else {
+            log::error!("[selftest][quick-panel-pin] FAIL gateway-missing");
+            log::info!("[selftest][quick-panel-pin] DONE passed=0 failed=1");
+            return;
+        };
+        SELFTEST_IGNORE_FOCUS_LOSS.store(true, std::sync::atomic::Ordering::SeqCst);
+        let panel = || window(&app);
+        let visible_now = || panel().map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false);
+        let wait_visible = |want: bool, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if visible_now() == want {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return visible_now() == want;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let fragment = || {
+            panel()
+                .and_then(|w| w.url().ok())
+                .and_then(|u| u.fragment().map(str::to_string))
+                .unwrap_or_default()
+        };
+        let wait_fragment = |needle: &str, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if fragment().contains(needle) {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return fragment().contains(needle);
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        let set_probe = |body: &str| {
+            if let Some(w) = panel() {
+                let script = format!(
+                    "(function(){{try{{var value=(function(){{{body}}})();history.replaceState(null,'','#probe='+encodeURIComponent(String(value)))}}catch(e){{history.replaceState(null,'','#probe=error')}}}})()"
+                );
+                let _ = w.eval(script);
+            }
+        };
+        let wait_probe = |want: &str, ms: u64| -> bool { wait_fragment(&format!("probe={want}"), ms) };
+        let wait_pinned = |want: bool, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if is_pinned(&app) == want {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return is_pinned(&app) == want;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let wait_panel_path = || -> bool {
+            let deadline = Instant::now() + Duration::from_millis(10000);
+            loop {
+                let ok = panel()
+                    .and_then(|w| w.url().ok())
+                    .map(|u| {
+                        u.host_str() == Some("127.0.0.1")
+                            && u.port() == Some(port)
+                            && u.path() == QUICK_PANEL_PAGE
+                    })
+                    .unwrap_or(false);
+                if ok || Instant::now() >= deadline {
+                    return ok;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        let geometry = || -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>, f64)> {
+            let w = panel()?;
+            let position = w.outer_position().ok()?;
+            let size = w.outer_size().ok()?;
+            let scale = w.scale_factor().ok()?;
+            Some((position, size, scale))
+        };
+
+        // Open the reused panel on demand and wait for the React page to mount.
+        toggle_on_main(&app);
+        let shown = wait_visible(true, 2500);
+        let on_page = wait_panel_path();
+        let mut pin_ready = false;
+        if shown && on_page {
+            std::thread::sleep(Duration::from_millis(900));
+            let deadline = Instant::now() + Duration::from_millis(5000);
+            while Instant::now() < deadline {
+                set_probe("return document.querySelector('[data-testid=\"qp-pin\"]') ? 'pin-ready' : 'wait';");
+                if wait_probe("pin-ready", 600) {
+                    pin_ready = true;
+                    break;
+                }
+            }
+        }
+        checks.push((
+            "pin-control-renders-in-real-panel",
+            shown && on_page && pin_ready,
+            format!("shown={shown} on_page={on_page} pin_ready={pin_ready}"),
+        ));
+
+        // Pin the anchor to a deterministic point on the current monitor's bar
+        // edge so cursor movement during the selftest cannot change placement.
+        std::thread::sleep(Duration::from_millis(350));
+        let monitors = collect_monitors(&app);
+        let Some((_, _, scale)) = geometry() else {
+            log::error!("[selftest][quick-panel-pin] FAIL geometry-unavailable");
+            log::info!("[selftest][quick-panel-pin] DONE passed=0 failed=1");
+            return;
+        };
+        let anchor_monitor = panel()
+            .and_then(|w| w.current_monitor().ok().flatten())
+            .map(|m| monitor_area(&m))
+            .or_else(|| monitors.first().copied());
+        let fixed_anchor = anchor_monitor.map(|m| {
+            let bar_y = if m.work_area.y > m.bounds.y + 2.0 {
+                (m.bounds.y + m.work_area.y) / 2.0
+            } else {
+                m.work_area.bottom() - 12.0 * scale
+            };
+            Point {
+                x: m.work_area.right() - 80.0 * scale,
+                y: bar_y,
+            }
+        });
+        if let Some(anchor) = fixed_anchor {
+            update_memory(&app, |memory| memory.set_anchor(anchor));
+            if let Some(w) = panel() {
+                layout_window(&app, &w);
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let Some((position, size, scale)) = geometry() else {
+            log::error!("[selftest][quick-panel-pin] FAIL geometry-unavailable");
+            log::info!("[selftest][quick-panel-pin] DONE passed=0 failed=1");
+            return;
+        };
+        let current_monitor = panel()
+            .and_then(|w| w.current_monitor().ok().flatten())
+            .map(|m| monitor_area(&m));
+        let width_logical = size.width as f64 / scale;
+        let height_logical = size.height as f64 / scale;
+        let fits = current_monitor
+            .map(|m| {
+                let eps = 4.0;
+                position.x as f64 >= m.work_area.x - eps
+                    && position.y as f64 >= m.work_area.y - eps
+                    && (position.x as f64 + size.width as f64) <= m.work_area.right() + eps
+                    && (position.y as f64 + size.height as f64) <= m.work_area.bottom() + eps
+            })
+            .unwrap_or(false);
+        let width_ok = (width_logical - 420.0).abs() <= 1.5
+            || (width_logical < 420.0 && fits);
+        let height_ok = height_logical <= 680.0 + 1.5 && height_logical >= 159.0;
+        let matches_plan = match (current_monitor, fixed_anchor, memory_snapshot(&app)) {
+            (Some(monitor), Some(anchor), Some(memory)) => {
+                let planned = placement::place_panel(&monitor, Some(anchor), memory.desired_height());
+                (position.x - planned.x).abs() <= 2
+                    && (position.y - planned.y).abs() <= 2
+                    && (size.width as i64 - planned.width as i64).abs() <= 2
+                    && (size.height as i64 - planned.height as i64).abs() <= 2
+            }
+            _ => false,
+        };
+        checks.push((
+            "geometry-matches-work-area",
+            width_ok && height_ok && fits && matches_plan,
+            format!(
+                "pos=({},{}) size={}x{} scale={scale} logical={width_logical:.1}x{height_logical:.1} fits={fits} matches_plan={matches_plan} anchor={fixed_anchor:?} work={:?}",
+                position.x, position.y, size.width, size.height, current_monitor.map(|m| m.work_area)
+            ),
+        ));
+
+        // Content height: a tall probe grows the window to the cap, removing
+        // it shrinks the window back to its natural height.
+        let work = current_monitor.map(|m| m.work_area).or_else(|| monitors.first().map(|m| m.work_area));
+        let cap_logical = work
+            .map(|w| (w.height as f64 / scale - 16.0).min(680.0))
+            .unwrap_or(680.0);
+        let initial_height = height_logical;
+        set_probe("var main=document.querySelector('.qp-main');if(!main)return 'no-main';var d=document.createElement('div');d.id='__qp_selftest_tall';d.style.height='1200px';d.style.minHeight='1200px';d.style.flex='0 0 auto';main.appendChild(d);return 'added';");
+        let tall_added = wait_probe("added", 1500);
+        let mut grown = false;
+        let deadline = Instant::now() + Duration::from_millis(3000);
+        let mut grown_height = 0.0;
+        while Instant::now() < deadline {
+            if let Some((_, s, sc)) = geometry() {
+                grown_height = s.height as f64 / sc;
+                if grown_height >= cap_logical - 2.0 {
+                    grown = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        set_probe("var d=document.getElementById('__qp_selftest_tall');if(d)d.remove();return 'removed';");
+        let mut shrunk = false;
+        let mut shrunk_height = grown_height;
+        let deadline = Instant::now() + Duration::from_millis(3000);
+        while Instant::now() < deadline {
+            if let Some((_, s, sc)) = geometry() {
+                shrunk_height = s.height as f64 / sc;
+                if (shrunk_height - initial_height).abs() <= 3.0 {
+                    shrunk = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        checks.push((
+            "content-height-adapts-and-caps",
+            tall_added && grown && shrunk,
+            format!(
+                "added={tall_added} initial={initial_height:.1} grown={grown_height:.1} cap={cap_logical:.1} shrunk={shrunk_height:.1} grown_ok={grown} shrunk_ok={shrunk}"
+            ),
+        ));
+
+        // Pin through the real DOM button: command, capability, state and
+        // always-on-top all follow the click.
+        set_probe("var b=document.querySelector('[data-testid=\"qp-pin\"]');if(!b)return 'missing';b.click();return 'clicked';");
+        let pinned = wait_pinned(true, 2500);
+        let topmost = panel().and_then(|w| w.is_always_on_top().ok()).unwrap_or(false);
+        let mut pressed = false;
+        let deadline = Instant::now() + Duration::from_millis(2500);
+        while Instant::now() < deadline {
+            set_probe("var b=document.querySelector('[data-testid=\"qp-pin\"]');return b ? b.getAttribute('aria-pressed') : 'missing';");
+            if wait_probe("true", 500) {
+                pressed = true;
+                break;
+            }
+        }
+        checks.push((
+            "pin-button-pins-panel-above-others",
+            pinned && topmost && pressed,
+            format!("pinned={pinned} always_on_top={topmost} aria_pressed={pressed}"),
+        ));
+
+        // Losing focus must not collapse a pinned panel.
+        SELFTEST_IGNORE_FOCUS_LOSS.store(false, std::sync::atomic::Ordering::SeqCst);
+        on_focus_lost(&app);
+        std::thread::sleep(Duration::from_millis(350));
+        let survives_focus_loss = visible_now();
+        checks.push((
+            "pinned-focus-loss-keeps-panel-visible",
+            survives_focus_loss,
+            format!("visible_after_focus_loss={survives_focus_loss}"),
+        ));
+
+        // Dragging is emulated by moving the real window: the Moved event must
+        // be recorded as the session drag position and survive hide/show.
+        let (before_pos, _, current_scale) = geometry().unwrap_or((position, size, scale));
+        let drag_monitor = current_monitor.or_else(|| monitors.first().copied());
+        let drag_target = drag_monitor.map(|m| {
+            let wx = m.work_area.x as f64;
+            let wy = m.work_area.y as f64;
+            let ww = m.work_area.width as f64;
+            let wh = m.work_area.height as f64;
+            let tx = (wx + 48.0 * current_scale).min(wx + ww - 480.0 * current_scale).max(wx + 10.0 * current_scale);
+            let ty = (wy + 84.0 * current_scale).min(wy + wh - 360.0 * current_scale).max(wy + 10.0 * current_scale);
+            (tx.round() as i32, ty.round() as i32)
+        });
+        let mut drag_moved = false;
+        let mut drag_recorded = false;
+        if let (Some((tx, ty)), Some(w)) = (drag_target, panel()) {
+            let _ = w.set_position(PhysicalPosition::new(tx, ty));
+            std::thread::sleep(Duration::from_millis(400));
+            let recorded = memory_snapshot(&app).and_then(|m| m.dragged_position());
+            drag_recorded = recorded.map(|(rx, ry)| (rx - tx).abs() <= 2 && (ry - ty).abs() <= 2).unwrap_or(false);
+            drag_moved = (tx - before_pos.x).abs() > 20 || (ty - before_pos.y).abs() > 20;
+        }
+        toggle_on_main(&app);
+        let hidden_after_drag = wait_visible(false, 2000);
+        toggle_on_main(&app);
+        let shown_again = wait_visible(true, 2000);
+        std::thread::sleep(Duration::from_millis(350));
+        let kept_position = match (geometry(), drag_target) {
+            (Some((p, _, _)), Some((tx, ty))) => (p.x - tx).abs() <= 3 && (p.y - ty).abs() <= 3,
+            _ => false,
+        };
+        checks.push((
+            "pinned-drag-position-survives-hide-show",
+            drag_moved && drag_recorded && hidden_after_drag && shown_again && kept_position,
+            format!(
+                "before=({},{}) target={drag_target:?} recorded={drag_recorded} hidden={hidden_after_drag} shown_again={shown_again} kept={kept_position} now={:?}",
+                before_pos.x, before_pos.y, geometry().map(|(p, _, _)| (p.x, p.y))
+            ),
+        ));
+
+        // Escape still collapses a pinned panel, and reopening keeps it pinned
+        // at the dragged position.
+        if let Some(w) = panel() {
+            let _ = w.eval("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+        }
+        let hidden_by_escape = wait_visible(false, 2000);
+        toggle_on_main(&app);
+        let reopened = wait_visible(true, 2000);
+        std::thread::sleep(Duration::from_millis(350));
+        let still_at_drag = match (geometry(), drag_target) {
+            (Some((p, _, _)), Some((tx, ty))) => (p.x - tx).abs() <= 3 && (p.y - ty).abs() <= 3,
+            _ => false,
+        };
+        checks.push((
+            "escape-still-collapses-pinned",
+            hidden_by_escape && reopened && still_at_drag,
+            format!("hidden={hidden_by_escape} reopened={reopened} still_at_drag={still_at_drag}"),
+        ));
+
+        // Clicking the tray icon again still collapses (same toggle path).
+        toggle_on_main(&app);
+        let hidden_by_toggle = wait_visible(false, 2000);
+        toggle_on_main(&app);
+        let reshown = wait_visible(true, 2000);
+        checks.push((
+            "tray-toggle-still-collapses-pinned",
+            hidden_by_toggle && reshown,
+            format!("hidden={hidden_by_toggle} reshown={reshown}"),
+        ));
+
+        // Unpin through the DOM button: always-on-top drops, the dragged
+        // position is forgotten and the panel docks back beside the icon.
+        set_probe("var b=document.querySelector('[data-testid=\"qp-pin\"]');if(!b)return 'missing';b.click();return 'clicked';");
+        let unpinned = wait_pinned(false, 2500);
+        std::thread::sleep(Duration::from_millis(450));
+        let top_after_unpin = panel().and_then(|w| w.is_always_on_top().ok()).unwrap_or(true);
+        let redocked = geometry().map(|(p, _, _)| (p.x, p.y));
+        let expected_docked = (|| {
+            let memory = memory_snapshot(&app)?;
+            let monitors = collect_monitors(&app);
+            if monitors.is_empty() {
+                return None;
+            }
+            let anchor = effective_anchor(&app, &memory);
+            let index = placement::monitor_for_point(&monitors, anchor);
+            let placed = placement::place_panel(&monitors[index], anchor, memory.desired_height());
+            Some((placed.x, placed.y))
+        })();
+        let docked_ok = match (redocked, expected_docked, drag_target) {
+            (Some(now), Some(expected), Some(dragged)) => {
+                (now.0 - expected.0).abs() <= 3
+                    && (now.1 - expected.1).abs() <= 3
+                    && ((now.0 - dragged.0).abs() > 10 || (now.1 - dragged.1).abs() > 10)
+            }
+            _ => false,
+        };
+        checks.push((
+            "unpin-redocks-and-drops-topmost",
+            unpinned && !top_after_unpin && docked_ok,
+            format!(
+                "unpinned={unpinned} always_on_top={top_after_unpin} now={redocked:?} expected={expected_docked:?} dragged={drag_target:?}"
+            ),
+        ));
+
+        // Focus loss now collapses the unpinned panel again.
+        on_focus_lost(&app);
+        let collapsed_unpinned = wait_visible(false, 2000);
+        checks.push((
+            "unpinned-focus-loss-hides-panel",
+            collapsed_unpinned,
+            format!("hidden={collapsed_unpinned}"),
+        ));
+
+        // Simulate a display disconnect: pin, move the window far outside all
+        // monitors, then run the layout pass the monitor watcher uses.
+        toggle_on_main(&app);
+        let reopened_for_rescue = wait_visible(true, 2000);
+        if let Some(w) = panel() {
+            let _ = w.eval("document.querySelector('[data-testid=\"qp-pin\"]') && document.querySelector('[data-testid=\"qp-pin\"]').click()");
+        }
+        let pinned_for_rescue = wait_pinned(true, 2500);
+        let far = monitors
+            .iter()
+            .map(|m| m.bounds.right())
+            .fold(f64::MIN, f64::max)
+            + 2600.0;
+        let offscreen_before = if let Some(w) = panel() {
+            let _ = w.set_position(PhysicalPosition::new(far.round() as i32, 120));
+            std::thread::sleep(Duration::from_millis(350));
+            w.outer_position().ok()
+        } else {
+            None
+        };
+        if let Some(w) = panel() {
+            layout_window(&app, &w);
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        let rescued = geometry().map(|(p, s, _)| {
+            let inside = monitors.iter().any(|m| {
+                let eps = 4.0;
+                p.x as f64 >= m.work_area.x - eps
+                    && p.y as f64 >= m.work_area.y - eps
+                    && p.x as f64 + s.width as f64 <= m.work_area.right() + eps
+                    && p.y as f64 + s.height as f64 <= m.work_area.bottom() + eps
+            });
+            (inside, p, s)
+        });
+        let rescued_ok = reopened_for_rescue && pinned_for_rescue && rescued.map(|(inside, _, _)| inside).unwrap_or(false);
+        checks.push((
+            "offscreen-window-restored-to-a-work-area",
+            rescued_ok,
+            format!(
+                "reopened={reopened_for_rescue} pinned={pinned_for_rescue} offscreen_before={offscreen_before:?} rescued={rescued:?}"
+            ),
+        ));
+
+        // Simulated work areas from the real monitors: edge anchors must always
+        // stay inside the real work area at the reported scale factors.
+        let mut simulated_fits = !monitors.is_empty();
+        let mut simulated_detail = format!("monitors={} ", monitors.len());
+        for monitor in &monitors {
+            let anchors = [
+                Point { x: monitor.bounds.x + 20.0, y: monitor.bounds.y + 12.0 },
+                Point { x: monitor.bounds.right() - 40.0, y: monitor.bounds.y + 12.0 },
+                Point { x: monitor.bounds.right() - 40.0, y: monitor.bounds.bottom() - 16.0 },
+                Point { x: monitor.bounds.x + 12.0, y: monitor.bounds.y + monitor.bounds.height / 2.0 },
+            ];
+            for anchor in anchors {
+                for desired in [220.0_f64, 680.0, 1200.0] {
+                    let placed = placement::place_panel(monitor, Some(anchor), desired);
+                    let eps = 2.0;
+                    let fits = placed.x as f64 >= monitor.work_area.x - eps
+                        && placed.y as f64 >= monitor.work_area.y - eps
+                        && placed.x as f64 + placed.width as f64 <= monitor.work_area.right() + eps
+                        && placed.y as f64 + placed.height as f64 <= monitor.work_area.bottom() + eps;
+                    if !fits {
+                        simulated_fits = false;
+                        simulated_detail.push_str(&format!(
+                            " bad={placed:?} anchor=({:.0},{:.0}) work={:?} scale={} ",
+                            anchor.x, anchor.y, monitor.work_area, monitor.scale_factor
+                        ));
+                    }
+                }
+            }
+        }
+        checks.push((
+            "real-monitor-work-area-placement-fits",
+            simulated_fits,
+            simulated_detail,
+        ));
+
+        for (name, ok, detail) in &checks {
+            if *ok {
+                log::info!("[selftest][quick-panel-pin] PASS {name} {detail}");
+            } else {
+                log::error!("[selftest][quick-panel-pin] FAIL {name} {detail}");
+            }
+        }
+        SELFTEST_IGNORE_FOCUS_LOSS.store(false, std::sync::atomic::Ordering::SeqCst);
+        let passed = checks.iter().filter(|(_, ok, _)| *ok).count();
+        let failed = checks.len() - passed;
+        log::info!("[selftest][quick-panel-pin] DONE passed={passed} failed={failed}");
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -650,6 +1501,23 @@ mod tests {
 
     fn url(raw: &str) -> tauri::Url {
         tauri::Url::parse(raw).expect("test url")
+    }
+
+    #[test]
+    fn tray_rect_center_becomes_the_anchor_point() {
+        let physical = tauri::Rect {
+            position: tauri::Position::Physical(PhysicalPosition::new(100, 20)),
+            size: tauri::Size::Physical(PhysicalSize::new(30, 10)),
+        };
+        assert_eq!(
+            tray_rect_center(&physical),
+            Some(Point { x: 115.0, y: 25.0 })
+        );
+        let logical = tauri::Rect {
+            position: tauri::Position::Logical(tauri::LogicalPosition::new(1.0, 2.0)),
+            size: tauri::Size::Logical(tauri::LogicalSize::new(3.0, 4.0)),
+        };
+        assert_eq!(tray_rect_center(&logical), None);
     }
 
     #[test]
@@ -722,9 +1590,17 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        assert_eq!(block.matches(".permission(").count(), 2, "only two narrow permissions");
-        assert!(block.contains("\"allow-quick-panel-hide\""));
-        assert!(block.contains("\"allow-quick-panel-open-main\""));
+        assert_eq!(block.matches(".permission(").count(), 6, "only the six narrow panel permissions");
+        for allowed in [
+            "\"allow-quick-panel-hide\"",
+            "\"allow-quick-panel-open-main\"",
+            "\"allow-quick-panel-pin-state\"",
+            "\"allow-quick-panel-set-pinned\"",
+            "\"allow-quick-panel-start-drag\"",
+            "\"allow-quick-panel-set-content-height\"",
+        ] {
+            assert!(block.contains(allowed), "quick panel needs {allowed}");
+        }
         for forbidden in [
             "allow-shell-get-settings",
             "allow-shell-set-settings",
@@ -743,10 +1619,17 @@ mod tests {
         // The narrow commands are declared and wired, and the main window is not
         // granted them.
         let build = include_str!("../../build.rs");
-        assert!(build.contains("\"quick_panel_hide\""));
-        assert!(build.contains("\"quick_panel_open_main\""));
-        assert!(main.contains("shell::quick_panel::quick_panel_hide"));
-        assert!(main.contains("shell::quick_panel::quick_panel_open_main"));
+        for command in [
+            "quick_panel_hide",
+            "quick_panel_open_main",
+            "quick_panel_pin_state",
+            "quick_panel_set_pinned",
+            "quick_panel_start_drag",
+            "quick_panel_set_content_height",
+        ] {
+            assert!(build.contains(&format!("\"{command}\"")), "build.rs must declare {command}");
+            assert!(main.contains(&format!("shell::quick_panel::{command}")), "handler must register {command}");
+        }
         assert!(main.contains("add_quick_panel_capability(handle, port)"));
         assert!(main.contains("handle.manage(panel_guard)"));
     }
@@ -757,6 +1640,10 @@ mod tests {
         assert!(shell_mod.contains("WindowEvent::Focused(false)"));
         assert!(shell_mod.contains("quick_panel::on_focus_lost"));
         assert!(shell_mod.contains("quick_panel::on_close_requested"));
+        assert!(shell_mod.contains("WindowEvent::Moved(position)"));
+        assert!(shell_mod.contains("quick_panel::on_window_moved"));
+        assert!(shell_mod.contains("quick_panel::on_scale_factor_changed"));
+        assert!(shell_mod.contains("quick_panel::init(app)"));
     }
 
     #[test]

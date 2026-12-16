@@ -354,6 +354,42 @@ pub fn ensure_visible(
     Some(to_physical(monitor, x, y, width, height))
 }
 
+/// Keep a pinned, dragged window at its chosen position while clamping it into
+/// the work area of the monitor under that position (or the nearest monitor
+/// when its monitor disappeared).
+pub fn place_detached(
+    monitors: &[MonitorArea],
+    position: (i32, i32),
+    desired_height_logical: f64,
+) -> Option<PanelPlacement> {
+    if monitors.is_empty() {
+        return None;
+    }
+    let anchor = Point {
+        x: position.0 as f64,
+        y: position.1 as f64,
+    };
+    let monitor = &monitors[monitor_for_point(monitors, Some(anchor))];
+    let scale = monitor.scale_factor.max(0.1);
+    let bounds = monitor.bounds;
+    let work = monitor.work_area;
+    let work_x = (work.x - bounds.x) / scale;
+    let work_y = (work.y - bounds.y) / scale;
+    let work_width = work.width / scale;
+    let work_height = work.height / scale;
+    let (width, height) = logical_size(work_width, work_height, desired_height_logical);
+    let margin = WORK_AREA_MARGIN;
+    let preferred_x = (position.0 as f64 - bounds.x) / scale;
+    let preferred_y = (position.1 as f64 - bounds.y) / scale;
+    let min_x = work_x + margin;
+    let max_x = work_x + work_width - margin - width;
+    let min_y = work_y + margin;
+    let max_y = work_y + work_height - margin - height;
+    let x = clamp(preferred_x, min_x, max_x.max(min_x));
+    let y = clamp(preferred_y, min_y, max_y.max(min_y));
+    Some(to_physical(monitor, x, y, width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,5 +617,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn detached_placement_keeps_the_position_inside_the_same_monitor_work_area() {
+        let primary = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1040.0), 1.0);
+        let secondary = monitor(
+            (1920.0, 0.0, 2560.0, 1440.0),
+            (1920.0, 0.0, 2560.0, 1360.0),
+            1.5,
+        );
+        let monitors = vec![primary, secondary];
+        assert_eq!(
+            place_detached(&monitors, (3838, 800), 300.0),
+            Some(PanelPlacement {
+                x: 3838,
+                y: 800,
+                width: 630,
+                height: 450
+            })
+        );
+        assert_eq!(
+            place_detached(&monitors, (1900, 1038), 300.0),
+            Some(PanelPlacement {
+                x: 1492,
+                y: 732,
+                width: 420,
+                height: 300
+            })
+        );
+    }
+
+    #[test]
+    fn detached_placement_recovers_from_a_disconnected_monitor() {
+        let primary = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1040.0), 1.0);
+        let secondary = monitor(
+            (1920.0, 0.0, 2560.0, 1440.0),
+            (1920.0, 0.0, 2560.0, 1360.0),
+            1.5,
+        );
+        let monitors = vec![primary, secondary];
+        assert_eq!(
+            place_detached(&monitors, (6000, 100), 360.0),
+            Some(PanelPlacement {
+                x: 3838,
+                y: 100,
+                width: 630,
+                height: 540
+            })
+        );
+        assert_eq!(
+            place_detached(&monitors, (-5000, 100), 300.0),
+            Some(PanelPlacement {
+                x: 8,
+                y: 100,
+                width: 420,
+                height: 300
+            })
+        );
+        assert_eq!(place_detached(&[], (0, 0), 300.0), None);
     }
 }

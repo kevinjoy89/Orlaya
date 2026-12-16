@@ -3289,5 +3289,7 @@
   "OpenMinds dashboard access token invalid or expired.": "OpenMinds 网页登录令牌已失效，请重新获取。",
   "OpenMinds balance response could not be parsed.": "OpenMinds 余额响应无法解析。",
   "Advanced": "高级",
-  "Experimental · track provider quotas and local agent limits (may break when upstream changes)": "实验性 · 查询供应商与本地 Agent 配额（随上游变动可能失效）"
+  "Experimental · track provider quotas and local agent limits (may break when upstream changes)": "实验性 · 查询供应商与本地 Agent 配额（随上游变动可能失效）",
+  "Mask account details": "账户信息脱敏",
+  "Hide account names and email addresses in the quick panel": "在快捷面板中隐藏账户名称和邮箱地址"
 }

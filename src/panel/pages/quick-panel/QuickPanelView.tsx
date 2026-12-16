@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react";
 import { BrandMark } from "@/shared/components/BrandMark";
 import {
   QUICK_PANEL_TABS,
@@ -10,6 +10,7 @@ import {
   type QuickPanelTab,
 } from "./strings";
 import type { QuickPanelStatus } from "./session";
+import { QuickPanelPinButton } from "./QuickPanelPinButton";
 
 export type { QuickPanelLocale, QuickPanelTab, QuickPanelTarget, QuickPanelStatus };
 
@@ -27,6 +28,14 @@ export interface QuickPanelViewProps {
   mainRef?: RefObject<HTMLElement | null>;
   /** Real page content; when omitted the shared empty state is shown */
   children?: ReactNode;
+  /** Whether the session has pinned the panel above other windows */
+  pinned?: boolean;
+  /** Toggle the session pin state */
+  onTogglePin?: () => void;
+  /** Header pointer handler that starts a native drag while pinned */
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
+  /** Ref to the root section for content-height measurement */
+  panelRef?: RefObject<HTMLElement | null>;
 }
 
 const TAB_ICONS: Record<QuickPanelTab, string> = {
@@ -88,13 +97,27 @@ export function QuickPanelView({
   onOpenMain,
   mainRef,
   children,
+  pinned = false,
+  onTogglePin,
+  onHeaderPointerDown,
+  panelRef,
 }: QuickPanelViewProps) {
   const t = (key: QuickPanelStringKey) => quickPanelText(locale, key);
   const openMain = (target: QuickPanelTarget) => onOpenMain?.(target);
 
   return (
-    <section className="quick-panel" data-status={status} data-active-tab={activeTab} aria-label={t("pageLabel")}>
-      <header className="qp-header">
+    <section
+      className="quick-panel"
+      data-status={status}
+      data-active-tab={activeTab}
+      data-pinned={pinned ? "true" : "false"}
+      aria-label={t("pageLabel")}
+      ref={panelRef as RefObject<HTMLElement>}
+    >
+      <header
+        className={pinned ? "qp-header qp-header-pinned" : "qp-header"}
+        onPointerDown={onHeaderPointerDown}
+      >
         <div className="qp-brand">
           <BrandMark size={22} title="" />
           <span>Orlaya</span>
@@ -103,6 +126,7 @@ export function QuickPanelView({
           {t(STATUS_KEY[status])}
         </span>
         <span className="qp-spacer" />
+        <QuickPanelPinButton locale={locale} pinned={pinned} onToggle={onTogglePin} />
         <button
           type="button"
           className="qp-icon-button"

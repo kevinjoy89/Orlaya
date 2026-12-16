@@ -85,11 +85,12 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
 /// Capability of the restricted quick panel window.
 ///
 /// The quick panel is a remote-origin page just like the main window, but it
-/// receives only two lifecycle commands (hide itself and hand off to the main
-/// window) plus the read-only local-agent quota snapshot. They are bound to
-/// the quick-panel window label and to the actual gateway port of this launch;
-/// no settings, updater, speedtest, check-in or context-menu command is
-/// reachable from it.
+/// receives only its own narrow commands: hide, hand off to the main window,
+/// read or change the session pin, start a pinned drag, report content height
+/// and read the read-only local-agent quota snapshot. They are bound to the
+/// quick-panel window label and to the actual gateway port of this launch; no
+/// settings, updater, speedtest, check-in or context-menu command is reachable
+/// from it.
 fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
     app.add_capability(
         CapabilityBuilder::new("quick-panel")
@@ -98,7 +99,11 @@ fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resul
             .remote(format!("http://127.0.0.1:{port}"))
             .permission("allow-quick-panel-hide")
             .permission("allow-quick-panel-open-main")
-            .permission("allow-local-agent-quota-snapshot"),
+            .permission("allow-local-agent-quota-snapshot")
+            .permission("allow-quick-panel-pin-state")
+            .permission("allow-quick-panel-set-pinned")
+            .permission("allow-quick-panel-start-drag")
+            .permission("allow-quick-panel-set-content-height"),
     )
 }
 
@@ -149,6 +154,10 @@ fn main() {
             shell::commands::tray_usage_refresh,
             shell::quick_panel::quick_panel_hide,
             shell::quick_panel::quick_panel_open_main,
+            shell::quick_panel::quick_panel_pin_state,
+            shell::quick_panel::quick_panel_set_pinned,
+            shell::quick_panel::quick_panel_start_drag,
+            shell::quick_panel::quick_panel_set_content_height,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,

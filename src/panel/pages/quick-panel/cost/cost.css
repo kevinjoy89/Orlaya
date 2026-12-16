@@ -1,6 +1,12 @@
 /* Cost figures inside the quick panel: reference cost headline and the
    channel cost, discount and comparable count of the usage page */
 
+.qp-usage-cost-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--qp-border);
+}
+
 .qp-cost {
   display: flex;
   flex-direction: column;

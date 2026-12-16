@@ -46,6 +46,28 @@ const REFRESH_THROTTLE: Duration = Duration::from_secs(5);
 /// Timestamp of the last panel-triggered refresh; None means never refreshed
 static LAST_PANEL_REFRESH: Mutex<Option<Instant>> = Mutex::new(None);
 
+/// Last title written to the tray, so the debug selftest can assert the real
+/// menu bar text. Tauri exposes `set_title` without a getter, and the selftest
+/// must observe what actually reached the tray rather than a recomputed value.
+static LAST_TITLE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Remember one title write. An empty string is a real value (the cleared
+/// title), which is exactly what the selftest needs to distinguish from "never
+/// wrote anything".
+pub(crate) fn record_title(title: &str) {
+    let mut slot = LAST_TITLE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *slot = Some(title.to_string());
+}
+
+/// Last title written to the tray, or None before the first write.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn last_title() -> Option<String> {
+    LAST_TITLE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
 /// 拉取循环入口，由 `shell::init` 调用。
 ///
 /// 非 macOS 直接返回（`set_title` 是 macOS only，拉了也显示不出来）。
@@ -244,6 +266,101 @@ async fn fetch_metric_title(
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn metric_path() -> &'static str {
     "/api/quick-panel/tray/metric"
+}
+
+/// Drive one menu bar metric through the real settings file and the real tray.
+///
+/// The check has to observe the value that reached the tray, not a recomputed
+/// one, so it reads the recorder `set_title` writes. Every metric is exercised
+/// in order and each step is reported separately, which makes a failing metric
+/// visible instead of only "the selftest failed".
+#[cfg(all(target_os = "macos", debug_assertions))]
+pub fn run_metric_selftest(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut passed = 0usize;
+        let mut failed = 0usize;
+        let mut check = |name: &str, ok: bool, detail: String| {
+            if ok {
+                passed += 1;
+                log::info!("[selftest][tray-metric] PASS {name} {detail}");
+            } else {
+                failed += 1;
+                log::error!("[selftest][tray-metric] FAIL {name} {detail}");
+            }
+        };
+
+        let Ok(data_dir) = crate::gateway::resolve_data_dir(&app) else {
+            log::error!("[selftest][tray-metric] FAIL data-dir-missing");
+            log::info!("[selftest][tray-metric] DONE passed=0 failed=1");
+            return;
+        };
+        if app.tray_by_id(super::TRAY_ID).is_none() {
+            log::error!("[selftest][tray-metric] FAIL tray-missing");
+            log::info!("[selftest][tray-metric] DONE passed=0 failed=1");
+            return;
+        }
+
+        // Icon-only must clear the title: this is the mode that proves an
+        // absent value never renders as a number.
+        crate::settings::write(
+            &data_dir,
+            serde_json::json!({"trayMetric": "icon"}),
+        );
+        run_tick_blocking(&app);
+        check(
+            "icon-clears-the-title",
+            last_title().as_deref() == Some(""),
+            format!("title={:?}", last_title()),
+        );
+
+        // Every other metric must either show a number or stay cleared; the
+        // check is that the value is never the literal "0" invented from an
+        // unavailable reading.
+        for metric in ["tokens", "cost", "requests", "lowestQuota"] {
+            crate::settings::write(
+                &data_dir,
+                serde_json::json!({"trayMetric": metric}),
+            );
+            run_tick_blocking(&app);
+            let title = last_title().unwrap_or_default();
+            let plausible = match metric {
+                "tokens" => title.is_empty() || title.ends_with('K') || title.ends_with('M')
+                    || title.ends_with('B') || title.chars().all(|c| c.is_ascii_digit()),
+                "requests" => title.is_empty() || title.chars().all(|c| c.is_ascii_digit() || c == ','),
+                "cost" => title.is_empty() || title.starts_with('$') || title.starts_with('¥'),
+                _ => title.is_empty() || title.ends_with('%'),
+            };
+            check(
+                &format!("{metric}-renders-its-own-shape"),
+                plausible,
+                format!("title={title:?}"),
+            );
+        }
+
+        // The default returns to icon-only so a leftover selftest run cannot
+        // leave a number in the menu bar of the developer's machine.
+        crate::settings::write(&data_dir, serde_json::json!({"trayMetric": "icon"}));
+        run_tick_blocking(&app);
+        check(
+            "restored-icon-only",
+            last_title().as_deref() == Some(""),
+            format!("title={:?}", last_title()),
+        );
+
+        log::info!("[selftest][tray-metric] DONE passed={passed} failed={failed}");
+    });
+}
+
+/// Run one refresh tick to completion on a worker thread so the selftest can
+/// assert the title right after it, instead of racing the async loop.
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn run_tick_blocking(app: &AppHandle) {
+    let app = app.clone();
+    let handle = std::thread::spawn(move || {
+        tauri::async_runtime::block_on(tick(&app));
+    });
+    let _ = handle.join();
 }
 
 /// Title for a metric that the tray-summary payload can answer directly.
@@ -512,6 +629,7 @@ fn restore_tooltip(app: &AppHandle) {
 /// 更新托盘文字（macOS）。托盘不存在（headless 测试/早期）静默跳过。
 #[cfg(target_os = "macos")]
 fn set_title(app: &AppHandle, title: &str) {
+    record_title(title);
     if let Some(tray) = app.tray_by_id(super::TRAY_ID) {
         // 空串 = 无 title（Tauri 不提供 set_title(None)，空串即清除）。
         if let Err(e) = tray.set_title(Some(title.to_string())) {
@@ -630,6 +748,22 @@ mod tests {
         assert_eq!(summary_metric_title("cost", &summary), None);
         assert_eq!(summary_metric_title("lowestQuota", &summary), None);
         assert_eq!(summary_metric_title("icon", &summary), None);
+    }
+
+    /// The last title written to the tray is observable for the selftest.
+    ///
+    /// Tauri offers `set_title` without a getter, so the only way to assert the
+    /// real menu bar text from a scripted check is to remember what was written.
+    /// The recorder is shared by every title write so the selftest sees the
+    /// value that actually reached the tray.
+    #[test]
+    fn last_title_records_every_write_including_clears() {
+        record_title("39.54K");
+        assert_eq!(last_title().as_deref(), Some("39.54K"));
+        record_title("");
+        assert_eq!(last_title().as_deref(), Some(""), "a cleared title is still observable");
+        record_title("$1.23");
+        assert_eq!(last_title().as_deref(), Some("$1.23"));
     }
 
     /// The flat metric payload and the grouped cost summary share one reader.

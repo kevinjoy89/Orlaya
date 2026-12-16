@@ -56,6 +56,11 @@ describe("quick panel refresh settings interval representations", () => {
     expect(normalizeQuickPanelRefreshInterval(15)).toBe(15);
     expect(normalizeQuickPanelRefreshInterval("15")).toBe(15);
     expect(normalizeQuickPanelRefreshInterval(" 60 ")).toBe(60);
+    // The desktop shell settings file stores the interval with a unit suffix
+    expect(normalizeQuickPanelRefreshInterval("15s")).toBe(15);
+    expect(normalizeQuickPanelRefreshInterval("60s")).toBe(60);
+    expect(normalizeQuickPanelRefreshInterval("30S")).toBe(30);
+    expect(normalizeQuickPanelRefreshInterval("45s")).toBeNull();
     for (const value of ["45", "", "abc", true, {}, [], null, undefined, 45]) {
       expect(normalizeQuickPanelRefreshInterval(value), String(value)).toBeNull();
     }

@@ -41,7 +41,9 @@ export function normalizeQuickPanelRefreshInterval(
 ): QuickPanelRefreshInterval | null {
   if (isQuickPanelRefreshInterval(value)) return value;
   if (typeof value === "string") {
-    const parsed = Number(value.trim());
+    // The desktop shell stores the interval with a unit suffix ("15s"), while
+    // the gateway settings row stores the bare number
+    const parsed = Number(value.trim().replace(/s$/i, ""));
     if (isQuickPanelRefreshInterval(parsed)) return parsed;
   }
   return null;

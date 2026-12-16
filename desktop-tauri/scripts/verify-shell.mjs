@@ -15,6 +15,7 @@
  *   A4 signal-only            不发接缝，直接 SIGTERM → 断言信号回收（接缝之外的基线）
  *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
+ *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -220,6 +221,25 @@ const SCENARIOS = [
       "[selftest][quick-panel] PASS minimal-acl-blocks-main-commands",
       "[selftest][quick-panel] PASS offline-panel-falls-back",
       "[selftest][quick-panel] DONE passed=12 failed=0",
+    ],
+  },
+  {
+    id: "A7", selftest: "quick-panel-pin", sigterm: true,
+    title: "quick-panel-pin: work-area placement, content height, pin, drag, escape/tray collapse, redock and offscreen recovery",
+    expect: [
+      "[selftest][quick-panel-pin] PASS pin-control-renders-in-real-panel",
+      "[selftest][quick-panel-pin] PASS geometry-matches-work-area",
+      "[selftest][quick-panel-pin] PASS content-height-adapts-and-caps",
+      "[selftest][quick-panel-pin] PASS pin-button-pins-panel-above-others",
+      "[selftest][quick-panel-pin] PASS pinned-focus-loss-keeps-panel-visible",
+      "[selftest][quick-panel-pin] PASS pinned-drag-position-survives-hide-show",
+      "[selftest][quick-panel-pin] PASS escape-still-collapses-pinned",
+      "[selftest][quick-panel-pin] PASS tray-toggle-still-collapses-pinned",
+      "[selftest][quick-panel-pin] PASS unpin-redocks-and-drops-topmost",
+      "[selftest][quick-panel-pin] PASS unpinned-focus-loss-hides-panel",
+      "[selftest][quick-panel-pin] PASS offscreen-window-restored-to-a-work-area",
+      "[selftest][quick-panel-pin] PASS real-monitor-work-area-placement-fits",
+      "[selftest][quick-panel-pin] DONE passed=12 failed=0",
     ],
   },
 ];

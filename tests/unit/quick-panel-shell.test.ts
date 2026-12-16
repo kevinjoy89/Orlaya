@@ -60,10 +60,39 @@ describe("quick panel shell wiring", () => {
     expect(rust).toContain("pub async fn quick_panel_open_main");
   });
 
-  it("only exposes the two narrow bridge calls from the panel", () => {
+  it("only exposes the narrow quick panel bridge calls", () => {
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
     const commands = [...bridge.matchAll(/invoke<[^>]*>\(\s*"([^"]+)"/g)].map((m) => m[1]);
-    expect(commands.sort()).toEqual(["quick_panel_hide", "quick_panel_open_main"]);
+    expect(commands.sort()).toEqual([
+      "quick_panel_hide",
+      "quick_panel_open_main",
+      "quick_panel_pin_state",
+      "quick_panel_set_content_height",
+      "quick_panel_set_pinned",
+      "quick_panel_start_drag",
+    ]);
     expect(bridge).not.toContain("shell_get_settings");
+  });
+
+  it("pins, drags and reports its content height through new modules only", () => {
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    expect(page).toContain("useQuickPanelWindow");
+    expect(page).toContain("useQuickPanelContentHeight");
+    expect(page).toContain("panelRef");
+    const view = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
+    expect(view).toContain("QuickPanelPinButton");
+    expect(view).toContain("onHeaderPointerDown");
+    expect(view).toContain("qp-header-pinned");
+    expect(view).toContain("data-pinned");
+    const hook = read("src/panel/pages/quick-panel/useQuickPanelWindow.ts");
+    expect(hook).toContain("quickPanelBridge");
+    expect(hook).toContain(".setPinned(");
+    expect(hook).toContain(".startDrag(");
+    expect(hook).toContain("closest");
+    expect(hook).toContain("event.button");
+    expect(css).toContain(".qp-header-pinned");
+    expect(css).toContain(".qp-icon-button-active");
+    expect(css).toContain(".quick-panel.qp-measuring");
+    expect(css).toMatch(/\.quick-panel\.qp-measuring\s*\{[^}]*height:\s*auto/);
   });
 });

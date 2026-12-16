@@ -31,6 +31,7 @@
 //! ORLAYA_SHELL_SELFTEST=open-settings          # 同上，不带分段
 //! ORLAYA_SHELL_SELFTEST=tray-click             # tray click arbitration selftest (single / double / rapid / menu rebuild)
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
+//! ORLAYA_SHELL_SELFTEST=quick-panel-pin        # multi-monitor work-area placement, pin, drag and content-height selftest
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -88,7 +89,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin）");
         return;
     };
 
@@ -112,6 +113,9 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::QuickPanel => {
             super::quick_panel::run_selftest(app);
         }
+        Scenario::QuickPanelPin => {
+            super::quick_panel::run_pin_selftest(app);
+        }
     }
 }
 
@@ -124,6 +128,7 @@ pub enum Scenario {
     OpenSettings(Option<String>),
     TrayClick,
     QuickPanel,
+    QuickPanelPin,
 }
 
 #[cfg(debug_assertions)]
@@ -135,6 +140,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "open-settings" => Some(Scenario::OpenSettings(None)),
         "tray-click" => Some(Scenario::TrayClick),
         "quick-panel" => Some(Scenario::QuickPanel),
+        "quick-panel-pin" => Some(Scenario::QuickPanelPin),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -161,6 +167,7 @@ mod tests {
         assert_eq!(parse("open-settings"), Some(Scenario::OpenSettings(None)));
         assert_eq!(parse("tray-click"), Some(Scenario::TrayClick));
         assert_eq!(parse("quick-panel"), Some(Scenario::QuickPanel));
+        assert_eq!(parse("quick-panel-pin"), Some(Scenario::QuickPanelPin));
         // 前后空白容错（环境变量里常有人带空格）
         assert_eq!(parse("  quit  "), Some(Scenario::Quit));
     }

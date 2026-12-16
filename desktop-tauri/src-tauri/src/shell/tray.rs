@@ -181,6 +181,11 @@ pub(super) fn tooltip(app: &AppHandle) -> String {
 /// single global tray icon listener; see `create` for why the builder-level
 /// listener must stay off.
 pub fn on_tray_icon_event(app: &AppHandle, event: TrayIconEvent) {
+    // Remember the icon rectangle for every tray event so the quick panel can
+    // locate the icon's monitor and bar edge before a click toggles it.
+    if let Some(rect) = tray_event_rect(&event) {
+        super::quick_panel::record_tray_anchor(app, rect);
+    }
     match event {
         TrayIconEvent::Click {
             button: MouseButton::Left,
@@ -193,6 +198,17 @@ pub fn on_tray_icon_event(app: &AppHandle, event: TrayIconEvent) {
             ..
         } => dispatch_tray_click(app, TrayClickInput::NativeDoubleClick),
         _ => {}
+    }
+}
+
+fn tray_event_rect(event: &TrayIconEvent) -> Option<tauri::Rect> {
+    match event {
+        TrayIconEvent::Click { rect, .. }
+        | TrayIconEvent::DoubleClick { rect, .. }
+        | TrayIconEvent::Enter { rect, .. }
+        | TrayIconEvent::Move { rect, .. }
+        | TrayIconEvent::Leave { rect, .. } => Some(*rect),
+        _ => None,
     }
 }
 

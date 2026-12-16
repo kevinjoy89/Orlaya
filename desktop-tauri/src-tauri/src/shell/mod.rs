@@ -40,6 +40,8 @@ pub mod commands;
 mod dialogs;
 pub(crate) mod i18n;
 pub(crate) mod quick_panel;
+mod quick_panel_placement;
+mod quick_panel_state;
 mod menus;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
@@ -151,6 +153,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // 先 `manage` 再读：反了的话 `try_state` 会失败，于是这里算一遍系统 locale、
     // `ShellState::new` 里再算一遍（值相同，但白跑一次）。
     app.manage(ShellState::new(app));
+    quick_panel::init(app);
     log::info!(
         "菜单语言检测：{:?}（{}）",
         locale(app),
@@ -311,8 +314,22 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
             event: WindowEvent::Focused(false),
             ..
         } if label == quick_panel::QUICK_PANEL_WINDOW => {
-            // Losing focus collapses the panel; pinning is layered on later.
+            // Focus loss collapses only an unpinned panel; a pinned panel stays.
             quick_panel::on_focus_lost(app);
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Moved(position),
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            quick_panel::on_window_moved(app, *position);
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::ScaleFactorChanged { .. },
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            quick_panel::on_scale_factor_changed(app);
         }
         // 用户主动退出（Cmd+Q / 系统终止）：对齐 Electron `before-quit`（`main.js:2148-2154`）——
         // 先置 quitting 让后续关窗不再拦，再回收 sidecar。

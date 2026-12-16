@@ -45,13 +45,16 @@ describe("quick panel refresh settings form", () => {
         onSettingChange={() => {}}
       />,
     );
-    expect(html).toContain("Automatic refresh");
+    // The rows reuse the tray section vocabulary so the settings modal shows
+    // one label per preference, not two spellings of the same control
+    expect(html).toContain("Auto refresh");
+    expect(html).toContain("Auto refresh interval");
     expect(html).toContain('data-settings-switch="quickPanelAutoRefresh"');
     for (const seconds of [15, 30, 60]) {
-      expect(html).toContain(`data-settings-option="quick-panel-refresh:${seconds}"`);
+      expect(html).toContain(`data-settings-option="quick-panel-refresh-interval:${seconds}s"`);
     }
     expect(html).toMatch(
-      /data-settings-option="quick-panel-refresh:30"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-settings-option="quick-panel-refresh:30"/,
+      /data-settings-option="quick-panel-refresh-interval:30s"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-settings-option="quick-panel-refresh-interval:30s"/,
     );
   });
 
@@ -62,8 +65,10 @@ describe("quick panel refresh settings form", () => {
         onSettingChange={() => {}}
       />,
     );
-    expect(html).toMatch(/data-settings-option="quick-panel-refresh:60"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/data-settings-option="quick-panel-refresh:15"[^>]*disabled/);
+    expect(html).toMatch(
+      /data-settings-option="quick-panel-refresh-interval:60s"[^>]*aria-pressed="true"/,
+    );
+    expect(html).toMatch(/data-settings-option="quick-panel-refresh-interval:15s"[^>]*disabled/);
   });
 
   it("writes the shell settings keys in the shell representation", () => {
@@ -96,10 +101,10 @@ describe("quick panel refresh settings form", () => {
     for (const locale of ["zh-CN", "zh-TW"]) {
       const strings = dict(locale);
       for (const key of [
-        "Automatic refresh",
-        "Refresh the quick panel while it is visible",
-        "Refresh interval",
-        "How often the quick panel reloads usage, quota and routing data",
+        "Auto refresh",
+        "Refresh the panel while it stays open",
+        "Auto refresh interval",
+        "How often the panel refreshes",
         "15 s",
         "30 s",
         "60 s",

@@ -71,6 +71,16 @@ describe("panel refresh wiring stays inside the narrow bridge", () => {
     expect(hook).not.toContain("getSettings");
   });
 
+  it("re-reads the shell answer on every reopen and after a settings save", () => {
+    const hook = read("src/panel/pages/quick-panel/useQuickPanelRefresh.ts");
+    // A reopen must pick up a preference changed in the main window while the
+    // panel was hidden, and a save must reach the already open panel window
+    expect(hook).toContain("QUICK_PANEL_SHOWN_EVENT");
+    expect(hook).toContain("QUICK_PANEL_REFRESH_SETTINGS_EVENT");
+    expect(hook).toContain("addEventListener(QUICK_PANEL_SHOWN_EVENT");
+    expect(hook).toContain("removeEventListener(QUICK_PANEL_SHOWN_EVENT");
+  });
+
   it("declares the extended answer on the bridge", () => {
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
     expect(bridge).toContain("QuickPanelTrayDefaults");

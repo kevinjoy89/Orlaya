@@ -19,6 +19,9 @@ import {
 /** Event the main window dispatches after saving a panel preference. */
 export const QUICK_PANEL_REFRESH_SETTINGS_EVENT = "orlaya:quick-panel-refresh-settings-changed";
 
+/** Event the shell dispatches whenever the reused window is shown again. */
+const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
+
 export interface QuickPanelRefreshOptions {
   /** Only read while the gateway session is ready */
   enabled: boolean;
@@ -76,10 +79,14 @@ export function useQuickPanelRefresh(options: QuickPanelRefreshOptions): QuickPa
         .then(adopt)
         .catch(() => {});
     };
+    // A save in the main window must reach the already open panel, and a
+    // reopen must pick up a preference changed while the panel was hidden
     target?.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+    target?.addEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
     return () => {
       active = false;
       target?.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+      target?.removeEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
     };
   }, [enabled, loadDefaults, eventTarget]);
 

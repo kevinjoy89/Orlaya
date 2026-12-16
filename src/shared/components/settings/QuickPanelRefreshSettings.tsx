@@ -32,9 +32,15 @@ export interface QuickPanelRefreshSettingsRowsProps {
   grouped?: boolean;
 }
 
-/** Interval options; labels are the bare seconds so no unit is ambiguous. */
+/**
+ * Interval options.
+ *
+ * The value is the shell representation ("15s"), so the segmented control and
+ * the shell settings file speak the same vocabulary; the label adds a space for
+ * readability.
+ */
 const INTERVAL_OPTIONS = QUICK_PANEL_REFRESH_INTERVALS.map((seconds) => ({
-  value: String(seconds),
+  value: `${seconds}s`,
   label: `${seconds} s`,
 }));
 
@@ -67,31 +73,25 @@ export function QuickPanelRefreshSettingsRows({
   });
   const rows = (
     <>
-      <Row
-        label="Automatic refresh"
-        hint="Refresh the quick panel while it is visible"
-      >
+      <Row label="Auto refresh" hint="Refresh the panel while it stays open">
         <Switch
           name="quickPanelAutoRefresh"
-          label="Automatic refresh"
+          label="Auto refresh"
           checked={normalized.autoRefresh}
           onChange={(next: boolean) => onSettingChange("quickPanelAutoRefresh", next)}
         />
       </Row>
-      <Row
-        label="Refresh interval"
-        hint="How often the quick panel reloads usage, quota and routing data"
-      >
+      <Row label="Auto refresh interval" hint="How often the panel refreshes">
         <Segmented
           options={INTERVAL_OPTIONS}
-          value={String(normalized.intervalSeconds)}
+          value={`${normalized.intervalSeconds}s`}
           onChange={(next: string) => {
             const seconds = normalizeQuickPanelRefreshInterval(next);
             if (seconds === null) return;
             // The shell stores the interval with its unit suffix
             onSettingChange("quickPanelRefreshInterval", `${seconds}s`);
           }}
-          group="quick-panel-refresh"
+          group="quick-panel-refresh-interval"
           disabled={!normalized.autoRefresh}
         />
       </Row>

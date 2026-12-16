@@ -24,6 +24,13 @@ pub const QUICK_PANEL_WINDOW: &str = "quick-panel";
 /// Gateway page served for the quick panel shell.
 pub const QUICK_PANEL_PAGE: &str = "/quick-panel";
 
+/// Settings section the quick panel's settings entry opens in the main window.
+///
+/// The value is a contract with the panel: `ShellSettingsModal::SECTIONS`
+/// registers the same key, and `shell:open-settings` carries it as
+/// `{"section": "tray"}`.
+pub const QUICK_PANEL_SETTINGS_SECTION: &str = "tray";
+
 /// Evaluation that wakes the quick panel page after the window is revealed.
 const SHOWN_EVAL: &str =
     "window.dispatchEvent(new Event('orlaya:quick-panel-shown'))";
@@ -576,10 +583,17 @@ pub fn main_window_path_for(target: &str) -> Option<&'static str> {
 /// Hide the panel and bring the main window forward. Page targets navigate the
 /// main window to the matching dashboard page; settings opens the existing
 /// settings modal through its normal shell entry point.
+///
+/// The settings entry collapses an unpinned panel but keeps a pinned one on
+/// screen: pinning means "stay visible while I work elsewhere", so opening the
+/// main window must not contradict it. The other targets always collapse the
+/// panel because they navigate the main window away from the current view.
 pub(super) fn open_main(app: &AppHandle, target: &str) -> Result<(), String> {
     if target == "settings" {
-        hide(app);
-        super::commands::open_settings(app, None);
+        if !is_pinned(app) {
+            hide(app);
+        }
+        super::commands::open_settings(app, Some(QUICK_PANEL_SETTINGS_SECTION));
         return Ok(());
     }
     let path = main_window_path_for(target)
@@ -618,107 +632,33 @@ pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
 }
 
-/// Shell-side quick panel preferences served to the panel window.
-///
-/// These live in the desktop shell settings file next to the tray settings, so
-/// the panel and the menu bar read one copy. The panel window cannot invoke
-/// `shell_get_settings` (its ACL grants only the narrow panel commands), so the
-/// read-only `quick_panel_tray_defaults` command carries them instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PanelPreferences {
-    pub auto_refresh: bool,
-    pub refresh_interval: String,
-    pub default_page: String,
-    pub remember_page: bool,
-}
-
-/// Supported quick panel refresh interval steps; the panel converts them to
-/// milliseconds itself.
-const PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
-const PANEL_REFRESH_INTERVAL_DEFAULT: &str = "30s";
-const PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
-const PANEL_DEFAULT_PAGE_DEFAULT: &str = "overview";
-const PANEL_AUTO_REFRESH_DEFAULT: bool = true;
-const PANEL_REMEMBER_PAGE_DEFAULT: bool = false;
-
-/// Read the shell settings file as raw JSON for the panel preferences.
-///
-/// The panel preference keys are written by the main window's settings modal.
-/// Reading them from the raw document keeps this module independent from the
-/// typed `ShellSettings` struct, so the panel command does not have to be
-/// updated when the shell settings struct grows.
-fn shell_settings_raw(data_dir: &std::path::Path) -> serde_json::Value {
-    match std::fs::read_to_string(crate::settings::settings_path(data_dir)) {
-        Ok(text) => serde_json::from_str::<serde_json::Value>(&text).unwrap_or(serde_json::Value::Null),
-        Err(_) => serde_json::Value::Null,
-    }
-}
-
-/// Resolve the panel preferences from the raw shell settings document.
-///
-/// Absent, wrongly typed or out-of-range values fall back to the defaults one
-/// field at a time, matching how the shell settings normalize works.
-fn panel_preferences(raw: &serde_json::Value) -> PanelPreferences {
-    let map = raw.as_object();
-    let auto_refresh = map
-        .and_then(|m| m.get("quickPanelAutoRefresh"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(PANEL_AUTO_REFRESH_DEFAULT);
-    let refresh_interval = map
-        .and_then(|m| m.get("quickPanelRefreshInterval"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|value| PANEL_REFRESH_INTERVALS.contains(value))
-        .unwrap_or(PANEL_REFRESH_INTERVAL_DEFAULT)
-        .to_string();
-    let default_page = map
-        .and_then(|m| m.get("quickPanelDefaultPage"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|value| PANEL_DEFAULT_PAGES.contains(value))
-        .unwrap_or(PANEL_DEFAULT_PAGE_DEFAULT)
-        .to_string();
-    let remember_page = map
-        .and_then(|m| m.get("quickPanelRememberPage"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(PANEL_REMEMBER_PAGE_DEFAULT);
-    PanelPreferences {
-        auto_refresh,
-        refresh_interval,
-        default_page,
-        remember_page,
-    }
-}
-
 /// Shape the values the quick panel follows by default
-fn tray_defaults_value(
-    settings: &crate::settings::ShellSettings,
-    prefs: &PanelPreferences,
-) -> serde_json::Value {
+///
+/// The tray defaults and the panel preferences live in the same shell settings
+/// file, so one read-only answer carries both. The panel window cannot invoke
+/// `shell_get_settings` (its ACL grants only the narrow panel commands), which
+/// is why `quick_panel_tray_defaults` exists.
+fn tray_defaults_value(settings: &crate::settings::ShellSettings) -> serde_json::Value {
     serde_json::json!({
         "source": settings.tray_usage_source,
         "period": settings.tray_usage_period,
-        "autoRefresh": prefs.auto_refresh,
-        "refreshInterval": prefs.refresh_interval,
-        "defaultPage": prefs.default_page,
-        "rememberPage": prefs.remember_page,
+        "autoRefresh": settings.quick_panel_auto_refresh,
+        "refreshInterval": settings.quick_panel_refresh_interval,
+        "defaultPage": settings.quick_panel_default_page,
+        "rememberPage": settings.quick_panel_remember_page,
     })
 }
 
 /// Return the tray defaults and the panel preferences without exposing the rest
-/// of the shell settings; falls back to the defaults before a data dir exists
+/// of the shell settings; falls back to the setting defaults before a data dir
+/// exists
 #[tauri::command]
 pub fn quick_panel_tray_defaults(app: AppHandle) -> serde_json::Value {
-    let Ok(data_dir) = crate::gateway::resolve_data_dir(&app) else {
-        let defaults = PanelPreferences {
-            auto_refresh: PANEL_AUTO_REFRESH_DEFAULT,
-            refresh_interval: PANEL_REFRESH_INTERVAL_DEFAULT.to_string(),
-            default_page: PANEL_DEFAULT_PAGE_DEFAULT.to_string(),
-            remember_page: PANEL_REMEMBER_PAGE_DEFAULT,
-        };
-        return tray_defaults_value(&crate::settings::ShellSettings::default(), &defaults);
+    let settings = match crate::gateway::resolve_data_dir(&app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
     };
-    let settings = crate::settings::read(&data_dir);
-    let prefs = panel_preferences(&shell_settings_raw(&data_dir));
-    tray_defaults_value(&settings, &prefs)
+    tray_defaults_value(&settings)
 }
 
 /// Read the session-only pin flag.
@@ -1603,6 +1543,220 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
     });
 }
 
+/// Debug selftest driving the panel's settings entry through the real IPC
+/// command and the real `shell:open-settings` event.
+///
+/// It checks the three things the settings hand-off promises: an unpinned
+/// panel collapses, a pinned panel stays, and the main window receives
+/// `shell:open-settings` with `section=tray`. The section is observed from the
+/// main window itself (a listener written into the page fragment), not from
+/// Rust-side bookkeeping, so a broken event payload cannot pass.
+#[cfg(debug_assertions)]
+pub(super) fn run_settings_selftest(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        use std::time::{Duration, Instant};
+        let mut checks: Vec<(&'static str, bool, String)> = Vec::new();
+        let Some(main) = super::window::main_window(&app) else {
+            log::error!("[selftest][quick-panel-settings] FAIL main-window-missing");
+            log::info!("[selftest][quick-panel-settings] DONE passed=0 failed=1");
+            return;
+        };
+        let Some(port) = app.try_state::<crate::gateway::Gateway>().map(|gw| gw.port) else {
+            log::error!("[selftest][quick-panel-settings] FAIL gateway-missing");
+            log::info!("[selftest][quick-panel-settings] DONE passed=0 failed=1");
+            return;
+        };
+        SELFTEST_IGNORE_FOCUS_LOSS.store(true, std::sync::atomic::Ordering::SeqCst);
+        let panel = || window(&app);
+        let visible_now = || panel().map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false);
+        let main_visible = || main.is_visible().unwrap_or(false);
+        let wait_visible = |want: bool, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if visible_now() == want {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return visible_now() == want;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let wait_main_visible = |want: bool, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if main_visible() == want {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return main_visible() == want;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let main_fragment = || {
+            main.url()
+                .ok()
+                .and_then(|u| u.fragment().map(str::to_string))
+                .unwrap_or_default()
+        };
+        let wait_main_fragment = |needle: &str, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if main_fragment().contains(needle) {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return main_fragment().contains(needle);
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        let wait_panel_path = || -> bool {
+            let deadline = Instant::now() + Duration::from_millis(10000);
+            loop {
+                let ok = panel()
+                    .and_then(|w| w.url().ok())
+                    .map(|u| {
+                        u.host_str() == Some("127.0.0.1")
+                            && u.port() == Some(port)
+                            && u.path() == QUICK_PANEL_PAGE
+                    })
+                    .unwrap_or(false);
+                if ok || Instant::now() >= deadline {
+                    return ok;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        let panel_fragment = || {
+            panel()
+                .and_then(|w| w.url().ok())
+                .and_then(|u| u.fragment().map(str::to_string))
+                .unwrap_or_default()
+        };
+        let wait_panel_fragment = |needle: &str, ms: u64| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(ms);
+            loop {
+                if panel_fragment().contains(needle) {
+                    return true;
+                }
+                if Instant::now() >= deadline {
+                    return panel_fragment().contains(needle);
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        };
+        // Listen for `shell:open-settings` inside the main window and publish
+        // the received section through the page fragment. The shim already
+        // subscribes for the real UI; this probe is a second, independent
+        // observer of the same event.
+        let install_section_probe = || {
+            let script = "(function(){var i=window.__TAURI_INTERNALS__;if(!i||typeof i.invoke!=='function'){history.replaceState(null,'','#settings-section=no-ipc');return}var h=i.transformCallback(function(m){var p=(m&&m.payload)||{};var s=typeof p.section==='string'?p.section:'none';history.replaceState(null,'','#settings-section='+encodeURIComponent(s))});i.invoke('plugin:event|listen',{event:'shell:open-settings',target:{kind:'Any'},handler:h}).catch(function(){history.replaceState(null,'','#settings-section=listen-failed')})})()";
+            let _ = main.eval(script);
+        };
+        let clear_section_probe = || {
+            let _ = main.eval("history.replaceState(null,'','#settings-section=idle')");
+        };
+        // The real click path: the panel page invokes the narrow command.
+        let click_settings_entry = || {
+            if let Some(w) = panel() {
+                let _ = w.eval(
+                    "window.__TAURI_INTERNALS__.invoke('quick_panel_open_main',{target:'settings'}).catch(function(){history.replaceState(null,'','#settings=error')})",
+                );
+            }
+        };
+
+        // Warm the panel and wait for its page so the IPC command is available.
+        toggle_on_main(&app);
+        let shown = wait_visible(true, 2500);
+        let on_page = wait_panel_path();
+        let mut pin_control = false;
+        if shown && on_page {
+            std::thread::sleep(Duration::from_millis(600));
+            install_section_probe();
+            std::thread::sleep(Duration::from_millis(300));
+            // Probe readiness through the page DOM instead of sleeping longer.
+            let deadline = Instant::now() + Duration::from_millis(5000);
+            while Instant::now() < deadline {
+                if let Some(w) = panel() {
+                    let _ = w.eval(
+                        "(function(){var b=document.querySelector('[data-testid=\"qp-pin\"]');history.replaceState(null,'','#pin='+(b?'ready':'wait'))})()",
+                    );
+                }
+                if wait_panel_fragment("pin=ready", 200) {
+                    pin_control = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        checks.push((
+            "settings-entry-is-reachable",
+            shown && on_page && pin_control,
+            format!("shown={shown} on_page={on_page} pin_control={pin_control}"),
+        ));
+
+        // 1) Unpinned: opening settings collapses the panel, shows the main
+        //    window and lands the modal on the tray section.
+        set_pinned(&app, false);
+        clear_section_probe();
+        std::thread::sleep(Duration::from_millis(120));
+        click_settings_entry();
+        let panel_gone = wait_visible(false, 2500);
+        let main_shown = wait_main_visible(true, 2500);
+        let section = wait_main_fragment("settings-section=tray", 4000);
+        checks.push((
+            "unpinned-settings-entry-collapses-panel",
+            panel_gone && main_shown && section,
+            format!(
+                "panel_visible={} main_visible={} fragment={:?}",
+                visible_now(),
+                main_visible(),
+                main_fragment()
+            ),
+        ));
+
+        // 2) Pinned: the same entry keeps the panel on screen.
+        toggle_on_main(&app);
+        let shown_again = wait_visible(true, 2500);
+        let pinned = set_pinned(&app, true);
+        clear_section_probe();
+        std::thread::sleep(Duration::from_millis(120));
+        click_settings_entry();
+        let main_shown_pinned = wait_main_visible(true, 2500);
+        let section_pinned = wait_main_fragment("settings-section=tray", 4000);
+        // Give the focus-loss handler a chance to run before reading visibility.
+        std::thread::sleep(Duration::from_millis(250));
+        let still_visible = visible_now();
+        checks.push((
+            "pinned-settings-entry-keeps-panel",
+            shown_again && pinned && main_shown_pinned && section_pinned && still_visible,
+            format!(
+                "shown={shown_again} pinned={pinned} main_visible={} panel_visible={} fragment={:?}",
+                main_visible(),
+                still_visible,
+                main_fragment()
+            ),
+        ));
+
+        // Leave the shell in its normal session state for later scenarios.
+        set_pinned(&app, false);
+        SELFTEST_IGNORE_FOCUS_LOSS.store(false, std::sync::atomic::Ordering::SeqCst);
+        for (name, ok, detail) in &checks {
+            if *ok {
+                log::info!("[selftest][quick-panel-settings] PASS {name} {detail}");
+            } else {
+                log::error!("[selftest][quick-panel-settings] FAIL {name} {detail}");
+            }
+        }
+        let passed = checks.iter().filter(|(_, ok, _)| *ok).count();
+        let failed = checks.len() - passed;
+        log::info!("[selftest][quick-panel-settings] DONE passed={passed} failed={failed}");
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1767,9 +1921,8 @@ mod tests {
     #[test]
     fn tray_defaults_follow_the_shell_settings() {
         let mut settings = crate::settings::ShellSettings::default();
-        let prefs = panel_preferences(&serde_json::json!({}));
         assert_eq!(
-            tray_defaults_value(&settings, &prefs),
+            tray_defaults_value(&settings),
             serde_json::json!({
                 "source": "gateway",
                 "period": "day",
@@ -1781,70 +1934,25 @@ mod tests {
         );
         settings.tray_usage_source = "local".into();
         settings.tray_usage_period = "month".into();
+        settings.quick_panel_auto_refresh = false;
+        settings.quick_panel_refresh_interval = "15s".into();
+        settings.quick_panel_default_page = "quota".into();
+        settings.quick_panel_remember_page = true;
         assert_eq!(
-            tray_defaults_value(&settings, &prefs),
+            tray_defaults_value(&settings),
             serde_json::json!({
                 "source": "local",
                 "period": "month",
-                "autoRefresh": true,
-                "refreshInterval": "30s",
-                "defaultPage": "overview",
-                "rememberPage": false,
+                "autoRefresh": false,
+                "refreshInterval": "15s",
+                "defaultPage": "quota",
+                "rememberPage": true,
             })
         );
     }
 
     #[test]
-    fn panel_preferences_fall_back_to_defaults_for_unusable_values() {
-        // The panel preferences are shell settings written by the main window;
-        // an absent, wrongly typed or out-of-range value must resolve to the
-        // documented default instead of reaching the panel as-is
-        let empty = serde_json::json!({});
-        assert_eq!(
-            panel_preferences(&empty),
-            PanelPreferences {
-                auto_refresh: true,
-                refresh_interval: "30s".to_string(),
-                default_page: "overview".to_string(),
-                remember_page: false,
-            }
-        );
-
-        let invalid = serde_json::json!({
-            "quickPanelAutoRefresh": "yes",
-            "quickPanelRefreshInterval": "45s",
-            "quickPanelDefaultPage": "settings",
-            "quickPanelRememberPage": 1,
-        });
-        assert_eq!(
-            panel_preferences(&invalid),
-            PanelPreferences {
-                auto_refresh: true,
-                refresh_interval: "30s".to_string(),
-                default_page: "overview".to_string(),
-                remember_page: false,
-            }
-        );
-
-        let chosen = serde_json::json!({
-            "quickPanelAutoRefresh": false,
-            "quickPanelRefreshInterval": "60s",
-            "quickPanelDefaultPage": "quota",
-            "quickPanelRememberPage": true,
-        });
-        assert_eq!(
-            panel_preferences(&chosen),
-            PanelPreferences {
-                auto_refresh: false,
-                refresh_interval: "60s".to_string(),
-                default_page: "quota".to_string(),
-                remember_page: true,
-            }
-        );
-    }
-
-    #[test]
-    fn panel_preferences_read_the_shell_settings_file() {
+    fn panel_preferences_come_from_the_shell_settings_file() {
         // The read-only command must serve the same values the main window
         // wrote, without exposing any other shell setting
         let dir = std::env::temp_dir().join(format!("orlaya-qp-prefs-{}", std::process::id()));
@@ -1862,22 +1970,44 @@ mod tests {
         )
         .expect("write settings");
 
-        let prefs = panel_preferences(&shell_settings_raw(&dir));
-        assert_eq!(
-            prefs,
-            PanelPreferences {
-                auto_refresh: false,
-                refresh_interval: "15s".to_string(),
-                default_page: "routing".to_string(),
-                remember_page: true,
-            }
-        );
-        let value = tray_defaults_value(&crate::settings::read(&dir), &prefs);
+        let settings = crate::settings::read(&dir);
+        assert!(!settings.quick_panel_auto_refresh);
+        assert_eq!(settings.quick_panel_refresh_interval, "15s");
+        assert_eq!(settings.quick_panel_default_page, "routing");
+        assert!(settings.quick_panel_remember_page);
+
+        let value = tray_defaults_value(&settings);
         assert_eq!(value["autoRefresh"], serde_json::json!(false));
         assert_eq!(value["refreshInterval"], serde_json::json!("15s"));
         assert_eq!(value["defaultPage"], serde_json::json!("routing"));
         assert_eq!(value["rememberPage"], serde_json::json!(true));
         assert!(value.get("closeAction").is_none(), "no unrelated setting leaks");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn panel_preferences_fall_back_to_defaults_for_unusable_values() {
+        // The shell settings normalize already replaces an absent, wrongly typed
+        // or out-of-range value; the panel answer must show those defaults
+        let dir = std::env::temp_dir().join(format!("orlaya-qp-prefs-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            crate::settings::settings_path(&dir),
+            serde_json::json!({
+                "quickPanelAutoRefresh": "yes",
+                "quickPanelRefreshInterval": "45s",
+                "quickPanelDefaultPage": "settings",
+                "quickPanelRememberPage": 1,
+            })
+            .to_string(),
+        )
+        .expect("write settings");
+
+        let value = tray_defaults_value(&crate::settings::read(&dir));
+        assert_eq!(value["autoRefresh"], serde_json::json!(true));
+        assert_eq!(value["refreshInterval"], serde_json::json!("30s"));
+        assert_eq!(value["defaultPage"], serde_json::json!("overview"));
+        assert_eq!(value["rememberPage"], serde_json::json!(false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1892,6 +2022,41 @@ mod tests {
         assert_eq!(main_window_path_for("../etc/passwd"), None);
         assert_eq!(main_window_path_for("https://evil.example/"), None);
         assert_eq!(main_window_path_for(""), None);
+    }
+
+    /// The quick panel settings entry must land on the dedicated tray section.
+    ///
+    /// A bare `open_settings(app, None)` would open the modal on whatever
+    /// section the user last visited, which hides the tray controls the panel
+    /// is pointing at. The section string is a contract shared with
+    /// `ShellSettingsModal::SECTIONS`, so it is guarded here as source text.
+    #[test]
+    fn quick_panel_settings_entry_targets_the_tray_section() {
+        let code = include_str!("quick_panel.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let start = code.find("pub(super) fn open_main(").expect("open_main definition");
+        let block = &code[start..];
+        let end = block.find("\n}\n").expect("end of open_main");
+        let body = &block[..end];
+        assert!(
+            body.contains("open_settings(app, Some(QUICK_PANEL_SETTINGS_SECTION))"),
+            "the quick panel settings entry must open the tray section: {body}"
+        );
+        assert!(
+            !body.contains("open_settings(app, None)"),
+            "the quick panel settings entry must not open the default section"
+        );
+        assert_eq!(
+            QUICK_PANEL_SETTINGS_SECTION, "tray",
+            "the section name is a contract with the settings modal"
+        );
+        // An unpinned panel collapses on the hand-off; a pinned one stays.
+        assert!(
+            body.contains("if !is_pinned(app)"),
+            "only an unpinned panel may collapse when settings opens: {body}"
+        );
     }
 
     #[test]

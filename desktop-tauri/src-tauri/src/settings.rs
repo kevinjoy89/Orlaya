@@ -52,6 +52,28 @@ pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
 pub const TRAY_USAGE_SOURCES: [&str; 2] = ["gateway", "local"];
 pub const DEFAULT_TRAY_USAGE_SOURCE: &str = "gateway";
 
+/// Tray left-click action, the persisted key behind "restore single-click to
+/// the main window".
+///   quickPanel - toggle the quick panel (default, the existing behaviour);
+///   mainWindow - open the main window directly
+pub const TRAY_LEFT_CLICK_ACTIONS: [&str; 2] = ["quickPanel", "mainWindow"];
+pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
+
+/// Page the quick panel opens on; values match the panel's section keys.
+pub const QUICK_PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
+pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
+
+/// Quick panel auto-refresh interval steps; the page converts them to
+/// milliseconds itself.
+pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
+pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
+
+/// Quick panel preference defaults. Kept as constants so "auto-refresh on,
+/// page not remembered" is expressed once; both `Default` and `normalize`
+/// read them.
+pub const DEFAULT_QUICK_PANEL_REMEMBER_PAGE: bool = false;
+pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
     #[serde(rename = "closeAction")]
@@ -83,6 +105,21 @@ pub struct ShellSettings {
     /// 上报网关聚合，ADR-0012）。
     #[serde(rename = "agentUsageEnabled")]
     pub agent_usage_enabled: bool,
+    /// Tray left-click action: quickPanel/mainWindow.
+    #[serde(rename = "trayLeftClickAction")]
+    pub tray_left_click_action: String,
+    /// Quick panel page to open on: overview/quota/usage/routing.
+    #[serde(rename = "quickPanelDefaultPage")]
+    pub quick_panel_default_page: String,
+    /// Whether to reopen the last quick panel page (default false).
+    #[serde(rename = "quickPanelRememberPage")]
+    pub quick_panel_remember_page: bool,
+    /// Whether the quick panel refreshes itself (default true).
+    #[serde(rename = "quickPanelAutoRefresh")]
+    pub quick_panel_auto_refresh: bool,
+    /// Quick panel auto-refresh interval: 15s/30s/60s.
+    #[serde(rename = "quickPanelRefreshInterval")]
+    pub quick_panel_refresh_interval: String,
 }
 
 impl Default for ShellSettings {
@@ -99,8 +136,33 @@ impl Default for ShellSettings {
             tray_usage_interval: DEFAULT_TRAY_USAGE_INTERVAL.to_string(),
             tray_usage_source: DEFAULT_TRAY_USAGE_SOURCE.to_string(),
             agent_usage_enabled: true,
+            tray_left_click_action: DEFAULT_TRAY_LEFT_CLICK_ACTION.to_string(),
+            quick_panel_default_page: DEFAULT_QUICK_PANEL_DEFAULT_PAGE.to_string(),
+            quick_panel_remember_page: DEFAULT_QUICK_PANEL_REMEMBER_PAGE,
+            quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
+            quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
         }
     }
+}
+
+/// Validate one enumerated setting: illegal or missing values fall back to
+/// `default`.
+///
+/// The helper exists so a new enum key needs one constant and one call instead
+/// of repeating read-string / filter-against-allow-list / fall-back / to_string
+/// every time.
+fn enum_value(map: &serde_json::Map<String, Value>, key: &str, allowed: &[&str], default: &str) -> String {
+    map.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| allowed.contains(s))
+        .unwrap_or(default)
+        .to_string()
+}
+
+/// Validate one boolean setting: illegal or missing values fall back to
+/// `default`.
+fn bool_value(map: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
+    map.get(key).and_then(Value::as_bool).unwrap_or(default)
 }
 
 pub fn settings_path(data_dir: &Path) -> PathBuf {
@@ -176,6 +238,34 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .get("agentUsageEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(base.agent_usage_enabled),
+        tray_left_click_action: enum_value(
+            map,
+            "trayLeftClickAction",
+            &TRAY_LEFT_CLICK_ACTIONS,
+            DEFAULT_TRAY_LEFT_CLICK_ACTION,
+        ),
+        quick_panel_default_page: enum_value(
+            map,
+            "quickPanelDefaultPage",
+            &QUICK_PANEL_DEFAULT_PAGES,
+            DEFAULT_QUICK_PANEL_DEFAULT_PAGE,
+        ),
+        quick_panel_remember_page: bool_value(
+            map,
+            "quickPanelRememberPage",
+            base.quick_panel_remember_page,
+        ),
+        quick_panel_auto_refresh: bool_value(
+            map,
+            "quickPanelAutoRefresh",
+            base.quick_panel_auto_refresh,
+        ),
+        quick_panel_refresh_interval: enum_value(
+            map,
+            "quickPanelRefreshInterval",
+            &QUICK_PANEL_REFRESH_INTERVALS,
+            DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
+        ),
     }
 }
 

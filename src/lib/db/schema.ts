@@ -6,7 +6,8 @@
 // 4: agent-usage 历史重放去重（migration 003，删除重复事件前先做一次安全备份）
 // 5: add covering index (timestamp, status) on requestDetails for period error counts
 // 6: persist usage pricing snapshots and request detail links
-export const SCHEMA_VERSION = 6;
+// 7: add finalized routing outcome counts for the quick panel routing page
+export const SCHEMA_VERSION = 7;
 
 export const PRAGMA_SQL = `
 -- 必须排在 journal_mode 之前：库里已有内容或已切到 WAL 后，auto_vacuum 的设置会被忽略
@@ -172,6 +173,14 @@ export const TABLES = {
       dateKey: "TEXT PRIMARY KEY",
       data: "TEXT NOT NULL",
     },
+  },
+  routingOutcomes: {
+    columns: {
+      id: "INTEGER PRIMARY KEY AUTOINCREMENT",
+      timestamp: "TEXT NOT NULL",
+      ok: "INTEGER NOT NULL DEFAULT 0",
+    },
+    indexes: ["CREATE INDEX IF NOT EXISTS idx_ro_ts ON routingOutcomes(timestamp)"],
   },
   requestDetails: {
     columns: {

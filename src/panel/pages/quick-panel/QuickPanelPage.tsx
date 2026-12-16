@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
+import { CostSection } from "./cost/CostSection";
+import { UsageCostPanel } from "./cost/UsageCostPanel";
+import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
@@ -32,6 +35,13 @@ export function QuickPanelPage() {
   const overview = useUsageOverview({
     enabled: state.status === "ready",
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
+  });
+  // The cost summary follows the overview selection so the reference cost
+  // headline always describes the records the token totals describe
+  const cost = useUsageCost({
+    enabled: state.status === "ready",
+    source: overview.state.source,
+    period: overview.state.period,
   });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
   // The overview ranks the same sanitized aggregate the usage page renders, so
@@ -147,6 +157,9 @@ export function QuickPanelPage() {
           onRetry={() => void overview.retry()}
           onOpenUsage={openUsage}
           slots={{
+            cost: (
+              <CostSection locale={locale} variant="overview" state={cost.state} />
+            ),
             ranking: (
               <UsageTopModels
                 locale={locale}
@@ -157,15 +170,23 @@ export function QuickPanelPage() {
           }}
         />
       ) : activeTab === "usage" ? (
-        <UsagePage
-          locale={locale}
-          active={activeTab === "usage"}
-          visible={panelVisible}
-          sessionStatus={state.status}
-          source={overview.state.source}
-          period={overview.state.period}
-          onOpenMain={openMain}
-        />
+        <>
+          <UsagePage
+            locale={locale}
+            active={activeTab === "usage"}
+            visible={panelVisible}
+            sessionStatus={state.status}
+            source={overview.state.source}
+            period={overview.state.period}
+            onOpenMain={openMain}
+          />
+          <UsageCostPanel
+            locale={locale}
+            source={overview.state.source}
+            period={overview.state.period}
+            state={cost.state}
+          />
+        </>
       ) : activeTab === "quota" ? (
         <QuotaSection
           locale={locale}

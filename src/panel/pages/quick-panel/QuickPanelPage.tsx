@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
@@ -6,6 +6,10 @@ import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import { clearQuickPanelQuotaCache } from "./quota/runtime";
 import { RoutingPage } from "./RoutingPage";
+import { QuotaReminders } from "./watchlist/QuotaReminders";
+import { buildOverviewReminders } from "./watchlist/reminders";
+import { readWatchSnapshot } from "./watchlist/snapshot";
+import { readWatchlist } from "./watchlist/storage";
 import { quickPanelBridge } from "./bridge";
 import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
@@ -34,6 +38,10 @@ export function QuickPanelPage() {
   const [panelVisible, setPanelVisible] = useState(
     () => typeof document === "undefined" || document.visibilityState !== "hidden",
   );
+  // The overview reads the quota snapshot the quota tab publishes, so showing
+  // reminders never adds a provider query of its own
+  const [watchSnapshot, setWatchSnapshot] = useState(() => readWatchSnapshot());
+  const [watchStars, setWatchStars] = useState<string[]>([]);
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
@@ -89,6 +97,32 @@ export function QuickPanelPage() {
   }, [state.status]);
 
   const openUsage = useCallback(() => openMain("usage"), [openMain]);
+  const openQuota = useCallback(() => changeTab("quota"), [changeTab]);
+
+  // Reload the shared stars and the published snapshot whenever the panel is
+  // shown again, and whenever the quota tab finishes a refresh
+  useEffect(() => {
+    let alive = true;
+    const syncWatchlist = () => {
+      void readWatchlist().then((stars) => {
+        if (alive) setWatchStars(stars);
+      });
+      setWatchSnapshot(readWatchSnapshot());
+    };
+    syncWatchlist();
+    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
+    window.addEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
+    return () => {
+      alive = false;
+      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
+      window.removeEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
+    };
+  }, []);
+
+  const reminders = useMemo(
+    () => buildOverviewReminders(watchSnapshot, watchStars),
+    [watchSnapshot, watchStars],
+  );
 
   // One refresh gesture reloads the session, the overview store and the quota
   // section so the whole panel reflects the same moment
@@ -124,6 +158,17 @@ export function QuickPanelPage() {
           onSelectPeriod={overview.selectPeriod}
           onRetry={() => void overview.retry()}
           onOpenUsage={openUsage}
+          slots={{
+            reminders: (
+              <QuotaReminders
+                locale={locale}
+                items={watchSnapshot}
+                stars={watchStars}
+                reminders={reminders}
+                onOpenQuota={openQuota}
+              />
+            ),
+          }}
         />
       ) : activeTab === "quota" ? (
         <QuotaSection

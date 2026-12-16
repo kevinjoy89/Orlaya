@@ -4,6 +4,14 @@ import { CostSection } from "./cost/CostSection";
 import { UsageCostPanel } from "./cost/UsageCostPanel";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
+import { AlertHints } from "./alerts/AlertHints";
+import { createAlertNotifier } from "./alerts/alertNotifier";
+import {
+  ROUTING_ALERTS_EVENT,
+  clearRoutingAlerts,
+  readRoutingAlerts,
+  type RoutingAlertsSnapshot,
+} from "./alerts/routingPublish";
 import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
@@ -13,13 +21,15 @@ import { QuotaReminders } from "./watchlist/QuotaReminders";
 import { buildOverviewReminders } from "./watchlist/reminders";
 import { readWatchSnapshot } from "./watchlist/snapshot";
 import { readWatchlist } from "./watchlist/storage";
+import { resolveWatchScope, type WatchlistItem } from "./watchlist/model";
+import type { QuotaLevel } from "./quota/model";
 import { quickPanelBridge } from "./bridge";
 import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
-import { useQuickPanelRefresh } from "./useQuickPanelRefresh";
+import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
 import { UsagePage } from "./usage/UsagePage";
 import { UsageTopModels } from "./usage/UsageTopModels";
@@ -80,6 +90,14 @@ export function QuickPanelPage() {
   // reminders never adds a provider query of its own
   const [watchSnapshot, setWatchSnapshot] = useState(() => readWatchSnapshot());
   const [watchStars, setWatchStars] = useState<string[]>([]);
+  // The notifier owns its escalation memory for the lifetime of this window, so
+  // a rerender never replays a notification the user already saw
+  const [notifier] = useState(() => createAlertNotifier());
+  // The routing failure counters are only known once the routing tab has been
+  // opened; they stay null until then so the panel never invents a failure
+  const [routingAlerts, setRoutingAlerts] = useState<RoutingAlertsSnapshot | null>(() =>
+    readRoutingAlerts(),
+  );
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
@@ -159,6 +177,27 @@ export function QuickPanelPage() {
     if (state.status === "locked") clearQuickPanelQuotaCache();
   }, [state.status]);
 
+  // The routing tab publishes its counters while it is open; the hints read the
+  // last published value so enabling notifications never starts a second
+  // routing collection of its own
+  useEffect(() => {
+    const sync = () => setRoutingAlerts(readRoutingAlerts());
+    window.addEventListener(ROUTING_ALERTS_EVENT, sync);
+    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, sync);
+    return () => {
+      window.removeEventListener(ROUTING_ALERTS_EVENT, sync);
+      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, sync);
+    };
+  }, []);
+
+  // A locked session must not keep showing the failure summary of the previous
+  // account, and the hints must not either
+  useEffect(() => {
+    if (state.status !== "locked") return;
+    clearRoutingAlerts();
+    setRoutingAlerts(null);
+  }, [state.status]);
+
   useEffect(() => {
     if (state.status !== "ready") {
       topModelsStore.clear();
@@ -207,6 +246,44 @@ export function QuickPanelPage() {
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
   }, [refresh, overview, topModelsStore]);
 
+  // Fold each observation into the notifier once per render of the inputs; the
+  // notifier itself is idempotent, so a repeated render cannot repeat a send
+  // The quota hint must describe the same scope the reminder block describes, so
+  // the worst level is reduced from the watched projects rather than from every
+  // known project
+  const quotaWorstLevel = useMemo<QuotaLevel>(() => {
+    const watched = resolveWatchScope(watchSnapshot as WatchlistItem[], watchStars).watched;
+    const order: QuotaLevel[] = ["depleted", "tight", "auth", "attention", "normal"];
+    for (const level of order) {
+      if (watched.some((item) => item.level === level)) return level;
+    }
+    return "unknown";
+  }, [watchSnapshot, watchStars]);
+  const alertInputs = {
+    sessionStatus: state.status,
+    refreshError: overview.state.error && overview.state.summary !== null,
+    routing: routingAlerts ?? { failureCount: 0, successRate: 1, totalCount: 0 },
+    quota: {
+      worstLevel: quotaWorstLevel,
+      watchedCount: reminders.watchedCount,
+    },
+  } as const;
+  useEffect(() => {
+    void notifier.observe(alertInputs);
+  }, [notifier, alertInputs.sessionStatus, alertInputs.refreshError, quotaWorstLevel, reminders.watchedCount, routingAlerts]);
+
+  // The switch is written by the main window; this window cannot see that
+  // write, so the shared settings event tells it to re-read the preference
+  useEffect(() => {
+    const reload = () => notifier.reloadPreference();
+    window.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+    return () => {
+      window.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
+      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+    };
+  }, [notifier]);
+
   const port = typeof window !== "undefined" ? Number(window.location.port) || undefined : undefined;
 
   return (
@@ -228,6 +305,22 @@ export function QuickPanelPage() {
       refreshing={overview.state.refreshing}
       refreshError={overview.state.error && overview.state.summary !== null}
     >
+      {/* The anomaly hints sit above the page content so a problem is visible
+          without scrolling, and each one carries its own recovery entry */}
+      <AlertHints
+        locale={locale}
+        sessionStatus={state.status}
+        refreshError={alertInputs.refreshError}
+        routing={alertInputs.routing}
+        quota={{
+          worstLevel: quotaWorstLevel,
+          watchedCount: reminders.watchedCount,
+          worstPercent: reminders.lowest.percent,
+        }}
+        onOpenMain={() => openMain("dashboard")}
+        onOpenQuota={openQuota}
+        onRefresh={handleRefresh}
+      />
       {activeTab === "overview" ? (
         <OverviewPage
           locale={locale}

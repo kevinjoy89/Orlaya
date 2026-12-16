@@ -1854,7 +1854,10 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        assert_eq!(block.matches(".permission(").count(), 8, "seven narrow panel permissions plus the read-only local quota snapshot");
+        // Seven narrow panel permissions, the read-only local quota snapshot and
+        // the three anomaly-notification commands (read preference, ask for the
+        // OS permission, report one observation)
+        assert_eq!(block.matches(".permission(").count(), 11, "the panel permission set is a closed list");
         for allowed in [
             "\"allow-quick-panel-hide\"",
             "\"allow-quick-panel-open-main\"",
@@ -1864,6 +1867,9 @@ mod tests {
             "\"allow-quick-panel-start-drag\"",
             "\"allow-quick-panel-set-content-height\"",
             "\"allow-local-agent-quota-snapshot\"",
+            "\"allow-quick-panel-notify-preference\"",
+            "\"allow-quick-panel-notify-request-permission\"",
+            "\"allow-quick-panel-notify-alert\"",
         ] {
             assert!(block.contains(allowed), "quick panel needs {allowed}");
         }

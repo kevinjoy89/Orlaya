@@ -46,10 +46,12 @@ fn tmp(name: &str) -> std::path::PathBuf {
 /// `trayUsageEnabled`.
 /// 17 -> 18 adds the global quick panel shortcut `quickPanelShortcut` (empty
 /// string = unbound, which is the default).
+/// 18 -> 20 adds the anomaly notification switch `quickPanelNotifications`
+/// (default off) and the prompt record `quickPanelNotifyPermissionAsked`.
 /// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
 /// 那三个是**载荷**字段，不落盘。
 #[test]
-fn js_case_02_default_shape_is_exactly_the_eighteen_known_keys() {
+fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
     let value = serde_json::to_value(ShellSettings::default()).unwrap();
     let map = value.as_object().expect("设置必须是 JSON 对象");
     let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
@@ -66,6 +68,8 @@ fn js_case_02_default_shape_is_exactly_the_eighteen_known_keys() {
             "locale",
             "quickPanelAutoRefresh",
             "quickPanelDefaultPage",
+            "quickPanelNotifications",
+            "quickPanelNotifyPermissionAsked",
             "quickPanelRefreshInterval",
             "quickPanelRememberPage",
             "quickPanelShortcut",
@@ -76,7 +80,7 @@ fn js_case_02_default_shape_is_exactly_the_eighteen_known_keys() {
             "trayUsagePeriod",
             "trayUsageSource"
         ],
-        "the key set must be exactly these 18 (an extra key is unregistered; a missing one reads as undefined in the panel)"
+        "the key set must be exactly these 20 (an extra key is unregistered; a missing one reads as undefined in the panel)"
     );
     assert_eq!(map["closeAction"], json!("dock"));
     assert_eq!(map["checkUpdates"], json!(true));
@@ -107,6 +111,16 @@ fn js_case_02_default_shape_is_exactly_the_eighteen_known_keys() {
         map["quickPanelShortcut"],
         json!(""),
         "the global shortcut starts unbound"
+    );
+    assert_eq!(
+        map["quickPanelNotifications"],
+        json!(false),
+        "OS notifications stay off until the user turns them on"
+    );
+    assert_eq!(
+        map["quickPanelNotifyPermissionAsked"],
+        json!(false),
+        "a fresh install has never shown the permission prompt"
     );
 }
 
@@ -495,4 +509,60 @@ fn fresh_install_stays_icon_only() {
     assert_eq!(settings.tray_metric, "icon");
     assert!(!settings.tray_usage_enabled);
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Quick panel notification preference: the switch and the permission flag.
+///
+/// Notifications default to off, which is what makes "no OS notification before
+/// the user asks for one" a property of the defaults rather than of every call
+/// site. `quickPanelNotifyPermissionAsked` records that the OS permission prompt
+/// has already been shown, so a denial is not re-prompted on every launch -
+/// macOS ignores repeat prompts, and asking again would look like a no-op.
+#[test]
+fn quick_panel_notification_keys_default_off_and_roundtrip() {
+    let defaults = normalize(&json!({}));
+    assert!(
+        !defaults.quick_panel_notifications,
+        "notifications must stay off until the user turns them on"
+    );
+    assert!(
+        !defaults.quick_panel_notify_permission_asked,
+        "a fresh install has never prompted for the permission"
+    );
+
+    // Only an explicit boolean true turns the switch on
+    for bad in [json!("yes"), json!(1), json!(null), json!([])] {
+        assert!(
+            !normalize(&json!({ "quickPanelNotifications": bad })).quick_panel_notifications,
+            "quickPanelNotifications={bad} must fall back to off"
+        );
+    }
+    assert!(
+        normalize(&json!({ "quickPanelNotifications": true })).quick_panel_notifications,
+        "an explicit true must be honoured"
+    );
+
+    let d = tmp("quick-panel-notifications-roundtrip");
+    write(&d, json!({
+        "quickPanelNotifications": true,
+        "quickPanelNotifyPermissionAsked": true,
+    }));
+    let back = read(&d);
+    assert!(back.quick_panel_notifications);
+    assert!(back.quick_panel_notify_permission_asked);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The notification preference must be writable from the panel and the
+/// permission flag must not be: only the shell knows whether it prompted.
+#[test]
+fn quick_panel_notification_writable_keys_are_exactly_the_user_switch() {
+    assert!(
+        super::commands::is_writable_setting_key("quickPanelNotifications"),
+        "the settings switch must be writable from the panel"
+    );
+    assert!(
+        !super::commands::is_writable_setting_key("quickPanelNotifyPermissionAsked"),
+        "the prompt record is shell state and must not be renderer-writable"
+    );
 }

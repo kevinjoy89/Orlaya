@@ -54,7 +54,22 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "quickPanelAutoRefresh",
     "quickPanelRefreshInterval",
     "quickPanelShortcut",
+    // The notification switch is a user preference. The prompt record
+    // (`quickPanelNotifyPermissionAsked`) is deliberately absent: only the
+    // shell knows whether it has shown the OS permission prompt.
+    "quickPanelNotifications",
 ];
+
+/// Whether the panel may write this settings key.
+///
+/// Exposed so the contract tests can assert both directions of the allow-list
+/// without duplicating it.
+///
+/// @param key Settings key the panel wants to write
+/// @return True when the key is renderer-writable
+pub fn is_writable_setting_key(key: &str) -> bool {
+    WRITABLE_SETTING_KEYS.contains(&key)
+}
 
 /// 设置写入：`launchAtLogin` 写系统登录项，其余键写 `<dataDir>/shell-settings.json`，
 /// 返回写入后的完整设置（对齐 `main.js:686-698`）。
@@ -75,7 +90,7 @@ pub async fn shell_set_settings(
     let is_shortcut = key == "quickPanelShortcut";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;
-    } else if !WRITABLE_SETTING_KEYS.contains(&key.as_str()) {
+    } else if !is_writable_setting_key(&key) {
         // Unknown keys are rejected: the updater cache (lastCheckAt /
         // lastCheckResult) and friends may only be written by the shell.
         return Err(format!("Unsupported settings key: {key}"));
@@ -178,6 +193,16 @@ pub fn settings_payload(app: &AppHandle) -> Result<Value, String> {
         map.insert(
             "quickPanelShortcut".into(),
             Value::String(manager.canonical()),
+        );
+    }
+    // Live notification permission, so the settings section can show an honest
+    // "blocked" hint instead of a switch that looks on while the OS drops every
+    // notification. Payload-only: the value is the OS state, not a preference.
+    if let Some(state) = app.try_state::<super::notify::NotificationState>() {
+        let permission = state.0.permission();
+        map.insert(
+            "notifyPermission".into(),
+            serde_json::to_value(permission).unwrap_or(Value::Null),
         );
     }
     let app_version = app.package_info().version.to_string();
@@ -355,7 +380,13 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect();
-        let shell_only = ["lastCheckAt", "lastCheckResult"];
+        // The updater cache is shell-owned; the notification prompt record is
+        // shell state too, because only the shell knows whether it prompted
+        let shell_only = [
+            "lastCheckAt",
+            "lastCheckResult",
+            "quickPanelNotifyPermissionAsked",
+        ];
         for key in &persisted {
             if shell_only.contains(key) {
                 assert!(

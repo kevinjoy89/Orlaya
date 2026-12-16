@@ -68,6 +68,9 @@ describe("quick panel shell wiring", () => {
     const commands = [...bridge.matchAll(/invoke<[^>]*>\(\s*"([^"]+)"/g)].map((m) => m[1]);
     expect(commands.sort()).toEqual([
       "quick_panel_hide",
+      "quick_panel_notify_alert",
+      "quick_panel_notify_preference",
+      "quick_panel_notify_request_permission",
       "quick_panel_open_main",
       "quick_panel_pin_state",
       "quick_panel_set_content_height",
@@ -82,6 +85,10 @@ describe("quick panel shell wiring", () => {
     expect(bridge).toContain("QuickPanelTrayDefaults");
     expect(bridge).toContain("autoRefresh");
     expect(bridge).toContain("refreshInterval");
+    // The notification commands carry codes only: the panel never builds the
+    // copy that reaches the OS notification surface
+    expect(bridge).toContain("notifyAlert");
+    expect(bridge).toContain("notifyPreference");
   });
 
   it("pins, drags and reports its content height through new modules only", () => {

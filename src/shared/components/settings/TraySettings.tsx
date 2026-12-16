@@ -17,6 +17,7 @@ import {
   Switch,
 } from "./parts";
 import { QuickPanelRefreshSettingsRows } from "./QuickPanelRefreshSettings";
+import { QuickPanelNotifySettings, type NotifyPermissionState } from "./QuickPanelNotifySettings";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT } from "@/panel/pages/quick-panel/useQuickPanelRefresh";
 
 /** 壳层设置快照里本段关心的字段 */
@@ -38,6 +39,10 @@ export interface TraySettingsShell {
   platform?: string;
   /** 本地会话采集开关（关闭时托盘本地数字恒为 0） */
   agentUsageEnabled?: boolean;
+  /** 系统通知开关（默认关闭，仅在状态升级时提醒） */
+  quickPanelNotifications?: boolean;
+  /** Live OS notification permission: granted / denied / unknown (payload field) */
+  notifyPermission?: string;
 }
 
 /** 壳层拒绝绑定后回传的错误：码用于查文案，message 用于排障 */
@@ -68,6 +73,7 @@ export const TRAY_GROUPS = [
   "metrics",
   "trayUsage",
   "quickPanel",
+  "notifications",
   "shortcuts",
 ] as const;
 
@@ -78,7 +84,7 @@ export const TRAY_GROUPS = [
  * （菜单栏指标渲染、系统通知权限），先放出可交互的假开关
  * 会让用户以为设置已经生效。实现时把它们并入 TRAY_GROUPS 并删掉这里的条目。
  */
-export const TRAY_RESERVED_GROUPS = ["notifications"] as const;
+export const TRAY_RESERVED_GROUPS: readonly string[] = [];
 
 // 只按下修饰键时 keydown 的 key 值；这些不算一次组合，避免录制过程中把
 // 「刚按住 Ctrl」当成一个绑定写出去
@@ -239,6 +245,14 @@ export default function TraySettings({
   // 当前生效的绑定。壳层只回传规范化后的值；写入失败时快照不变，
   // 输入框因此自然回显旧绑定，不需要前端另存一份「上次成功的值」。
   const shortcut = shell?.quickPanelShortcut ?? "";
+  // Only an explicit "denied" is a hint: an unknown state means the OS has not
+  // been asked yet, and a granted one needs no explanation
+  const notifyPermission: NotifyPermissionState =
+    shell?.notifyPermission === "denied"
+      ? "denied"
+      : shell?.notifyPermission === "granted"
+        ? "granted"
+        : "unknown";
 
   if (!trayAvailable) return null;
 
@@ -390,6 +404,14 @@ export default function TraySettings({
             onSettingChange={changeSetting}
           />
         </Group>
+
+        {/* 系统通知：默认关闭，开启后仅在状态升级时提醒。权限被拒时如实提示，
+            不做「开关看起来开着、系统却全丢掉」这种假象 */}
+        <QuickPanelNotifySettings
+          shell={{ quickPanelNotifications: shell?.quickPanelNotifications }}
+          onSettingChange={changeSetting}
+          permission={notifyPermission}
+        />
 
         {/* 全局快捷键：录制式输入。用户按下组合即写入，清除写空串 */}
         <Group>

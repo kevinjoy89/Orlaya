@@ -44,6 +44,9 @@ fn main() {
             "quick_panel_set_pinned",
             "quick_panel_start_drag",
             "quick_panel_set_content_height",
+            "quick_panel_notify_preference",
+            "quick_panel_notify_request_permission",
+            "quick_panel_notify_alert",
             // 测速引擎（speedtest 模块）
             "speedtest_run",
             "speedtest_abort",

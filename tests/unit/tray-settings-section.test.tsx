@@ -55,29 +55,23 @@ describe("菜单栏与托盘分段的导航位置", () => {
 });
 
 describe("后续工单的预留分区", () => {
-  it("本段的分区顺序固定，且预留分区不渲染任何控件", () => {
+  it("本段的分区顺序固定，且没有遗留的预留分区", () => {
     const groups = [...TRAY_GROUPS];
-    // metrics 与 shortcuts 都已并入实现分区，顺序固定为左键行为 → 菜单栏指标 →
-    // 托盘用量 → 快捷面板 → 全局快捷键，后来的工单不会打乱既有分区
+    // 所有分区都已实现，顺序固定为左键行为 → 菜单栏指标 → 托盘用量 → 快捷面板
+    // → 系统通知 → 全局快捷键，后来的工单不会打乱既有分区
     expect(groups).toEqual([
       "leftClick",
       "metrics",
       "trayUsage",
       "quickPanel",
+      "notifications",
       "shortcuts",
     ]);
-    // 预留分区只占位置：源码里不得出现它们的渲染块
-    for (const reserved of TRAY_RESERVED_GROUPS) {
-      expect(groups, `${reserved} 不应已并入实现分区`).not.toContain(reserved);
-    }
-    // notifications 是唯一还没交付的预留分区
-    expect([...TRAY_RESERVED_GROUPS]).toEqual(["notifications"]);
+    // 预留表已清空：每宣布过的分区都渲染了真实控件，不再有占位
+    expect([...TRAY_RESERVED_GROUPS]).toEqual([]);
+    // 系统通知分区渲染的是真实开关（写的是壳层设置键），不是占位文案
     const source = read("src/shared/components/settings/TraySettings.tsx");
-    // 占位不落成假开关：源码里没有以预留分区命名的 Row/Switch 文案
-    // metrics 与 shortcuts 都已实现，故都不在假开关清单里
-    for (const fake of ["System notification"]) {
-      expect(source, `不应提前实现 ${fake}`).not.toContain(fake);
-    }
+    expect(source).toContain("<QuickPanelNotifySettings");
   });
 
   it("托盘相关设置只在本段实现，UsageSettings 不再接收壳层设置", () => {

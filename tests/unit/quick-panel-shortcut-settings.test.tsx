@@ -53,16 +53,19 @@ function byAttr(nodes: any[], attr: string, value: string) {
 }
 
 describe("全局快捷键分区的位置", () => {
-  it("shortcuts 已并入实现分区，只有 notifications 仍是预留", () => {
-    // metrics 由菜单栏指标工单并入；本工单只追加 shortcuts，不改既有顺序
+  it("shortcuts 与 notifications 都已并入实现分区", () => {
+    // metrics 由菜单栏指标工单并入；shortcuts 由快捷键工单并入；notifications
+    // 由异常提醒工单并入。分区顺序固定，后来的工单不会打乱既有分区
     expect([...TRAY_GROUPS]).toEqual([
       "leftClick",
       "metrics",
       "trayUsage",
       "quickPanel",
+      "notifications",
       "shortcuts",
     ]);
-    expect([...TRAY_RESERVED_GROUPS]).toEqual(["notifications"]);
+    // Nothing is left reserved: every announced group now renders real controls
+    expect([...TRAY_RESERVED_GROUPS]).toEqual([]);
   });
 
   it("默认不绑定：空串表示未绑定，控件显示未绑定状态", () => {

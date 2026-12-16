@@ -130,6 +130,18 @@ function sanitizeHeaders(headers) {
   return sanitized;
 }
 
+/**
+ * Snapshot of request details that are still queued for persistence.
+ *
+ * The quick panel routing feed reads this so status and latency appear as soon
+ * as a request finishes instead of waiting for the next batch flush.
+ *
+ * @return A shallow copy of the buffered request detail records
+ */
+export function getBufferedRequestDetails(): Record<string, unknown>[] {
+  return writeBuffer.slice();
+}
+
 export const __test__ = {
   sanitizeHeaders,
   getWriteBuffer: () => writeBuffer,

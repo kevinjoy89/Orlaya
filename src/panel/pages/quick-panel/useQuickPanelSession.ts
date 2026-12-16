@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CACHE_IDENTITY_LOCKED } from "./refresh/cache";
 import {
   QUICK_PANEL_REFRESH_MS,
   nextRefreshDelay,
@@ -24,10 +25,15 @@ interface SessionOptions {
  */
 export function useQuickPanelSession(options: SessionOptions = {}): {
   state: QuickPanelSessionState;
+  /** Cache identity of the account the last successful probe observed */
+  identity: string;
   refresh: () => Promise<void>;
 } {
   const { probe = probeQuickPanel, report = reportQuickPanelState, intervalMs = QUICK_PANEL_REFRESH_MS } = options;
   const [state, setState] = useState<QuickPanelSessionState>({ status: "loading", data: null });
+  // Identity of the account the latest successful probe observed; the panel
+  // cache key includes it so one account never reuses another account's data
+  const [identity, setIdentity] = useState<string>(CACHE_IDENTITY_LOCKED);
   const inFlight = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
@@ -37,6 +43,7 @@ export function useQuickPanelSession(options: SessionOptions = {}): {
     const result = await probe(globalThis.fetch.bind(globalThis) as typeof fetch, controller.signal);
     if (controller.signal.aborted) return;
     setState((previous) => reduceQuickPanelState(previous, result));
+    setIdentity(result.identity ?? CACHE_IDENTITY_LOCKED);
     report(result.status);
   }, [probe, report]);
 
@@ -77,5 +84,5 @@ export function useQuickPanelSession(options: SessionOptions = {}): {
     };
   }, [refresh, intervalMs]);
 
-  return { state, refresh };
+  return { state, identity, refresh };
 }

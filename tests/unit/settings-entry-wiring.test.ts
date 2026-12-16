@@ -145,8 +145,15 @@ describe("设置入口直达菜单栏与托盘分组", () => {
       read("src/shared/components/settings/TraySettings.tsx"),
       read("src/shared/components/settings/GeneralSettings.tsx"),
     ].join("\n");
+    // Both the direct `onSettingChange?.("key", v)` call and a local wrapper
+    // named `changeSetting("key", v)` (used to broadcast a save to the open
+    // quick panel window) must be counted, otherwise a wrapped write silently
+    // drops out of this allow-list check
     const written = new Set(
-      [...sources.matchAll(/onSettingChange\??\.\(\s*"([A-Za-z]+)"/g)].map((m) => m[1]),
+      [
+        ...sources.matchAll(/onSettingChange\??\.\(\s*"([A-Za-z]+)"/g),
+        ...sources.matchAll(/\bchangeSetting\(\s*"([A-Za-z]+)"/g),
+      ].map((m) => m[1]),
     );
     expect(written.size).toBeGreaterThanOrEqual(9);
     const writable = new Set(

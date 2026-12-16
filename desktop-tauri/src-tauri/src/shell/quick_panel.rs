@@ -632,16 +632,26 @@ pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
 }
 
-/// Shape the tray data source and period the quick panel follows by default
+/// Shape the values the quick panel follows by default
+///
+/// The tray defaults and the panel preferences live in the same shell settings
+/// file, so one read-only answer carries both. The panel window cannot invoke
+/// `shell_get_settings` (its ACL grants only the narrow panel commands), which
+/// is why `quick_panel_tray_defaults` exists.
 fn tray_defaults_value(settings: &crate::settings::ShellSettings) -> serde_json::Value {
     serde_json::json!({
         "source": settings.tray_usage_source,
         "period": settings.tray_usage_period,
+        "autoRefresh": settings.quick_panel_auto_refresh,
+        "refreshInterval": settings.quick_panel_refresh_interval,
+        "defaultPage": settings.quick_panel_default_page,
+        "rememberPage": settings.quick_panel_remember_page,
     })
 }
 
-/// Return the tray data source and period without exposing the rest of the
-/// shell settings; falls back to the setting defaults before a data dir exists
+/// Return the tray defaults and the panel preferences without exposing the rest
+/// of the shell settings; falls back to the setting defaults before a data dir
+/// exists
 #[tauri::command]
 pub fn quick_panel_tray_defaults(app: AppHandle) -> serde_json::Value {
     let settings = match crate::gateway::resolve_data_dir(&app) {
@@ -1913,14 +1923,92 @@ mod tests {
         let mut settings = crate::settings::ShellSettings::default();
         assert_eq!(
             tray_defaults_value(&settings),
-            serde_json::json!({ "source": "gateway", "period": "day" })
+            serde_json::json!({
+                "source": "gateway",
+                "period": "day",
+                "autoRefresh": true,
+                "refreshInterval": "30s",
+                "defaultPage": "overview",
+                "rememberPage": false,
+            })
         );
         settings.tray_usage_source = "local".into();
         settings.tray_usage_period = "month".into();
+        settings.quick_panel_auto_refresh = false;
+        settings.quick_panel_refresh_interval = "15s".into();
+        settings.quick_panel_default_page = "quota".into();
+        settings.quick_panel_remember_page = true;
         assert_eq!(
             tray_defaults_value(&settings),
-            serde_json::json!({ "source": "local", "period": "month" })
+            serde_json::json!({
+                "source": "local",
+                "period": "month",
+                "autoRefresh": false,
+                "refreshInterval": "15s",
+                "defaultPage": "quota",
+                "rememberPage": true,
+            })
         );
+    }
+
+    #[test]
+    fn panel_preferences_come_from_the_shell_settings_file() {
+        // The read-only command must serve the same values the main window
+        // wrote, without exposing any other shell setting
+        let dir = std::env::temp_dir().join(format!("orlaya-qp-prefs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            crate::settings::settings_path(&dir),
+            serde_json::json!({
+                "quickPanelAutoRefresh": false,
+                "quickPanelRefreshInterval": "15s",
+                "quickPanelDefaultPage": "routing",
+                "quickPanelRememberPage": true,
+                "closeAction": "quit",
+            })
+            .to_string(),
+        )
+        .expect("write settings");
+
+        let settings = crate::settings::read(&dir);
+        assert!(!settings.quick_panel_auto_refresh);
+        assert_eq!(settings.quick_panel_refresh_interval, "15s");
+        assert_eq!(settings.quick_panel_default_page, "routing");
+        assert!(settings.quick_panel_remember_page);
+
+        let value = tray_defaults_value(&settings);
+        assert_eq!(value["autoRefresh"], serde_json::json!(false));
+        assert_eq!(value["refreshInterval"], serde_json::json!("15s"));
+        assert_eq!(value["defaultPage"], serde_json::json!("routing"));
+        assert_eq!(value["rememberPage"], serde_json::json!(true));
+        assert!(value.get("closeAction").is_none(), "no unrelated setting leaks");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn panel_preferences_fall_back_to_defaults_for_unusable_values() {
+        // The shell settings normalize already replaces an absent, wrongly typed
+        // or out-of-range value; the panel answer must show those defaults
+        let dir = std::env::temp_dir().join(format!("orlaya-qp-prefs-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            crate::settings::settings_path(&dir),
+            serde_json::json!({
+                "quickPanelAutoRefresh": "yes",
+                "quickPanelRefreshInterval": "45s",
+                "quickPanelDefaultPage": "settings",
+                "quickPanelRememberPage": 1,
+            })
+            .to_string(),
+        )
+        .expect("write settings");
+
+        let value = tray_defaults_value(&crate::settings::read(&dir));
+        assert_eq!(value["autoRefresh"], serde_json::json!(true));
+        assert_eq!(value["refreshInterval"], serde_json::json!("30s"));
+        assert_eq!(value["defaultPage"], serde_json::json!("overview"));
+        assert_eq!(value["rememberPage"], serde_json::json!(false));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

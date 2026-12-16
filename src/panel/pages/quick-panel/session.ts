@@ -5,11 +5,22 @@
 // the webview. Anything other than a confirmed session marks the panel as
 // locked or offline, and both states drop any cached panel data.
 
+import {
+  CACHE_IDENTITY_LOCKED,
+  cacheIdentityFromAuthStatus,
+} from "./refresh/cache";
+
 export type QuickPanelStatus = "loading" | "ready" | "offline" | "locked";
 export type QuickPanelProbeStatus = Exclude<QuickPanelStatus, "loading">;
 
 export interface QuickPanelProbeResult {
   status: QuickPanelProbeStatus;
+  /**
+   * Cache identity of the account the answer belongs to. Only a successful
+   * probe can name the account; a failed probe reports the locked identity so
+   * no cached data of an unknown account is reused.
+   */
+  identity: string;
 }
 
 export interface QuickPanelSessionState<TData = unknown> {
@@ -52,11 +63,12 @@ export async function probeQuickPanel(
       headers: { accept: "application/json" },
       signal,
     });
-    if (!response.ok) return { status: "offline" };
+    if (!response.ok) return { status: "offline", identity: CACHE_IDENTITY_LOCKED };
     const payload = await response.json();
-    return { status: classifyAuthStatus(payload) };
+    const status = classifyAuthStatus(payload);
+    return { status, identity: cacheIdentityFromAuthStatus(payload) };
   } catch {
-    return { status: "offline" };
+    return { status: "offline", identity: CACHE_IDENTITY_LOCKED };
   }
 }
 

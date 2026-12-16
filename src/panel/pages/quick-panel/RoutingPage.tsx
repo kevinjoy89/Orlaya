@@ -5,6 +5,7 @@ import type { QuickPanelLocale } from "./strings";
 import { RoutingView } from "./RoutingView";
 import { useQuickPanelRouting } from "./useQuickPanelRouting";
 import { copyRoutingAddress } from "./routingFormat";
+import { QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import type { RoutingFeedEnvironment } from "./routingFeed";
 import { RoutingTraceDetail } from "./RoutingTraceDetail";
 import "./routing.css";
@@ -51,6 +52,16 @@ export function RoutingPage({
   useEffect(() => {
     if (state.status === "locked") onUnauthorized?.();
   }, [state.status, onUnauthorized]);
+
+  // One manual refresh gesture reloads every data tab, so the routing tab also
+  // re-reads its summary instead of waiting for the next stream message
+  useEffect(() => {
+    const onRefresh = () => {
+      void refresh();
+    };
+    window.addEventListener(QUICK_PANEL_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(QUICK_PANEL_REFRESH_EVENT, onRefresh);
+  }, [refresh]);
 
   const handleCopy = useCallback(() => {
     const url = state.snapshot?.gateway.apiBaseUrl;

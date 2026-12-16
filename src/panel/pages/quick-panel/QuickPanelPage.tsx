@@ -19,6 +19,8 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
+import { useQuickPanelRefresh } from "./useQuickPanelRefresh";
+import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
 import { UsagePage } from "./usage/UsagePage";
 import { UsageTopModels } from "./usage/UsageTopModels";
 import { createUsageStore, fetchUsageSnapshot } from "./usage/usageStore";
@@ -35,10 +37,16 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
  */
 export function QuickPanelPage() {
   const locale = useQuickPanelLocale();
-  const { state, refresh } = useQuickPanelSession();
+  const { state, identity, refresh } = useQuickPanelSession();
+  // The refresh preference lives in the gateway settings row; the menu bar keeps
+  // its own tray interval in the desktop shell settings
+  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
   const overview = useUsageOverview({
     enabled: state.status === "ready",
+    sessionStatus: state.status,
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
+    intervalMs: refreshSettings.intervalMs,
+    identity,
   });
   // The cost summary follows the overview selection so the reference cost
   // headline always describes the records the token totals describe
@@ -47,7 +55,16 @@ export function QuickPanelPage() {
     source: overview.state.source,
     period: overview.state.period,
   });
-  const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
+  // The last page the user viewed in this run; remember mode restores it while
+  // default mode always returns to the configured page
+  const lastTabRef = useRef<QuickPanelTab | null>(null);
+  const [activeTab, setActiveTab] = useState<QuickPanelTab>(() =>
+    resolveInitialTab({
+      defaultPage: refreshSettings.defaultPage,
+      rememberPage: refreshSettings.rememberPage,
+      lastTab: null,
+    }),
+  );
   // The overview ranks the same sanitized aggregate the usage page renders, so
   // the top three models always agree with the usage ranking
   const [topModelsStore] = useState(() => createUsageStore({ fetchSummary: fetchUsageSnapshot }));
@@ -77,16 +94,41 @@ export function QuickPanelPage() {
   }, []);
 
   const changeTab = useCallback((tab: QuickPanelTab) => {
+    lastTabRef.current = tab;
     setActiveTab(tab);
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, []);
 
+  // The shell preference may arrive after the first paint (the read-only
+  // command is async), so adopt it once it is known instead of staying on the
+  // overview page. Only an untouched panel follows it; a tab the user already
+  // picked stays selected.
+  const initialPreferenceApplied = useRef(false);
+  useEffect(() => {
+    if (initialPreferenceApplied.current) return;
+    if (lastTabRef.current !== null) return;
+    initialPreferenceApplied.current = true;
+    setActiveTab(
+      resolveInitialTab({
+        defaultPage: refreshSettings.defaultPage,
+        rememberPage: refreshSettings.rememberPage,
+        lastTab: null,
+      }),
+    );
+  }, [refreshSettings.defaultPage, refreshSettings.rememberPage]);
+
   useEffect(() => {
     const onShown = () => {
       const main = mainRef.current;
-      // Reopening always starts at the top of the default page.
+      // Reopening starts at the top of the page the preferences ask for: the
+      // remembered page in remember mode, the configured default otherwise
       if (main) main.scrollTop = 0;
-      setActiveTab("overview");
+      const nextTab = resolveReopenTab({
+        defaultPage: refreshSettings.defaultPage,
+        rememberPage: refreshSettings.rememberPage,
+        currentTab: lastTabRef.current ?? activeTab,
+      });
+      setActiveTab(nextTab);
       setPanelVisible(true);
       // Pick up a locale changed from the main window while this window was hidden.
       void reloadTranslations();
@@ -111,7 +153,7 @@ export function QuickPanelPage() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [refresh, collapse]);
+  }, [refresh, collapse, refreshSettings.defaultPage, refreshSettings.rememberPage, activeTab]);
 
   useEffect(() => {
     if (state.status === "locked") clearQuickPanelQuotaCache();
@@ -156,7 +198,8 @@ export function QuickPanelPage() {
   );
 
   // One refresh gesture reloads the session, the overview store and the quota
-  // section so the whole panel reflects the same moment
+  // section so the whole panel reflects the same moment. Every tab merges the
+  // gesture into its own in-flight request instead of stacking a second one
   const handleRefresh = useCallback(() => {
     void refresh();
     void overview.refresh();
@@ -181,6 +224,9 @@ export function QuickPanelPage() {
       onTogglePin={togglePin}
       onHeaderPointerDown={onHeaderPointerDown}
       panelRef={panelRef}
+      updatedAt={overview.state.updatedAt}
+      refreshing={overview.state.refreshing}
+      refreshError={overview.state.error && overview.state.summary !== null}
     >
       {activeTab === "overview" ? (
         <OverviewPage

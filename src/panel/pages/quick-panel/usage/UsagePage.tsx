@@ -8,6 +8,7 @@ import type { OverviewPeriod, OverviewSource } from "../overview";
 import type { QuickPanelLocale, QuickPanelTarget } from "../strings";
 import type { QuickPanelStatus } from "../session";
 import { QUICK_PANEL_REFRESH_EVENT } from "../quota/events";
+import { resolveTabPolling } from "../refresh/tabPolling";
 import { UsageView } from "./UsageView";
 import {
   createUsageStore,
@@ -58,7 +59,7 @@ export function UsagePage({
     }),
   );
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const enabled = active && visible && sessionStatus === "ready";
+  const enabled = resolveTabPolling({ active, visible, sessionStatus });
   useEffect(() => {
     if (!enabled) {
       store.clear();

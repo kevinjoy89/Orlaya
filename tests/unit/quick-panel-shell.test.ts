@@ -51,7 +51,10 @@ describe("quick panel shell wiring", () => {
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
     expect(page).toContain("orlaya:quick-panel-shown");
     expect(page).toContain("main.scrollTop = 0");
-    expect(page).toContain('setActiveTab("overview")');
+    // The page a reopen restores comes from the shell preferences: the
+    // remembered page when remembering is on, the configured default otherwise
+    expect(page).toContain("resolveReopenTab");
+    expect(page).toContain("resolveInitialTab");
     expect(page).toContain('event.key !== "Escape"');
     expect(page).toContain("quickPanelBridge.hide()");
     const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
@@ -74,6 +77,11 @@ describe("quick panel shell wiring", () => {
     ]);
     expect(bridge).not.toContain("shell_get_settings");
     expect(bridge).not.toContain("shell_set_settings");
+    // The panel preferences arrive through the same read-only answer, because
+    // the panel ACL grants no settings command at all
+    expect(bridge).toContain("QuickPanelTrayDefaults");
+    expect(bridge).toContain("autoRefresh");
+    expect(bridge).toContain("refreshInterval");
   });
 
   it("pins, drags and reports its content height through new modules only", () => {

@@ -16,6 +16,8 @@ import {
   Segmented,
   Switch,
 } from "./parts";
+import { QuickPanelRefreshSettingsRows } from "./QuickPanelRefreshSettings";
+import { QUICK_PANEL_REFRESH_SETTINGS_EVENT } from "@/panel/pages/quick-panel/useQuickPanelRefresh";
 
 /** 壳层设置快照里本段关心的字段 */
 export interface TraySettingsShell {
@@ -108,13 +110,6 @@ const DEFAULT_PAGE_OPTIONS = [
   { value: "routing", label: "Routing" },
 ];
 
-// 快捷面板自动刷新间隔（与壳层 QUICK_PANEL_REFRESH_INTERVALS 一一对应）
-const PANEL_INTERVAL_OPTIONS = [
-  { value: "15s", label: "15s" },
-  { value: "30s", label: "30s" },
-  { value: "60s", label: "60s" },
-];
-
 /**
  * 菜单栏与托盘设置段
  *
@@ -123,7 +118,26 @@ const PANEL_INTERVAL_OPTIONS = [
  * @author wei
  * @since 2026-12-17
  */
-export default function TraySettings({ shell, onSettingChange, onManageQuota }: TraySettingsProps) {
+export default function TraySettings({
+  shell,
+  onSettingChange,
+  onManageQuota,
+}: TraySettingsProps) {
+  // A saved panel preference must reach an already open quick panel window,
+  // which cannot read the shell settings itself; it re-reads on this event
+  const changeSetting = (key: string, value: unknown) => {
+    const result = onSettingChange?.(key, value);
+    if (key.startsWith("quickPanel")) {
+      void Promise.resolve(result)
+        .catch(() => {})
+        .then(() => {
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_SETTINGS_EVENT));
+          }
+        });
+    }
+    return result;
+  };
   // 托盘设置只在壳内可用（浏览器形态下 window 桥不存在，本段由分段表 gate）
   const trayAvailable = Boolean(shell && onSettingChange);
   // 托盘数字仅 macOS 生效；platform 缺失（旧壳）时按可用渲染，避免前端比壳侧更早禁用
@@ -142,12 +156,6 @@ export default function TraySettings({ shell, onSettingChange, onManageQuota }: 
   const defaultPage = DEFAULT_PAGE_OPTIONS.some((o) => o.value === shell?.quickPanelDefaultPage)
     ? (shell?.quickPanelDefaultPage as string)
     : "overview";
-  // 间隔档位同理：旧壳可能存了已下线的值（如 5s），回落默认而不是留一个空选中
-  const refreshInterval = PANEL_INTERVAL_OPTIONS.some(
-    (o) => o.value === shell?.quickPanelRefreshInterval,
-  )
-    ? (shell?.quickPanelRefreshInterval as string)
-    : "30s";
 
   if (!trayAvailable) return null;
 
@@ -276,7 +284,7 @@ export default function TraySettings({ shell, onSettingChange, onManageQuota }: 
             <Segmented
               options={DEFAULT_PAGE_OPTIONS}
               value={defaultPage}
-              onChange={(v: string) => onSettingChange?.("quickPanelDefaultPage", v)}
+              onChange={(v: string) => changeSetting("quickPanelDefaultPage", v)}
               group="quick-panel-default-page"
             />
           </Row>
@@ -288,29 +296,16 @@ export default function TraySettings({ shell, onSettingChange, onManageQuota }: 
               name="quickPanelRememberPage"
               label="Remember last page"
               checked={shell?.quickPanelRememberPage === true}
-              onChange={(v: boolean) => onSettingChange?.("quickPanelRememberPage", v)}
+              onChange={(v: boolean) => changeSetting("quickPanelRememberPage", v)}
             />
           </Row>
-          <Row
-            label="Auto refresh"
-            hint="Refresh the panel while it stays open"
-          >
-            <Switch
-              name="quickPanelAutoRefresh"
-              label="Auto refresh"
-              checked={shell?.quickPanelAutoRefresh !== false}
-              onChange={(v: boolean) => onSettingChange?.("quickPanelAutoRefresh", v)}
-            />
-          </Row>
-          <Row label="Auto refresh interval" hint="How often the panel refreshes">
-            <Segmented
-              options={PANEL_INTERVAL_OPTIONS}
-              value={refreshInterval}
-              onChange={(v: string) => onSettingChange?.("quickPanelRefreshInterval", v)}
-              group="quick-panel-refresh-interval"
-              disabled={shell?.quickPanelAutoRefresh === false}
-            />
-          </Row>
+          {/* The auto refresh switch and the interval row live in the shared
+              block so the quick panel work owns one copy of those controls;
+              they stay inside this group to keep one "quick panel" card. */}
+          <QuickPanelRefreshSettingsRows
+            shell={shell}
+            onSettingChange={changeSetting}
+          />
         </Group>
       </SectionBody>
     </>

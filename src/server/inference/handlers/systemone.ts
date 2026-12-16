@@ -23,6 +23,7 @@ import { saveRequestUsage } from "@/lib/usageDb.js";
  * @param {Request} request
  */
 export async function handleSystemone(request) {
+  const requestStartTime = Date.now();
   let body;
   try {
     body = await request.json();
@@ -144,6 +145,7 @@ export async function handleSystemone(request) {
             total_tokens: (result as any).usage.prompt_tokens + (result as any).usage.completion_tokens,
           },
           status: "success",
+          durationMs: Date.now() - requestStartTime,
         }).catch(() => {});
       }
       return result.response;

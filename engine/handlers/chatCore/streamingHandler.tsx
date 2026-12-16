@@ -166,7 +166,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, requestRe
     });
 
     // Record stream usage silently because the completion summary is logged below
-    saveUsageStats({ requestRecorder, provider, model, tokens: finalTokens, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId: streamDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, label: "STREAM USAGE", silent: true });
+    saveUsageStats({ requestRecorder, provider, model, tokens: finalTokens, connectionId, apiKey, endpoint: clientRawRequest?.endpoint, requestDetailId: streamDetailId, clientTool, requestedModel: clientRawRequest?.body?.model, durationMs: latency.total, label: "STREAM USAGE", silent: true });
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage: finalTokens, latency }));
   };
 

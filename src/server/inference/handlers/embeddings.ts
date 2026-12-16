@@ -34,6 +34,7 @@ function exactEmbeddingUsage(raw) {
  * @param {Request} request
  */
 export async function handleEmbeddings(request) {
+  const requestStartTime = Date.now();
   let body;
   try {
     body = await request.json();
@@ -175,6 +176,7 @@ export async function handleEmbeddings(request) {
           endpoint: url.pathname,
           tokens: usage,
           status: "success",
+          durationMs: Date.now() - requestStartTime,
         }).catch(() => {});
       }
       return result.response;

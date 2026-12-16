@@ -3314,5 +3314,9 @@
   "15 s": "15 秒",
   "30 s": "30 秒",
   "60 s": "60 秒",
-  "The menu bar keeps its own refresh interval": "選單列保留獨立的重新整理間隔設定"
+  "The menu bar keeps its own refresh interval": "選單列保留獨立的重新整理間隔設定",
+  "Global shortcut": "全域快速鍵",
+  "Show or hide the quick panel from anywhere; needs at least one modifier": "隨時顯示或隱藏快速面板；至少需要一個修飾鍵",
+  "Not set": "未設定",
+  "Clear shortcut": "清除快速鍵"
 }

@@ -81,6 +81,38 @@ export const normalizeSectionKey = (key?: string) => {
 
 const NOOP_UNSUBSCRIBE = (_onStoreChange?: () => void) => () => {};
 
+/**
+ * 把壳层拒绝写入的异常还原成 `{ code, message }`。
+ *
+ * Tauri 的命令错误经 IPC 传回时是字符串，而快捷键失败带的是
+ * `{"code":"shortcut_conflict","message":"…"}` 这个 JSON 串——壳层刻意用码
+ * 而不是中文，文案留给面板按当前语言渲染。解析不出来时回落到通用码，
+ * 提示仍然是「保存失败、原绑定不变」，不会静默吞掉。
+ *
+ * @param {unknown} error invoke 抛出的错误
+ * @returns {{code: string, message?: string}} 错误码与原始 message
+ * @author wei
+ * @since 2026-12-17
+ */
+export function parseShortcutError(error: unknown): { code: string; message?: string } {
+  const text = typeof error === "string" ? error : (error as Error)?.message ?? "";
+  const at = text.indexOf("{");
+  if (at !== -1) {
+    try {
+      const parsed = JSON.parse(text.slice(at)) as { code?: unknown; message?: unknown };
+      if (typeof parsed.code === "string") {
+        return {
+          code: parsed.code,
+          message: typeof parsed.message === "string" ? parsed.message : undefined,
+        };
+      }
+    } catch {
+      // 不是结构化错误：落到通用码
+    }
+  }
+  return { code: "shortcut_unavailable", message: text || undefined };
+}
+
 export default function ShellSettingsModal({ isOpen, onClose, initialSection }: any) {
   // 壳层探测：preload 注入了 window.orlayaShell 才是桌面壳内。外部系统读值，
   // 故用 useSyncExternalStore 而非 effect+setState（本仓该规则是 eslint error）。
@@ -90,6 +122,9 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
     () => false,
   );
   const [shell, setShell] = useState(null);
+  // 快捷键写入失败的错误：壳层拒绝时 setSetting 抛错，设置快照保持不变，
+  // 因此控件回显的仍是旧绑定，这里只负责把原因显示出来
+  const [shortcutError, setShortcutError] = useState(null);
   // 宿主用 key 重挂载本组件来切换分段，所以这里只需要把请求值当初始值——
   // 不在 effect 里 setState（本仓把 react-hooks/set-state-in-effect 定为 error）。
   const resolvedInitial = normalizeSectionKey(initialSection);
@@ -119,8 +154,17 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
 
   const applyShellSetting = async (key, value) => {
     if (!window.orlayaShell) return;
-    const next = await window.orlayaShell.setSetting(key, value);
-    setShell(next);
+    if (key !== "quickPanelShortcut") setShortcutError(null);
+    try {
+      const next = await window.orlayaShell.setSetting(key, value);
+      setShell(next);
+      if (key === "quickPanelShortcut") setShortcutError(null);
+    } catch (error) {
+      // 只有快捷键写入会「有意失败」并把原因交给用户；其它键沿用既有行为
+      // （写入失败只影响本次设置，不弹错误）。
+      if (key !== "quickPanelShortcut") throw error;
+      setShortcutError(parseShortcutError(error));
+    }
   };
 
   const shellReady = isShell && shell;
@@ -172,7 +216,11 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
         return <UsageSettings />;
       case "tray":
         return (
-          <TraySettings shell={shell} onSettingChange={applyShellSetting} />
+          <TraySettings
+            shell={shell}
+            onSettingChange={applyShellSetting}
+            shortcutError={shortcutError}
+          />
         );
       case "network":
         return <NetworkSettings />;

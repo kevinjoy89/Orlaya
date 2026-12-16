@@ -1,6 +1,6 @@
 // Thin wrapper around the narrow quick panel IPC surface.
 //
-// The quick panel receives only these two commands in its capability; every
+// The quick panel receives only these three commands in its capability; every
 // other main-window command is denied by the ACL for this window.
 
 function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -24,4 +24,6 @@ export const quickPanelBridge = {
   hide: () => invoke<void>("quick_panel_hide"),
   /** Hide the panel, reveal the main window and focus the requested section. */
   openMain: (target: QuickPanelMainTarget) => invoke<void>("quick_panel_open_main", { target }),
+  /** Read the tray data source and period the panel follows by default. */
+  trayDefaults: () => invoke<unknown>("quick_panel_tray_defaults"),
 };

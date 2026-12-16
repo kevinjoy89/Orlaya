@@ -60,10 +60,15 @@ describe("quick panel shell wiring", () => {
     expect(rust).toContain("pub async fn quick_panel_open_main");
   });
 
-  it("only exposes the two narrow bridge calls from the panel", () => {
+  it("only exposes the narrow bridge calls from the panel", () => {
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
     const commands = [...bridge.matchAll(/invoke<[^>]*>\(\s*"([^"]+)"/g)].map((m) => m[1]);
-    expect(commands.sort()).toEqual(["quick_panel_hide", "quick_panel_open_main"]);
+    expect(commands.sort()).toEqual([
+      "quick_panel_hide",
+      "quick_panel_open_main",
+      "quick_panel_tray_defaults",
+    ]);
     expect(bridge).not.toContain("shell_get_settings");
+    expect(bridge).not.toContain("shell_set_settings");
   });
 });

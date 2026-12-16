@@ -1,4 +1,4 @@
-//! Restricted quick panel window: lifecycle, navigation policy and the two
+//! Restricted quick panel window: lifecycle, navigation policy and the three
 //! narrow commands its webview may invoke.
 //!
 //! The window is created on demand, hidden and reused. It shares the per-launch
@@ -286,6 +286,25 @@ pub(super) fn open_main(app: &AppHandle, target: &str) -> Result<(), String> {
 #[tauri::command]
 pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
+}
+
+/// Shape the tray data source and period the quick panel follows by default
+fn tray_defaults_value(settings: &crate::settings::ShellSettings) -> serde_json::Value {
+    serde_json::json!({
+        "source": settings.tray_usage_source,
+        "period": settings.tray_usage_period,
+    })
+}
+
+/// Return the tray data source and period without exposing the rest of the
+/// shell settings; falls back to the setting defaults before a data dir exists
+#[tauri::command]
+pub fn quick_panel_tray_defaults(app: AppHandle) -> serde_json::Value {
+    let settings = match crate::gateway::resolve_data_dir(&app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
+    };
+    tray_defaults_value(&settings)
 }
 
 /// Hide the panel and focus the requested main window target.
@@ -722,9 +741,10 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        assert_eq!(block.matches(".permission(").count(), 2, "only two narrow permissions");
+        assert_eq!(block.matches(".permission(").count(), 3, "only three narrow permissions");
         assert!(block.contains("\"allow-quick-panel-hide\""));
         assert!(block.contains("\"allow-quick-panel-open-main\""));
+        assert!(block.contains("\"allow-quick-panel-tray-defaults\""));
         for forbidden in [
             "allow-shell-get-settings",
             "allow-shell-set-settings",
@@ -745,8 +765,10 @@ mod tests {
         let build = include_str!("../../build.rs");
         assert!(build.contains("\"quick_panel_hide\""));
         assert!(build.contains("\"quick_panel_open_main\""));
+        assert!(build.contains("\"quick_panel_tray_defaults\""));
         assert!(main.contains("shell::quick_panel::quick_panel_hide"));
         assert!(main.contains("shell::quick_panel::quick_panel_open_main"));
+        assert!(main.contains("shell::quick_panel::quick_panel_tray_defaults"));
         assert!(main.contains("add_quick_panel_capability(handle, port)"));
         assert!(main.contains("handle.manage(panel_guard)"));
     }
@@ -757,6 +779,21 @@ mod tests {
         assert!(shell_mod.contains("WindowEvent::Focused(false)"));
         assert!(shell_mod.contains("quick_panel::on_focus_lost"));
         assert!(shell_mod.contains("quick_panel::on_close_requested"));
+    }
+
+    #[test]
+    fn tray_defaults_follow_the_shell_settings() {
+        let mut settings = crate::settings::ShellSettings::default();
+        assert_eq!(
+            tray_defaults_value(&settings),
+            serde_json::json!({ "source": "gateway", "period": "day" })
+        );
+        settings.tray_usage_source = "local".into();
+        settings.tray_usage_period = "month".into();
+        assert_eq!(
+            tray_defaults_value(&settings),
+            serde_json::json!({ "source": "local", "period": "month" })
+        );
     }
 
     #[test]

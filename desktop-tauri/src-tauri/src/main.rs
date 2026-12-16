@@ -85,10 +85,10 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
 /// Capability of the restricted quick panel window.
 ///
 /// The quick panel is a remote-origin page just like the main window, but it
-/// receives only two commands: hide itself and hand off to the main window.
-/// They are bound to the quick-panel window label and to the actual gateway
-/// port of this launch; no settings, updater, speedtest or context-menu
-/// command is reachable from it.
+/// receives only three narrow commands: hide itself, hand off to the main
+/// window and read the tray data source and period. They are bound to the
+/// quick-panel window label and to the actual gateway port of this launch; no
+/// settings, updater, speedtest or context-menu command is reachable from it.
 fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
     app.add_capability(
         CapabilityBuilder::new("quick-panel")
@@ -96,7 +96,8 @@ fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resul
             .window(shell::quick_panel::QUICK_PANEL_WINDOW)
             .remote(format!("http://127.0.0.1:{port}"))
             .permission("allow-quick-panel-hide")
-            .permission("allow-quick-panel-open-main"),
+            .permission("allow-quick-panel-open-main")
+            .permission("allow-quick-panel-tray-defaults"),
     )
 }
 
@@ -147,6 +148,7 @@ fn main() {
             shell::commands::tray_usage_refresh,
             shell::quick_panel::quick_panel_hide,
             shell::quick_panel::quick_panel_open_main,
+            shell::quick_panel::quick_panel_tray_defaults,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,

@@ -75,11 +75,11 @@ export function SelectMenuView({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={`${label}: ${currentLabel}`}
         title={label}
         onClick={onTriggerClick}
         onKeyDown={onTriggerKeyDown}
       >
+        <span className="qp-sr-only">{label}: </span>
         <span className="qp-pick-value">{currentLabel}</span>
         <span className="qp-pick-caret" aria-hidden="true" />
       </button>

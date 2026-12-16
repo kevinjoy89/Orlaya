@@ -120,7 +120,9 @@ describe("overview page gateway rendering", () => {
     expect(html).not.toContain("requests");
     expect(html).not.toContain("failed");
     expect(html).not.toContain('data-testid="qp-overview-failures"');
-    expect(html).toContain("Data source: Local sessions");
+    expect(html).toContain('<span class="qp-sr-only">Data source: </span>');
+    expect(html).toContain('<span class="qp-pick-value">Local sessions</span>');
+    expect(html).not.toContain('aria-label="Data source:');
   });
 
   it("never shows another source's summary before the new source has loaded", () => {
@@ -244,8 +246,9 @@ describe("themed select menu markup", () => {
     );
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-label="Data source: Orlaya"');
-    expect(html).toContain("Orlaya");
+    expect(html).toContain('<span class="qp-sr-only">Data source: </span>');
+    expect(html).toContain('<span class="qp-pick-value">Orlaya</span>');
+    expect(html).not.toContain('aria-label="Data source:');
     expect(html).not.toContain('role="menu"');
     expect(html).not.toContain("qp-menu-check");
   });

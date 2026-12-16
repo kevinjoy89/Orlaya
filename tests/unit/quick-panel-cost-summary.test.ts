@@ -153,3 +153,23 @@ it("omits the exchange date when every amount already uses the display currency"
   expect(summary.rateDates).toEqual([]);
   expect(buildQuickPanelCostMetrics(summary).exchangeDates).toEqual([]);
 });
+
+it("keeps the local source on its own records and inherits a matched gateway snapshot", async () => {
+  const { id: gatewayId } = adapter.get("SELECT id FROM usageHistory WHERE requestDetailId = 'paired'");
+  adapter.run(
+    `INSERT INTO agent_usage_events(dedupeKey, tool, model, timestamp, dateKey, matchedUhId, createdAt, costSnapshot)
+     VALUES ('matched-cost', 'codex', 'gpt-5', ?, ?, ?, ?, ?)`,
+    [timestamp, day, gatewayId, timestamp, JSON.stringify({ reference: charge(11), channel: null })],
+  );
+
+  const local = buildQuickPanelCostMetrics(await costs.getUsageCostSummary("local", {}));
+  const gateway = buildQuickPanelCostMetrics(await costs.getUsageCostSummary("gateway", {}));
+
+  // The matched record reuses the gateway snapshot instead of adding a second cost
+  expect(local.totalRequests).toBe(1);
+  expect(local.reference).toEqual([{ amount: 10, currency: "USD" }]);
+  expect(local.channel).toEqual([{ amount: 7, currency: "USD" }]);
+  expect(local.discount).toBeCloseTo(0.3);
+  expect(gateway.totalRequests).toBe(4);
+  expect(gateway.reference).not.toEqual(local.reference);
+});

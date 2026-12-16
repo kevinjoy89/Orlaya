@@ -33,6 +33,16 @@ import { stripModelContextMarker } from "engine/utils/modelMarkers.js";
 import { applyRequestRedaction, blockedResponse, logDlpOutcome } from "@/lib/dlp/index.js";
 import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels } from "../services/keyAccess.js";
 import { resolveConnectivityTestHeaders } from "../utils/connectivityTest.js";
+import { randomUUID } from "node:crypto";
+import { currentRoutingRequestId, runWithRoutingTrace } from "@/server/quickPanel/routingTraceContext.js";
+import {
+  beginRoutingAttempt,
+  classifyAttemptOutcome,
+  finishRoutingTrace,
+  settleRoutingAttempt,
+  startRoutingTrace,
+} from "@/server/quickPanel/routingTrace.js";
+import { createAttemptTraceRecorder } from "@/server/quickPanel/routingTraceRecorder.js";
 
 // effort-aware 路由开关：每 combo 配置覆盖全局默认。
 // 全局默认开（settings.effortAwareRoute !== false）。
@@ -53,6 +63,15 @@ function effortAwareRouteFor(settings, comboName) {
  * 耗尽后原样返回最后一个错误（429 + Retry-After），由客户端自行兜底。
  */
 export async function handleChat(request, clientRawRequest = null) {
+  // One correlation id per gateway request: every account switch, model
+  // fallback and request-level retry of this request appends to one trace, and
+  // concurrent requests never share a sequence.
+  const requestId = randomUUID();
+  startRoutingTrace(requestId);
+  return runWithRoutingTrace(requestId, () => handleTracedChat(request, clientRawRequest, requestId));
+}
+
+async function handleTracedChat(request, clientRawRequest, requestId) {
   const settings = await getSettings();
   // 完整异常日志开关：每次请求按最新设置刷新，开关改动即时生效
   log.setVerboseErrors(settings.verboseErrorLog);
@@ -68,7 +87,7 @@ export async function handleChat(request, clientRawRequest = null) {
     body = await request.json();
   } catch {
     log.warn("CHAT", "Invalid JSON body");
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+    return finishTracedResponse(requestId, errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body"));
   }
 
   // 请求脱敏（ADR 0005）：在客户端 body 上做一次，统一覆盖全部 translator；
@@ -80,20 +99,33 @@ export async function handleChat(request, clientRawRequest = null) {
   }
   if (redaction.blocked) {
     log.warn("DLP", `blocked rules=${redaction.blockedRules.join(",")}`);
-    return blockedResponse(redaction.blockedRules);
+    return finishTracedResponse(requestId, blockedResponse(redaction.blockedRules));
   }
   // 每个请求都记一行（含零命中）：否则「扫了但没命中」与「根本没跑」在日志里
   // 无法区分——这正是排查「开了脱敏却没看到命中」时最容易误导人的地方。
   logDlpOutcome(log, settings.dlpMode, redaction);
   body = redaction.body;
 
-  if (!cfg.enabled) return handleChatOnce(request, clientRawRequest, settings, null, body);
+  if (!cfg.enabled) return finishTracedResponse(requestId, await handleChatOnce(request, clientRawRequest, settings, null, body));
   const retryState = { waitedMs: 0 };
-  return withAutoRetry(
+  return finishTracedResponse(requestId, await withAutoRetry(
     () => handleChatOnce(request, clientRawRequest, settings, retryState, body),
     cfg,
     { signal: request?.signal, retryState, log, label: "RETRY" }
-  );
+  ));
+}
+
+/**
+ * Finalize the trace of one request with its actual gateway status.
+ *
+ * @param requestId Correlation id of the request
+ * @param response Final response returned to the client
+ * @return The same response, unchanged
+ */
+function finishTracedResponse(requestId: string, response: Response): Response {
+  const status = Number(response?.status);
+  finishRoutingTrace(requestId, status >= 200 && status < 400 ? "success" : "error");
+  return response;
 }
 
 async function handleChatOnce(request, clientRawRequest = null, settings = null, retryState = null, body = null) {
@@ -411,51 +443,76 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
       return errorResponse(HTTP_STATUS.BAD_REQUEST, "URL not allowed");
     }
 
-    const executeCoreCall = async () => handleChatCore({
-      body: { ...body, model: `${provider}/${model}` },
-      modelInfo: { provider, model },
-      credentials: refreshedCredentials,
-      log,
-      clientRawRequest: effectiveClientRawRequest,
-      connectionId: credentials.connectionId,
-      requestRecorder,
-      userAgent,
-      apiKey,
-      ccFilterNaming: !!chatSettings.ccFilterNaming,
-      rtkEnabled: !!chatSettings.rtkEnabled,
-      headroomEnabled: !!chatSettings.headroomEnabled,
-      headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
-      headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
-      headroomTimeoutMs: chatSettings.headroomTimeoutMs,
-      cavemanEnabled: !!chatSettings.cavemanEnabled,
-      cavemanLevel: chatSettings.cavemanLevel || "full",
-      ponytailEnabled: !!chatSettings.ponytailEnabled,
-      ponytailLevel: chatSettings.ponytailLevel || "full",
-      pxpipeEnabled: !!chatSettings.pxpipeEnabled,
-      pxpipeMinChars: chatSettings.pxpipeMinChars,
-      pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,
-      // Lazily warms the in-process module on first use; null when not installed (fail-open)
-      pxpipeTransform: chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null,
-      onPxpipeEvent: appendPxpipeEvent,
-      providerThinking,
-      effortCap: declared,
-      // Per-provider user overrides (custom headers / connect timeout) from settings
-      providerOverrides: (chatSettings.providerOverrides || {})[provider] || null,
-      // Detect source format by endpoint + body
-      sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
-      onCredentialsRefreshed: async (newCreds) => {
-        await updateProviderCredentials(credentials.connectionId, {
-          ...newCreds,
-          existingProviderSpecificData: credentials.providerSpecificData,
-          testStatus: "active"
+    // Each call below is one real upstream attempt of this request: the trace
+    // records its model, provider, masked account, outcome and duration, and
+    // the attempt recorder attributes the usage that this call reports.
+    const executeCoreCall = async () => {
+      const requestId = currentRoutingRequestId();
+      const attemptIndex = requestId
+        ? beginRoutingAttempt(requestId, {
+          model,
+          provider,
+          account: credentials.connectionName || credentials.connectionId,
+        })
+        : 0;
+      const attemptStartedAt = Date.now();
+      const result = await handleChatCore({
+        body: { ...body, model: `${provider}/${model}` },
+        modelInfo: { provider, model },
+        credentials: refreshedCredentials,
+        log,
+        clientRawRequest: effectiveClientRawRequest,
+        connectionId: credentials.connectionId,
+        requestRecorder: requestId && attemptIndex
+          ? createAttemptTraceRecorder(requestRecorder, requestId, attemptIndex)
+          : requestRecorder,
+        userAgent,
+        apiKey,
+        ccFilterNaming: !!chatSettings.ccFilterNaming,
+        rtkEnabled: !!chatSettings.rtkEnabled,
+        headroomEnabled: !!chatSettings.headroomEnabled,
+        headroomUrl: chatSettings.headroomUrl || DEFAULT_HEADROOM_URL,
+        headroomCompressUserMessages: !!chatSettings.headroomCompressUserMessages,
+        headroomTimeoutMs: chatSettings.headroomTimeoutMs,
+        cavemanEnabled: !!chatSettings.cavemanEnabled,
+        cavemanLevel: chatSettings.cavemanLevel || "full",
+        ponytailEnabled: !!chatSettings.ponytailEnabled,
+        ponytailLevel: chatSettings.ponytailLevel || "full",
+        pxpipeEnabled: !!chatSettings.pxpipeEnabled,
+        pxpipeMinChars: chatSettings.pxpipeMinChars,
+        pxpipeTimeoutMs: chatSettings.pxpipeTimeoutMs,
+        // Lazily warms the in-process module on first use; null when not installed (fail-open)
+        pxpipeTransform: chatSettings.pxpipeEnabled ? await getPxpipeTransform() : null,
+        onPxpipeEvent: appendPxpipeEvent,
+        providerThinking,
+        effortCap: declared,
+        // Per-provider user overrides (custom headers / connect timeout) from settings
+        providerOverrides: (chatSettings.providerOverrides || {})[provider] || null,
+        // Detect source format by endpoint + body
+        sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
+        onCredentialsRefreshed: async (newCreds) => {
+          await updateProviderCredentials(credentials.connectionId, {
+            ...newCreds,
+            existingProviderSpecificData: credentials.providerSpecificData,
+            testStatus: "active"
+          });
+        },
+        onRequestSuccess: async () => {
+          await clearAccountError(credentials.connectionId, credentials, model);
+          // "Consecutive" strikes: a success clears the breaker for this pair.
+          clearAntigravityStrikes(credentials.connectionId, model);
+        }
+      });
+      if (requestId && attemptIndex) {
+        settleRoutingAttempt(requestId, attemptIndex, {
+          outcome: result?.success
+            ? "success"
+            : classifyAttemptOutcome(Number((result as any)?.status), Boolean(request?.signal?.aborted)),
+          durationMs: Date.now() - attemptStartedAt,
         });
-      },
-      onRequestSuccess: async () => {
-        await clearAccountError(credentials.connectionId, credentials, model);
-        // "Consecutive" strikes: a success clears the breaker for this pair.
-        clearAntigravityStrikes(credentials.connectionId, model);
       }
-    });
+      return result;
+    };
 
     let result = await executeCoreCall();
     if (result.success) return result.response;

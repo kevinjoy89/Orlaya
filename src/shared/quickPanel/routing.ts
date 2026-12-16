@@ -7,6 +7,12 @@ export type RoutingPeriodKey = "day" | "week" | "month" | "year" | "all";
 export type RoutingPeriodMode = "calendar" | "rolling";
 export type RoutingRequestStatus = "success" | "error";
 
+export type {
+  RoutingAttempt,
+  RoutingAttemptOutcome,
+  RoutingRequestTrace,
+} from "./routingTrace";
+
 /** Finalized request outcomes within one explicit statistics period. */
 export interface RoutingPeriodStats {
   period: RoutingPeriodKey;
@@ -31,7 +37,7 @@ export interface RoutingActiveRequest {
 /** One recent observed request, already trimmed and masked by the gateway. */
 export interface RoutingRecentRequest {
   id: string;
-  /** Reserved for per-request attempt traces; stays null until a trace exists. */
+  /** Correlation id of the attempt trace; null when no trace was recorded. */
   traceId: string | null;
   timestamp: string;
   model: string;
@@ -42,6 +48,11 @@ export interface RoutingRecentRequest {
   completionTokens: number;
   totalTokens: number;
   account: string;
+  /**
+   * Attempts this request actually made. Null when the gateway recorded no
+   * trace for it, which is different from a request that made one attempt.
+   */
+  trace: import("./routingTrace").RoutingRequestTrace | null;
 }
 
 export interface RoutingGatewayInfo {

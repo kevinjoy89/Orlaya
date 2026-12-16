@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { OverviewPage } from "./OverviewPage";
 import { QuickPanelView } from "./QuickPanelView";
@@ -16,6 +16,9 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import { useUsageOverview } from "./useUsageOverview";
+import { UsagePage } from "./usage/UsagePage";
+import { UsageTopModels } from "./usage/UsageTopModels";
+import { createUsageStore, fetchUsageSnapshot } from "./usage/usageStore";
 import { useQuickPanelContentHeight, useQuickPanelWindow } from "./useQuickPanelWindow";
 
 /** Event dispatched by the shell whenever the reused window is shown again. */
@@ -35,6 +38,14 @@ export function QuickPanelPage() {
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
   });
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
+  // The overview ranks the same sanitized aggregate the usage page renders, so
+  // the top three models always agree with the usage ranking
+  const [topModelsStore] = useState(() => createUsageStore({ fetchSummary: fetchUsageSnapshot }));
+  const topModelsState = useSyncExternalStore(
+    topModelsStore.subscribe,
+    topModelsStore.getState,
+    topModelsStore.getState,
+  );
   const [panelVisible, setPanelVisible] = useState(
     () => typeof document === "undefined" || document.visibilityState !== "hidden",
   );
@@ -96,6 +107,16 @@ export function QuickPanelPage() {
     if (state.status === "locked") clearQuickPanelQuotaCache();
   }, [state.status]);
 
+  useEffect(() => {
+    if (state.status !== "ready") {
+      topModelsStore.clear();
+      return;
+    }
+    void topModelsStore.activate({ source: overview.state.source, period: overview.state.period });
+  }, [state.status, topModelsStore, overview.state.source, overview.state.period]);
+
+  useEffect(() => () => topModelsStore.dispose(), [topModelsStore]);
+
   const openUsage = useCallback(() => openMain("usage"), [openMain]);
   const openQuota = useCallback(() => changeTab("quota"), [changeTab]);
 
@@ -129,8 +150,9 @@ export function QuickPanelPage() {
   const handleRefresh = useCallback(() => {
     void refresh();
     void overview.refresh();
+    void topModelsStore.refresh();
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
-  }, [refresh, overview]);
+  }, [refresh, overview, topModelsStore]);
 
   const port = typeof window !== "undefined" ? Number(window.location.port) || undefined : undefined;
 
@@ -168,7 +190,24 @@ export function QuickPanelPage() {
                 onOpenQuota={openQuota}
               />
             ),
+            ranking: (
+              <UsageTopModels
+                locale={locale}
+                rows={topModelsState.snapshot?.rankings.model ?? []}
+                onOpenUsage={openUsage}
+              />
+            ),
           }}
+        />
+      ) : activeTab === "usage" ? (
+        <UsagePage
+          locale={locale}
+          active={activeTab === "usage"}
+          visible={panelVisible}
+          sessionStatus={state.status}
+          source={overview.state.source}
+          period={overview.state.period}
+          onOpenMain={openMain}
         />
       ) : activeTab === "quota" ? (
         <QuotaSection

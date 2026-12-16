@@ -21,6 +21,15 @@ import {
   type RoutingRecentRequest,
   type RoutingRequestStatus,
 } from "@/shared/quickPanel/routing";
+import { maskAccountLabel } from "./accountMask.js";
+import {
+  getRoutingTrace,
+  getRoutingTraceIdForDetail,
+  listRoutingTraces,
+  type RoutingRequestTrace,
+} from "./routingTrace.js";
+
+export { maskAccountLabel };
 
 export interface ParsedRoutingQuery {
   ok: boolean;
@@ -45,25 +54,6 @@ export function parseRoutingQuery(searchParams: URLSearchParams): ParsedRoutingQ
   const limit = Number(limitRaw);
   if (limit < 1 || limit > QUICK_PANEL_ROUTING_MAX_LIMIT) return { ok: false, error: "Invalid limit" };
   return { ok: true, period: periodRaw as UsagePeriod, limit };
-}
-
-/**
- * Mask an account label before it leaves the gateway.
- *
- * Email addresses keep only the first local-part character and the domain;
- * display names keep only their first character; the opaque fallback that the
- * pending map already builds for unknown connections stays untouched.
- *
- * @param value Raw account label or connection id
- * @return The masked label, never empty
- */
-export function maskAccountLabel(value: string | null | undefined): string {
-  const raw = (value ?? "").trim();
-  if (!raw) return "Account";
-  if (/^Account\s+[0-9a-f]{8}(?:\.\.\.)?$/i.test(raw)) return raw;
-  const at = raw.indexOf("@");
-  if (at > 0) return `${raw[0]}***@${raw.slice(at + 1)}`;
-  return `${raw[0]}***`;
 }
 
 /**
@@ -124,6 +114,19 @@ function accountFor(connectionId: unknown, labels: Record<string, string>): stri
   return maskAccountLabel(labels[connectionId] || connectionId);
 }
 
+/**
+ * Look up the in-memory attempt trace of one request-detail row.
+ *
+ * @param detailId Request-detail id of the row
+ * @return The trace and its request id, or nulls when the row has no trace
+ */
+function traceForDetail(detailId: string): { traceId: string | null; trace: RoutingRequestTrace | null } {
+  const requestId = getRoutingTraceIdForDetail(detailId);
+  if (!requestId) return { traceId: null, trace: null };
+  const trace = getRoutingTrace(requestId);
+  return trace ? { traceId: requestId, trace } : { traceId: null, trace: null };
+}
+
 function fromDetail(detail: any, labels: Record<string, string>, idFallback: string): RoutingRecentRequest | null {
   const timestamp = typeof detail?.timestamp === "string" ? detail.timestamp : "";
   if (!timestamp) return null;
@@ -132,9 +135,12 @@ function fromDetail(detail: any, labels: Record<string, string>, idFallback: str
   const completionTokens = positiveInt(tokens.completion_tokens ?? tokens.output_tokens);
   const totalRaw = Number(detail?.latency?.total);
   const durationMs = Number.isFinite(totalRaw) && totalRaw > 0 ? Math.round(totalRaw) : null;
+  const id = typeof detail?.id === "string" && detail.id ? detail.id : idFallback;
+  const { traceId, trace } = traceForDetail(id);
   return {
-    id: typeof detail?.id === "string" && detail.id ? detail.id : idFallback,
-    traceId: null,
+    id,
+    traceId,
+    trace,
     timestamp,
     model: boundedLabel(detail?.model),
     provider: boundedLabel(detail?.provider),
@@ -144,6 +150,34 @@ function fromDetail(detail: any, labels: Record<string, string>, idFallback: str
     completionTokens,
     totalTokens: promptTokens + completionTokens,
     account: accountFor(detail?.connectionId, labels),
+  };
+}
+
+/**
+ * Build the recent row of a traced request that never reached the persisted
+ * request-detail table (observability disabled, or the detail still buffered).
+ *
+ * @param trace Completed trace of the request
+ * @return The recent row derived from the trace itself
+ */
+function fromTrace(trace: RoutingRequestTrace): RoutingRecentRequest {
+  const last = trace.attempts[trace.attempts.length - 1];
+  const lastSuccess = [...trace.attempts].reverse().find((attempt) => attempt.outcome === "success");
+  const promptTokens = lastSuccess?.promptTokens ?? 0;
+  const completionTokens = lastSuccess?.completionTokens ?? 0;
+  return {
+    id: `trace-${trace.requestId}`,
+    traceId: trace.requestId,
+    trace,
+    timestamp: trace.finishedAt ?? trace.startedAt,
+    model: boundedLabel(last?.model),
+    provider: boundedLabel(last?.provider),
+    status: trace.finalStatus === "error" ? "error" : "success",
+    durationMs: trace.totalDurationMs > 0 ? trace.totalDurationMs : null,
+    promptTokens,
+    completionTokens,
+    totalTokens: promptTokens + completionTokens,
+    account: last?.account ?? maskAccountLabel(""),
   };
 }
 
@@ -215,6 +249,7 @@ export async function getRecentRoutingRequests(limit: number): Promise<RoutingRe
     merged.push({
       id: `usage-${row.id}`,
       traceId: null,
+      trace: null,
       timestamp,
       model: boundedLabel(row.model),
       provider: boundedLabel(row.provider),
@@ -228,7 +263,26 @@ export async function getRecentRoutingRequests(limit: number): Promise<RoutingRe
   }
 
   merged.sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
-  return merged.slice(0, limit);
+  const persisted = merged.slice(0, limit);
+  // Requests whose detail never reached the table still have an in-memory
+  // summary; they are appended in time order without overriding a persisted row.
+  const persistedTraceIds = new Set(persisted.map((row) => row.traceId).filter(Boolean) as string[]);
+  const memoryOnly = listRoutingTraces()
+    .filter((trace) => !persistedTraceIds.has(trace.requestId))
+    .map(fromTrace);
+  const combined = [...persisted, ...memoryOnly];
+  combined.sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
+  // One request can persist several details (a failed attempt and the final
+  // one). The trace belongs to the newest row only, so an older row of the same
+  // request keeps its summary without repeating the whole attempt sequence.
+  const claimedTraces = new Set<string>();
+  const deduped = combined.slice(0, limit).map((row) => {
+    if (!row.traceId) return row;
+    if (claimedTraces.has(row.traceId)) return { ...row, traceId: null, trace: null };
+    claimedTraces.add(row.traceId);
+    return row;
+  });
+  return deduped;
 }
 
 async function loadActiveRequests(): Promise<{ total: number; requests: RoutingActiveRequest[] }> {

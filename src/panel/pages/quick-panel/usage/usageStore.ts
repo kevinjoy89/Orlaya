@@ -76,10 +76,8 @@ export async function fetchUsageSnapshot(
   signal?: AbortSignal,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<QuickPanelUsageSnapshot> {
-  const url = new URL(QUICK_PANEL_USAGE_PATH, "http://localhost");
-  url.searchParams.set("source", source);
-  url.searchParams.set("period", period);
-  const response = await fetchImpl(`${url.pathname}${url.search}`, {
+  const query = new URLSearchParams({ source, period });
+  const response = await fetchImpl(`${QUICK_PANEL_USAGE_PATH}?${query.toString()}`, {
     cache: "no-store",
     credentials: "same-origin",
     headers: { accept: "application/json" },

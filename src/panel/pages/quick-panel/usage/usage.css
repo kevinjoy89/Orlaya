@@ -86,6 +86,7 @@
   align-items: flex-end;
   gap: 2px;
   height: 92px;
+  margin-bottom: 14px;
   padding: 0 1px;
   border-bottom: 1px solid var(--qp-border);
 }
@@ -123,6 +124,17 @@
 /* Only the hour grid has room for every label: show one in four. */
 .qp-trend-hour .qp-bar:nth-child(4n + 1) .qp-bar-label {
   opacity: 1;
+}
+
+/* The day grid labels its first and last bucket so the range stays readable. */
+.qp-trend:not(.qp-trend-hour) .qp-bar:first-child .qp-bar-label,
+.qp-trend:not(.qp-trend-hour) .qp-bar:last-child .qp-bar-label {
+  opacity: 1;
+}
+
+.qp-trend:not(.qp-trend-hour) .qp-bar:last-child .qp-bar-label {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 .qp-ranks {

@@ -34,10 +34,13 @@ describe("quick panel usage cost panel", () => {
       />,
     );
 
-    expect(html).toContain('data-testid="qp-usage-cost"');
+    expect(html).toContain('data-testid="qp-usage-cost-detail"');
     expect(html).toContain("$7.00");
     expect(html).toContain("0.467×");
     expect(html).toContain("2 / 4");
+    // The usage hero already shows the reference cost, so this block adds the
+    // channel figures only and never repeats the headline
+    expect(html).not.toContain('data-testid="qp-cost-reference"');
     expect(html).toContain('data-source="gateway"');
     expect(html).toContain('data-period="week"');
   });

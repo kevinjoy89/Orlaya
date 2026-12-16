@@ -72,17 +72,29 @@ async function loadDisplayRates(rows: CostRow[], currency: UsageCurrency) {
     [row.referenceCurrency, row.channelCurrency, row.legacy != null ? row.legacyCurrency : null]
       .some((value) => value != null && value !== currency)).map((row) => row.day));
 }
-function displayMoney(amount: number | null, currency: UsageCurrency | null, target: UsageCurrency, rate?: UsageExchangeRate): UsageMoney | null {
+/**
+ * Convert one amount into the global display currency.
+ *
+ * A null result means the amount cannot be shown in that currency: it stays
+ * unknown instead of degrading to zero, so callers must keep it out of sums.
+ *
+ * @param amount Source amount, or null when the record has no price
+ * @param currency Currency of the source amount, or null when unknown
+ * @param target Global display currency
+ * @param rate Exchange rate for the record's day, when a conversion is needed
+ * @return The converted amount, or null when it cannot be converted
+ */
+export function convertUsageMoney(amount: number | null, currency: UsageCurrency | null, target: UsageCurrency, rate?: UsageExchangeRate): UsageMoney | null {
   if (amount == null || !Number.isFinite(amount) || !currency) return null;
   if (currency === target || !rate) return { amount, currency };
   return { amount: target === "CNY" ? amount * rate.cnyPerUsd : amount / rate.cnyPerUsd, currency: target };
 }
 function projectRow(row: CostRow, currency: UsageCurrency, rate?: UsageExchangeRate): UsageCostDetail {
-  const reference = displayMoney(row.reference, row.referenceCurrency, currency, rate);
-  const channel = displayMoney(row.channel, row.channelCurrency, currency, rate);
+  const reference = convertUsageMoney(row.reference, row.referenceCurrency, currency, rate);
+  const channel = convertUsageMoney(row.channel, row.channelCurrency, currency, rate);
   const savings = reference && channel?.currency === reference.currency
     ? { amount: reference.amount - channel.amount, currency: reference.currency } : null;
-  const legacy = displayMoney(row.legacy, row.legacyCurrency, currency, rate)
+  const legacy = convertUsageMoney(row.legacy, row.legacyCurrency, currency, rate)
     ?? (row.legacy != null ? { amount: row.legacy, currency: null } : null);
   return { reference, channel, savings, legacy,
     discount: savings && reference.amount > 0 ? savings.amount / reference.amount : null,
@@ -102,13 +114,13 @@ function addCost(total: CostAccumulator, row: CostRow, projected: UsageCostDetai
   }
   const estimate = projected.reference ?? projected.legacy;
   if (estimate) total.estimate.set(estimate.currency, (total.estimate.get(estimate.currency) ?? 0) + estimate.amount);
-  const reference = displayMoney(row.reference, row.referenceCurrency, "USD", rate);
-  const channel = displayMoney(row.channel, row.channelCurrency, "USD", rate);
+  const reference = convertUsageMoney(row.reference, row.referenceCurrency, "USD", rate);
+  const channel = convertUsageMoney(row.channel, row.channelCurrency, "USD", rate);
   if (reference?.currency === "USD" && channel?.currency === "USD") {
     total.comparableRequests += row.requests;
     total.pairedReference += reference.amount;
     total.pairedChannel += channel.amount;
-    const savings = displayMoney(reference.amount - channel.amount, "USD", currency, rate);
+    const savings = convertUsageMoney(reference.amount - channel.amount, "USD", currency, rate);
     if (savings?.currency === currency) total.displayedSavings += savings.amount;
     else total.allSavingsConverted = false;
   }

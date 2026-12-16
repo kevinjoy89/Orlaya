@@ -60,6 +60,54 @@ function recentRowText(
   );
 }
 
+/**
+ * Expandable recent row. A row opens only when the request carries a recorded
+ * attempt trace, so a request without trace information keeps a plain summary
+ * and no attempt sequence is ever invented.
+ *
+ * @param props Row content, trace detail renderer and row identity
+ * @return The list item for the recent request
+ */
+function RecentRow({
+  request,
+  locale,
+  now,
+  t,
+  renderRequestDetail,
+}: {
+  request: RoutingRecentRequest;
+  locale: QuickPanelLocale;
+  now: number;
+  t: (key: RoutingStringKey, vars?: Record<string, string | number>) => string;
+  renderRequestDetail?: (request: RoutingRecentRequest) => ReactNode;
+}) {
+  const detail = request.trace && renderRequestDetail ? renderRequestDetail(request) : null;
+  if (!detail) {
+    return (
+      <div
+        className="qp-routing-row"
+        data-testid="routing-row"
+        data-trace-id={request.traceId ?? ""}
+        data-request-id={request.id}
+      >
+        {recentRowText(request, locale, now, t)}
+      </div>
+    );
+  }
+  return (
+    <details
+      className="qp-routing-details"
+      data-trace-id={request.traceId ?? ""}
+      data-request-id={request.id}
+    >
+      <summary className="qp-routing-summary-row">
+        {recentRowText(request, locale, now, t)}
+      </summary>
+      <div className="qp-routing-detail-slot">{detail}</div>
+    </details>
+  );
+}
+
 function ActiveRow({ item }: { item: RoutingActiveRequest }) {
   return (
     <li className="qp-routing-active-item">
@@ -208,33 +256,17 @@ export function RoutingView({
           </div>
         ) : (
           <ol className="qp-routing-list">
-            {recent.map((request) =>
-              renderRequestDetail ? (
-                <li key={request.id}>
-                  <details
-                    className="qp-routing-details"
-                    data-trace-id={request.traceId ?? ""}
-                    data-request-id={request.id}
-                  >
-                    <summary className="qp-routing-summary-row">
-                      {recentRowText(request, locale, nowMs, t)}
-                    </summary>
-                    <div className="qp-routing-detail-slot">{renderRequestDetail(request)}</div>
-                  </details>
-                </li>
-              ) : (
-                <li key={request.id}>
-                  <div
-                    className="qp-routing-row"
-                    data-testid="routing-row"
-                    data-trace-id={request.traceId ?? ""}
-                    data-request-id={request.id}
-                  >
-                    {recentRowText(request, locale, nowMs, t)}
-                  </div>
-                </li>
-              ),
-            )}
+            {recent.map((request) => (
+              <li key={request.id}>
+                <RecentRow
+                  request={request}
+                  locale={locale}
+                  now={nowMs}
+                  t={t}
+                  renderRequestDetail={renderRequestDetail}
+                />
+              </li>
+            ))}
           </ol>
         )}
       </section>

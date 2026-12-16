@@ -242,9 +242,6 @@ html.dark .qp-routing {
 
 .qp-routing-detail-slot {
   margin: 4px 0 2px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: var(--qp-alt);
 }
 
 .qp-routing-empty {

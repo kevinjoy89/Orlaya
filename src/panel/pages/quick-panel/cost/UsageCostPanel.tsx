@@ -31,7 +31,7 @@ export function UsageCostPanel({ locale, source, period, state }: UsageCostPanel
   return (
     <div
       className="qp-usage-cost-panel"
-      data-testid="qp-usage-cost"
+      data-testid="qp-usage-cost-detail"
       data-source={source}
       data-period={period}
       data-state={scoped.status}

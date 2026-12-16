@@ -92,14 +92,19 @@ describe("quick panel cost section", () => {
   });
 
   it("distinguishes an unavailable reference price from an unestimated channel cost", () => {
-    const html = render({
-      variant: "usage",
+    const unpriced = render({
+      variant: "overview",
       state: state({ requests: 3, legacyRequests: 3 }),
     });
+    expect(unpriced).toContain("No reference price");
+    expect(unpriced).not.toContain("$0.00");
 
-    expect(html).toContain("No reference price");
-    expect(html).toContain("Cannot estimate");
-    expect(html).not.toContain("$0.00");
+    const unestimated = render({
+      variant: "usage",
+      state: state({ requests: 3, reference: [{ amount: 5, currency: "USD" }], comparableRequests: 0 }),
+    });
+    expect(unestimated).toContain("Cannot estimate");
+    expect(unestimated).not.toContain("$0.00");
   });
 
   it("keeps a recorded foreign amount in its own currency when no rate is available", () => {
@@ -165,23 +170,24 @@ describe("quick panel cost section", () => {
   });
 
   it("renders every label in Simplified Chinese", () => {
-    const html = renderToStaticMarkup(
-      <CostSection
-        locale="zh-CN"
-        variant="usage"
-        state={state({
-          requests: 2,
-          reference: [{ amount: 5, currency: "USD" }],
-          channel: [{ amount: 0, currency: "USD" }],
-          discount: 1,
-          comparableRequests: 2,
-        })}
-      />,
+    const cost = state({
+      requests: 2,
+      reference: [{ amount: 5, currency: "USD" }],
+      channel: [{ amount: 0, currency: "USD" }],
+      discount: 1,
+      comparableRequests: 2,
+    });
+    const overview = renderToStaticMarkup(
+      <CostSection locale="zh-CN" variant="overview" state={cost} />,
+    );
+    const usage = renderToStaticMarkup(
+      <CostSection locale="zh-CN" variant="usage" state={cost} />,
     );
 
-    expect(html).toContain("参考成本");
-    expect(html).toContain("渠道成本");
-    expect(html).toContain("渠道折扣");
-    expect(html).toContain("可比较");
+    expect(overview).toContain("参考成本");
+    expect(usage).toContain("渠道成本");
+    expect(usage).toContain("渠道折扣");
+    expect(usage).toContain("可比较");
+    expect(usage).toContain("确认免费");
   });
 });

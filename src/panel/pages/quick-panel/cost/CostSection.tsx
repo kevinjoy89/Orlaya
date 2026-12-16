@@ -92,12 +92,16 @@ export function CostSection({ locale, variant, state }: CostSectionProps) {
 
   return (
     <section className={`qp-cost qp-cost-${variant}`} data-testid="qp-cost" data-state={dataState}>
-      <div className="qp-cost-main">
-        <div className="qp-cost-figure" data-testid="qp-cost-reference" data-kind={metrics.referenceState}>
-          {referenceText}
+      {/* The usage hero already shows the reference cost, so this variant only
+          adds the channel figures and never repeats the headline */}
+      {variant === "overview" ? (
+        <div className="qp-cost-main">
+          <div className="qp-cost-figure" data-testid="qp-cost-reference" data-kind={metrics.referenceState}>
+            {referenceText}
+          </div>
+          <div className="qp-cost-label">{t("referenceCost")}</div>
         </div>
-        <div className="qp-cost-label">{t("referenceCost")}</div>
-      </div>
+      ) : null}
 
       {variant === "usage" ? (
         <div className="qp-cost-details">

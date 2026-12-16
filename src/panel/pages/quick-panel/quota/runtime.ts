@@ -45,6 +45,7 @@ import {
   type WatchSnapshotEntry,
 } from "../watchlist/snapshot";
 import type { ReminderInput } from "../watchlist/reminders";
+import { publishTrayWatchScope as defaultPublishTrayScope } from "../watchlist/publish";
 
 export const QUICK_PANEL_QUOTA_REFRESH_MS = 5 * 60 * 1000;
 export const QUICK_PANEL_QUOTA_MANUAL_COOLDOWN_MS = REFRESH_INTERVAL_MS;
@@ -81,6 +82,8 @@ export interface QuotaRuntimeDeps {
   writeWatchlist: (stars: string[]) => Promise<WatchlistWriteResult>;
   /** Publish the reminder inputs the overview reads without querying providers */
   writeWatchSnapshot: (entries: WatchSnapshotEntry[]) => void;
+  /** Publish the watch scope percentages the macOS menu bar reduces */
+  publishTrayScope: (items: unknown[]) => Promise<void>;
   now: () => number;
   intervalMs: number;
 }
@@ -254,6 +257,7 @@ const DEFAULT_RUNTIME_DEPS: QuotaRuntimeDeps = {
   readWatchlist: defaultReadWatchlist,
   writeWatchlist: defaultWriteWatchlist,
   writeWatchSnapshot: defaultWriteWatchSnapshot,
+  publishTrayScope: defaultPublishTrayScope,
   now: () => Date.now(),
   intervalMs: QUICK_PANEL_QUOTA_REFRESH_MS,
 };
@@ -311,6 +315,10 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     } catch {
       // The overview simply shows no reminders when the snapshot cannot be stored
     }
+    // The macOS menu bar follows the same watch scope, but it reads through the
+    // gateway. Failures stay swallowed inside the publisher so a display detail
+    // can never fail the quota refresh.
+    void deps.publishTrayScope(accounts.map((account) => toWatchlistItem(account))).catch(() => {});
   };
 
   const setState = (patch: Partial<QuotaRuntimeState>) => {

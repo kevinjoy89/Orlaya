@@ -1,0 +1,1835 @@
+/* Shared Aurora modal styles used across quota, provider-list, and provider-detail pages */
+/* Modal width follows the design: confirm 420, proxy 460, oauth 500, model 520, default 560 */
+[data-modal-root]:is(.provider-aurora *, .pa-modal).max-w-sm {
+  max-width: 420px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal).pa-w-460 {
+  max-width: 460px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal).pa-w-500 {
+  max-width: 500px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal).pa-w-520 {
+  max-width: 520px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal).pa-w-680 {
+  max-width: 680px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) {
+  width: calc(100vw - 32px);
+  max-width: 560px !important;
+  overflow: hidden;
+  color: #ededed;
+  border: 1px solid #2e2e2e;
+  border-radius: 20px !important;
+  background: #262626 !important;
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child {
+  padding: 20px 20px 16px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075) !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child {
+  gap: 12px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > div:first-child {
+  display: none !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span:first-of-type {
+  width: 38px !important;
+  height: 38px !important;
+  border: 1px solid rgba(45, 212, 191, 0.18) !important;
+  border-radius: 10px !important;
+  background: linear-gradient(145deg, rgba(45, 212, 191, 0.18), rgba(56, 189, 248, 0.1)) !important;
+  color: #5eead4 !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span:first-of-type .material-symbols-outlined {
+  font-size: 20px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child h2 {
+  font-size: 16px !important;
+  font-weight: 620 !important;
+  letter-spacing: -0.015em !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child p {
+  margin-top: 3px !important;
+  color: #9ca3af !important;
+  font-size: 11.5px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > button {
+  display: inline-grid !important;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 7px;
+  color: #9ca3af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:nth-child(2) {
+  max-height: calc(100vh - 220px) !important;
+  padding: 18px 20px 20px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) {
+  padding: 14px 20px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.075) !important;
+  background: rgba(0, 0, 0, 0.12);
+}
+:where([data-modal-root]:is(.provider-aurora *, .pa-modal) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) {
+  width: 100%;
+  padding: 0 12px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) input:not([type="checkbox"]):not([type="radio"]),
+[data-modal-root]:is(.provider-aurora *, .pa-modal) select,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) textarea {
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 9px !important;
+  background: rgba(0, 0, 0, 0.22) !important;
+  color: #ededed !important;
+  font-size: 12.5px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) textarea {
+  min-height: 150px;
+  padding: 10px 12px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px !important;
+  line-height: 1.6;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) input:focus,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) select:focus,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) textarea:focus {
+  border-color: rgba(45, 212, 191, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.1) !important;
+  outline: 0 !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) label {
+  color: #9ca3af;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .text-text-main {
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .text-text-muted {
+  color: #9ca3af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #6b7280;
+  font-size: 10.5px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-note .material-symbols-outlined {
+  font-size: 14px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-surface-2 {
+  background: rgba(0, 0, 0, 0.18) !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .border-border-subtle {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .rounded-lg,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .rounded-xl {
+  border-radius: 9px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-black\/50 {
+  background: rgba(0, 0, 0, 0.62) !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-danger-soft {
+  background: rgba(251, 113, 133, 0.1) !important;
+}
+
+
+/* Capability cards and inline field controls inside the aurora dialogs */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-input-wrap {
+  position: relative;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 6px;
+  padding-right: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.22);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-input-wrap input:not([type="checkbox"]):not([type="radio"]) {
+  flex: 1 1 auto;
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-input-wrap input:not([type="checkbox"]):not([type="radio"]):focus {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-input-wrap .pa-icon-btn {
+  width: 26px;
+  height: 26px;
+  margin-left: 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-icon-btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  border-radius: 7px;
+  color: #6b7280;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #e5e7eb;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-icon-btn .material-symbols-outlined {
+  font-size: 16px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-inside-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(45, 212, 191, 0.16);
+  border-radius: 6px;
+  background: rgba(45, 212, 191, 0.11);
+  color: #a7f3e9;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-inside-btn:hover {
+  background: rgba(45, 212, 191, 0.18);
+  color: #c9fff5;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-inside-btn:disabled {
+  opacity: 0.45;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  color: #6b7280;
+  font-size: 10.5px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status .material-symbols-outlined {
+  font-size: 13px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-ok {
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-error {
+  color: #fda4af;
+}
+/* Helper line that reports a validation failure */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-hint.is-error {
+  color: #fda4af;
+}
+/* Muted helper line under a dialog field */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-hint {
+  margin-top: 6px;
+  color: #6b7280;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+/* Full-width native select inside a dialog form grid */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-select {
+  width: 100%;
+  height: 40px;
+  padding: 0 30px 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background-color: rgba(0, 0, 0, 0.22);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  color: #ededed;
+  font-size: 12.5px;
+  outline: 0;
+  appearance: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-select:disabled {
+  opacity: 0.5;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-field-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #9ca3af;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-grid {
+    grid-template-columns: 1fr;
+  }
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-card.is-on {
+  border-color: rgba(45, 212, 191, 0.28);
+  background: rgba(45, 212, 191, 0.06);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-title {
+  color: #ededed;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-desc {
+  margin-top: 2px;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-tz {
+  color: #9ca3af;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-foot {
+  margin: 0;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop {
+  position: relative;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop.is-active {
+  border-color: rgba(45, 212, 191, 0.55);
+  background: rgba(45, 212, 191, 0.07);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  background: rgba(26, 26, 26, 0.9);
+  color: #5eead4;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop-overlay .material-symbols-outlined {
+  font-size: 24px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-import-errors {
+  max-height: 132px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: 1px solid rgba(244, 114, 182, 0.24);
+  border-radius: 10px;
+  background: rgba(244, 114, 182, 0.06);
+  color: #f9a8d4;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  line-height: 1.6;
+  list-style: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-warn {
+  color: #fbbf24;
+}
+
+/* OAuth dialog: three-step explainer, authorization link box, waiting strip */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 14px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-step:last-child {
+  padding-bottom: 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-step::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 28px;
+  bottom: 2px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.08);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-step:last-child::before {
+  display: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border: 1px solid rgba(45, 212, 191, 0.2);
+  border-radius: 50%;
+  background: rgba(45, 212, 191, 0.1);
+  color: #a7f3e9;
+  font-size: 10px;
+  font-weight: 700;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-title {
+  padding-top: 2px;
+  color: #ededed;
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-desc {
+  margin-top: 3px;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.18);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: #9ca3af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-box > .material-symbols-outlined {
+  flex: none;
+  font-size: 14px;
+  color: #6b7280;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-box > span:nth-child(2) {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 6px;
+  color: #9ca3af;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy:disabled {
+  opacity: 0.4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy .material-symbols-outlined {
+  font-size: 14px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-wait {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  color: #5eead4;
+  font-size: 11px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-wait .material-symbols-outlined {
+  font-size: 14px;
+}
+
+
+/* Icon tile tones: the aurora header rule above forces teal, so danger /
+   warning / info dialogs re-declare their own tile colours by class */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-danger-soft {
+  border-color: rgba(251, 113, 133, 0.2) !important;
+  background: rgba(251, 113, 133, 0.12) !important;
+  color: #fda4af !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-warning-soft {
+  border-color: rgba(251, 191, 36, 0.2) !important;
+  background: rgba(251, 191, 36, 0.12) !important;
+  color: #fcd34d !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-info-soft {
+  border-color: rgba(56, 189, 248, 0.2) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #7dd3fc !important;
+}
+
+
+/* Inline callout used inside aurora dialogs */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout {
+  display: flex;
+  gap: 9px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout > .material-symbols-outlined {
+  font-size: 14px;
+  color: #5eead4;
+  margin-top: 1px;
+  flex: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-title {
+  display: block;
+  margin-bottom: 2px;
+  color: #ededed;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc {
+  display: block;
+  color: #9ca3af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-warning {
+  border-color: rgba(251, 191, 36, 0.2);
+  background: rgba(251, 191, 36, 0.07);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-warning > .material-symbols-outlined {
+  color: #fcd34d;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-danger {
+  border-color: rgba(251, 113, 133, 0.2);
+  background: rgba(251, 113, 133, 0.07);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-danger > .material-symbols-outlined {
+  color: #fda4af;
+}
+
+
+/* Two-up option cards (auth method chooser) */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice:hover {
+  border-color: rgba(45, 212, 191, 0.28);
+  background: rgba(45, 212, 191, 0.06);
+  transform: translateY(-1px);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice > .material-symbols-outlined {
+  font-size: 19px;
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-title {
+  color: #ededed;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-desc {
+  margin-top: 3px;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+
+/* Numbered instruction list inside a callout */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  list-style: decimal;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.7;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc a,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-list a {
+  color: #5eead4;
+  text-decoration: underline;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc code,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #9ca3af;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+}
+
+
+/* Server-login card and cluster picker inside the MiMo dialog */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-login {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-head > .material-symbols-outlined {
+  font-size: 15px;
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-title {
+  color: #ededed;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-hint {
+  margin-left: auto;
+  color: #6b7280;
+  font-size: 10px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-hint + .pa-server-hint {
+  margin-left: 8px;
+}
+
+/* Nested sub-dialog layer (cluster picker) */
+:is(.provider-aurora, .pa-modal) .pa-submodal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  width: 100%;
+  max-width: 360px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  background: #262626;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal-head > .material-symbols-outlined {
+  font-size: 16px;
+  color: #5eead4;
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal-title {
+  color: #ededed;
+  font-size: 12px;
+  font-weight: 600;
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: #6b7280;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+:is(.provider-aurora, .pa-modal) .pa-submodal-close:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ededed;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster:hover {
+  border-color: rgba(45, 212, 191, 0.28);
+  background: rgba(45, 212, 191, 0.06);
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster-flag {
+  font-size: 17px;
+  line-height: 1;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster-name {
+  color: #ededed;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+:is(.provider-aurora, .pa-modal) .pa-cluster-host {
+  color: #6b7280;
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-card > span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-title {
+  display: block;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-desc {
+  display: block;
+}
+
+
+/* OAuth modal: one-time device code block */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-device-code {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-device-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid rgba(45, 212, 191, 0.22);
+  border-radius: 10px;
+  background: rgba(45, 212, 191, 0.07);
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-device-code-value {
+  flex: 1;
+  min-width: 0;
+  color: #a7f3e9;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+/* OAuth modal: terminal state (success / error) */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0 6px;
+  text-align: center;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-ico {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(45, 212, 191, 0.3);
+  background: rgba(45, 212, 191, 0.1);
+  color: #2dd4bf;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-ico.is-error {
+  border-color: rgba(248, 113, 113, 0.32);
+  background: rgba(248, 113, 113, 0.1);
+  color: #f87171;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-ico .material-symbols-outlined {
+  font-size: 24px;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-title {
+  color: #ededed;
+  font-size: 14px;
+  font-weight: 620;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-desc {
+  max-width: 320px;
+  color: #9ca3af;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* OAuth modal: browser / paste-token mode switch */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 11.5px;
+  font-weight: 550;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch button.is-on {
+  background: rgba(45, 212, 191, 0.14);
+  color: #a7f3e9;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch button .material-symbols-outlined {
+  font-size: 14px;
+}
+
+
+/* Inline action row inside a modal body */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-actions .pa-btn {
+  min-width: 96px;
+  justify-content: center;
+}
+
+/* Danger callout used by destructive confirmations */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button {
+  height: 28px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  font-size: 11.5px !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:not(:last-child),
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:only-child {
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: rgba(255, 255, 255, 0.035) !important;
+  color: #e5e7eb !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:not(:last-child):hover,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:only-child:hover {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  background: rgba(255, 255, 255, 0.065) !important;
+  color: #ededed !important;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-brand-500"] {
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  background: #0d9488;
+  color: #ffffff;
+  box-shadow: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-brand-500"]:hover {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-danger"] {
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  background: rgba(251, 113, 133, 0.13);
+  color: #fecdd3;
+  box-shadow: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-danger"]:hover {
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(251, 113, 133, 0.2);
+  color: #ffe4e6;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-danger-copy {
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-danger-copy b {
+  color: #fecdd3;
+  font-weight: 600;
+}
+
+
+/* Two-column form grid inside modals. The list-page modals live outside the
+   .provider-aurora tree, so the grid has to be re-declared under the modal scope. */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-form-grid > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-form-grid > .pa-half {
+  grid-column: auto;
+}
+
+@media (max-width: 520px) {
+  [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-form-grid > .pa-half {
+    grid-column: 1 / -1;
+  }
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-full {
+  grid-column: 1 / -1;
+}
+
+/* Numeric stepper used for connection priority */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper button {
+  display: grid;
+  width: 38px;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper button:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ededed;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper button .material-symbols-outlined {
+  font-size: 16px;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper > span {
+  flex: 1;
+  color: #ededed;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Nested config panel (Azure / AWS credentials) */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  grid-column: 1 / -1;
+  padding: 14px;
+  border: 1px solid rgba(45, 212, 191, 0.16);
+  border-radius: 12px;
+  background: rgba(45, 212, 191, 0.045);
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-subpanel-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #a7f3e9;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-subpanel-title .material-symbols-outlined {
+  font-size: 15px;
+}
+
+/* Test row at the bottom of a modal body */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-test .pa-btn {
+  height: 32px;
+  font-size: 11.5px;
+}
+
+/* Scrollable picker body used by the media example dialogs */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search {
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search .pa-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search-ico {
+  position: absolute;
+  left: 11px;
+  font-size: 16px;
+  color: #6b7280;
+  pointer-events: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search input {
+  padding-left: 34px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-list {
+  display: flex;
+  max-height: 46vh;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  overflow-y: auto;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #e5e7eb;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item.is-on {
+  background: rgba(45, 212, 191, 0.1);
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-name {
+  font-size: 12px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-meta {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  color: #6b7280;
+  font-size: 10.5px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item.is-on .pa-picker-meta {
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-meta .material-symbols-outlined {
+  font-size: 15px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-note {
+  padding: 12px 10px;
+  color: #6b7280;
+  font-size: 11.5px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-note.is-error {
+  color: #fda4af;
+}
+
+
+/* ---- Modal-scope checkbox rows ---- */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #9ca3af;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-check-row input {
+  width: 14px;
+  height: 14px;
+  accent-color: #2dd4bf;
+  cursor: pointer;
+}
+
+/* ---- Test results modal ---- */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.018);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-ico {
+  flex: 0 0 auto;
+  font-size: 16px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-ico.is-ok {
+  color: #2dd4bf;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-ico.is-error {
+  color: #fb7185;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: 5px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-name {
+  overflow: hidden;
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-provider {
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-latency {
+  flex: 0 0 auto;
+  color: #9ca3af;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px 30px;
+  text-align: center;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-ico {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(45, 212, 191, 0.22);
+  border-radius: 14px;
+  background: radial-gradient(120% 120% at 50% 0%, rgba(45, 212, 191, 0.16), rgba(45, 212, 191, 0.03));
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-ico.is-danger {
+  border-color: rgba(251, 113, 133, 0.28);
+  background: radial-gradient(120% 120% at 50% 0%, rgba(251, 113, 133, 0.16), rgba(251, 113, 133, 0.03));
+  color: #fb7185;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-ico .material-symbols-outlined {
+  font-size: 22px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-title {
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-desc {
+  max-width: 340px;
+  color: #6b7280;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+/* ---- Modal-scope tags (list-page modals have no .provider-aurora ancestor) ---- */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-sm {
+  display: inline-flex;
+  height: 18px;
+  align-items: center;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #9ca3af;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-green {
+  border-color: rgba(52, 211, 153, 0.18);
+  background: rgba(52, 211, 153, 0.09);
+  color: #6ee7b7;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-amber {
+  border-color: rgba(251, 191, 36, 0.2);
+  background: rgba(251, 191, 36, 0.09);
+  color: #fcd34d;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-rose {
+  border-color: rgba(251, 113, 133, 0.2);
+  background: rgba(251, 113, 133, 0.09);
+  color: #fda4af;
+}
+
+/* Vertical auth-method chooser rows (Kiro and similar) */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.022);
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row:hover {
+  border-color: rgba(45, 212, 191, 0.3);
+  background: rgba(45, 212, 191, 0.055);
+  transform: translateY(-1px);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row > .material-symbols-outlined {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-body .pa-choice-title {
+  display: block;
+  color: #ededed;
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-body .pa-choice-desc {
+  display: block;
+  margin-top: 0;
+  color: #9ca3af;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-arrow {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: #6b7280;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row:hover .pa-choice-arrow {
+  color: #5eead4;
+  transform: translateX(2px);
+}
+
+/* Fetch latest models preview modal */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-models-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-conn-select {
+  flex: 1;
+  min-width: 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #9ca3af;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-source-pill .material-symbols-outlined {
+  font-size: 14px;
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #e5e7eb;
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn:hover:not(:disabled) {
+  border-color: rgba(45, 212, 191, 0.35);
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn .material-symbols-outlined {
+  font-size: 14px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-search {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-search > .material-symbols-outlined {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 15px;
+  color: #6b7280;
+  pointer-events: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 30px;
+  font-size: 12px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-chip {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.02);
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-chip.is-active {
+  border-color: rgba(45, 212, 191, 0.4);
+  background: rgba(45, 212, 191, 0.12);
+  color: #5eead4;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error {
+  border-color: rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.08);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error > .material-symbols-outlined,
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error .pa-callout-desc {
+  color: #fda4af;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-list-head .pa-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #9ca3af;
+  font-size: 11px;
+  cursor: pointer;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-list-head .pa-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: #2dd4bf;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-stats {
+  color: #9ca3af;
+  font-size: 11px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row:hover:not(.is-added) {
+  border-color: rgba(45, 212, 191, 0.3);
+  background: rgba(45, 212, 191, 0.045);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row.is-selected {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.085);
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row.is-added {
+  opacity: 0.58;
+  cursor: default;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: #2dd4bf;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-main {
+  min-width: 0;
+  flex: 1;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-id-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-id {
+  color: #ededed;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-name {
+  color: #9ca3af;
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  padding: 20px;
+  border: 1px dashed rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  color: #9ca3af;
+  font-size: 12px;
+  text-align: center;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-empty .material-symbols-outlined {
+  font-size: 24px;
+  color: #5eead4;
+}
+
+/* Interactive capability toggle pills inside FetchModelsModal */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  background: transparent;
+  color: #6b7280;
+  font-size: 10px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle:hover {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #e5e7eb;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-blue {
+  border-style: solid;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-green {
+  border-style: solid;
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-amber {
+  border-style: solid;
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+}
+
+/* Modal-scoped .pa-btn variants used by EditConnectionModal and OAuthModal outside .provider-aurora */
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.065);
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-primary {
+  border-color: #0d9488;
+  background: #0d9488;
+  color: #ffffff;
+  box-shadow: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-primary:hover {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #ffffff;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-ghost {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.035);
+  color: #e5e7eb;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-ghost:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.065);
+  color: #ededed;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-danger {
+  border-color: rgba(251, 113, 133, 0.28);
+  background: rgba(251, 113, 133, 0.13);
+  color: #fecdd3;
+  box-shadow: none;
+}
+[data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-danger:hover {
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(251, 113, 133, 0.2);
+  color: #ffe4e6;
+}
+
+/* Light theme overrides */
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) { color: #0f172a; border: 1px solid rgba(15, 23, 42, 0.138); background: linear-gradient(180deg, #ffffff, #ffffff) !important; box-shadow: 0 40px 120px rgba(15, 23, 42, 0.220), inset 0 1px 0 rgba(255, 255, 255, 0.050) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child { border-bottom: 1px solid rgba(15, 23, 42, 0.086) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span:first-of-type { border: 1px solid rgba(45, 212, 191, 0.180) !important; background: linear-gradient(145deg, rgba(45, 212, 191, 0.180), rgba(56, 189, 248, 0.100)) !important; color: #0f766e !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child p { color: #5e6c80 !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > button { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > button:hover { background: rgba(15, 23, 42, 0.051); color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) { border-top: 1px solid rgba(15, 23, 42, 0.086) !important; background: rgba(15, 23, 42, 0.022) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) input:not([type="checkbox"]):not([type="radio"]),
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) select,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) textarea { border: 1px solid rgba(15, 23, 42, 0.092) !important; background: rgba(15, 23, 42, 0.040) !important; color: #111827 !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) input:focus,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) select:focus,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) textarea:focus { border-color: rgba(45, 212, 191, 0.500) !important; box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.100) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) label { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .text-text-main { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .text-text-muted { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-note { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-surface-2 { background: rgba(15, 23, 42, 0.032) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .border-border-subtle { border-color: rgba(15, 23, 42, 0.081) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-black\/50 { background: rgba(15, 23, 42, 0.28) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .bg-danger-soft { background: rgba(251, 113, 133, 0.100) !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-input-wrap { border: 1px solid rgba(15, 23, 42, 0.103); background: rgba(15, 23, 42, 0.040) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-icon-btn { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-icon-btn:hover { background: rgba(15, 23, 42, 0.060); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-inside-btn { border: 1px solid rgba(45, 212, 191, 0.160); background: rgba(45, 212, 191, 0.110); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-inside-btn:hover { background: rgba(45, 212, 191, 0.180); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-ok { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-error { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-hint.is-error { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-hint { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-select { border: 1px solid rgba(15, 23, 42, 0.092); background-color: rgba(15, 23, 42, 0.040); color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-field-label { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-divider { background: rgba(15, 23, 42, 0.060) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-card { border: 1px solid rgba(15, 23, 42, 0.081); background: rgba(15, 23, 42, 0.021) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-card.is-on { border-color: rgba(45, 212, 191, 0.280); background: rgba(45, 212, 191, 0.060) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots { border: 1px solid rgba(15, 23, 42, 0.081); background: rgba(15, 23, 42, 0.021) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-tz { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-slots-foot { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop { border: 1px dashed rgba(15, 23, 42, 0.161); background: rgba(15, 23, 42, 0.017) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop.is-active { border-color: rgba(45, 212, 191, 0.550); background: rgba(45, 212, 191, 0.070) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-drop-overlay { background: rgba(255, 255, 255, 0.860); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-import-errors { border: 1px solid rgba(244, 114, 182, 0.240); background: rgba(244, 114, 182, 0.060); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-status.is-warn { color: #b45309 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-step::before { background: rgba(15, 23, 42, 0.068) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-num { border: 1px solid rgba(45, 212, 191, 0.200); background: rgba(45, 212, 191, 0.100); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-step-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-box { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.032); color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-box > .material-symbols-outlined { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-copy:hover { background: rgba(15, 23, 42, 0.060); color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-wait { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-danger-soft { border-color: rgba(251, 113, 133, 0.200) !important; background: rgba(251, 113, 133, 0.120) !important; color: #be123c !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-warning-soft { border-color: rgba(251, 191, 36, 0.200) !important; background: rgba(251, 191, 36, 0.120) !important; color: #b45309 !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:first-child > div:first-child > span.bg-info-soft { border-color: rgba(56, 189, 248, 0.200) !important; background: rgba(56, 189, 248, 0.120) !important; color: #0369a1 !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.025); color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout > .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-warning { border-color: rgba(251, 191, 36, 0.200); background: rgba(251, 191, 36, 0.070) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-warning > .material-symbols-outlined { color: #b45309 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-danger { border-color: rgba(251, 113, 133, 0.200); background: rgba(251, 113, 133, 0.070) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-danger > .material-symbols-outlined { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.021) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice:hover { border-color: rgba(45, 212, 191, 0.280); background: rgba(45, 212, 191, 0.060) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice > .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-list { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc a,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-list a { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout-desc code,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout code { background: rgba(15, 23, 42, 0.063); color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-login { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.021) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-head > .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-server-hint { color: #5e6c80 }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal-layer { background: rgba(15, 23, 42, 0.28) }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal { border: 1px solid rgba(15, 23, 42, 0.092); background: linear-gradient(180deg, #ffffff, #ffffff); box-shadow: 0 24px 60px rgba(15, 23, 42, 0.193) }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal-head > .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal-title { color: #111827 }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal-close { color: #5e6c80 }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-submodal-close:hover { background: rgba(15, 23, 42, 0.060); color: #111827 }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-cluster { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.017) }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-cluster:hover { border-color: rgba(45, 212, 191, 0.280); background: rgba(45, 212, 191, 0.060) }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-cluster-name { color: #111827 }
+:root:not(.dark) :is(.provider-aurora, .pa-modal) .pa-cluster-host { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-device-code-row { border: 1px solid rgba(45, 212, 191, 0.220); background: rgba(45, 212, 191, 0.070) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-device-code-value { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-ico { border: 1px solid rgba(45, 212, 191, 0.300); background: rgba(45, 212, 191, 0.100); color: #0d9488 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-ico.is-error { border-color: rgba(248, 113, 113, 0.320); background: rgba(248, 113, 113, 0.100); color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-oauth-result-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch { border: 1px solid rgba(15, 23, 42, 0.081); background: rgba(15, 23, 42, 0.021) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch button { color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-mode-switch button.is-on { background: rgba(45, 212, 191, 0.140); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:not(:last-child),
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:only-child { border: 1px solid rgba(15, 23, 42, 0.103) !important; background: rgba(15, 23, 42, 0.030) !important; color: #1e293b !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:not(:last-child):hover,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) > div:last-child:not(:nth-child(2)) > button:only-child:hover { border-color: rgba(15, 23, 42, 0.184) !important; background: rgba(15, 23, 42, 0.055) !important; color: #0f172a !important }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-brand-500"] { border: 1px solid rgba(45, 212, 191, 0.360); box-shadow: 0 6px 22px rgba(45, 212, 191, 0.240), inset 0 1px 0 rgba(255, 255, 255, 0.350) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-danger"] { border: 1px solid rgba(251, 113, 133, 0.280); background: rgba(251, 113, 133, 0.130); color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) button[class*="bg-danger"]:hover { border-color: rgba(251, 113, 133, 0.420); background: rgba(251, 113, 133, 0.200); color: #9f1239 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-danger-copy { color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-danger-copy b { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper { border: 1px solid rgba(15, 23, 42, 0.092); background: rgba(15, 23, 42, 0.040) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper button { color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper button:hover { background: rgba(15, 23, 42, 0.043); color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-stepper > span { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-subpanel { border: 1px solid rgba(45, 212, 191, 0.160) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-subpanel-title { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-modal-test { border-top: 1px solid rgba(15, 23, 42, 0.081) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search { border-bottom: 1px solid rgba(15, 23, 42, 0.069) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-search-ico { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item { color: #334155 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item:hover { background: rgba(15, 23, 42, 0.043); color: #0f172a }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item.is-on { background: rgba(45, 212, 191, 0.100); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-meta { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-item.is-on .pa-picker-meta { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-note { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-picker-note.is-error { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-check-row { color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-check-row input { accent-color: #0d9488 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-row { border: 1px solid rgba(15, 23, 42, 0.063); background: rgba(15, 23, 42, 0.015) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-ico.is-ok { color: #0d9488 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-ico.is-error { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-name { color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-provider { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-test-latency { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-ico { border: 1px solid rgba(45, 212, 191, 0.220); background: radial-gradient(120% 120% at 50% 0%, rgba(45, 212, 191, 0.160), rgba(45, 212, 191, 0.030)); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-ico.is-danger { border-color: rgba(251, 113, 133, 0.280); background: radial-gradient(120% 120% at 50% 0%, rgba(251, 113, 133, 0.160), rgba(251, 113, 133, 0.030)); color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-title { color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-empty-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-sm { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.030); color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-green { border-color: rgba(52, 211, 153, 0.180); background: rgba(52, 211, 153, 0.090); color: #047857 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-amber { border-color: rgba(251, 191, 36, 0.200); background: rgba(251, 191, 36, 0.090); color: #b45309 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-tag-rose { border-color: rgba(251, 113, 133, 0.200); background: rgba(251, 113, 133, 0.090); color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row { border: 1px solid rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.019) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row:hover { border-color: rgba(45, 212, 191, 0.300) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row > .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-body .pa-choice-title { color: #111827 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-body .pa-choice-desc { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-arrow { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-choice-row:hover .pa-choice-arrow { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-source-pill { border-color: rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.025); color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-source-pill .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn { border-color: rgba(15, 23, 42, 0.103); background: rgba(15, 23, 42, 0.025); color: #334155 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-refresh-btn:hover:not(:disabled) { border-color: rgba(45, 212, 191, 0.45); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-chip { border-color: rgba(15, 23, 42, 0.086); background: rgba(15, 23, 42, 0.02); color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-chip.is-active { border-color: rgba(13, 148, 136, 0.45); background: rgba(45, 212, 191, 0.14); color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error { border-color: rgba(225, 29, 72, 0.25); background: rgba(251, 113, 133, 0.08) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error > .material-symbols-outlined,
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-callout.is-error .pa-callout-desc { color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-list-head .pa-check { color: #475569 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-stats { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row { border-color: rgba(15, 23, 42, 0.08); background: rgba(15, 23, 42, 0.015) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row:hover:not(.is-added) { border-color: rgba(13, 148, 136, 0.35); background: rgba(45, 212, 191, 0.06) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row.is-selected { border-color: rgba(13, 148, 136, 0.45); background: rgba(45, 212, 191, 0.12) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-id { color: #0f172a }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-row-name { color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-empty { border-color: rgba(15, 23, 42, 0.12); color: #5e6c80 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-fetch-empty .material-symbols-outlined { color: #0f766e }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle { border-color: rgba(15, 23, 42, 0.18); color: #64748b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle:hover { border-color: rgba(15, 23, 42, 0.35); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-blue { border-color: rgba(2, 132, 199, 0.35); background: rgba(14, 165, 233, 0.12); color: #0369a1 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-green { border-color: rgba(5, 150, 105, 0.35); background: rgba(16, 185, 129, 0.12); color: #047857 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-cap-toggle.is-on-amber { border-color: rgba(217, 119, 6, 0.35); background: rgba(245, 158, 11, 0.12); color: #b45309 }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn { border: 1px solid rgba(15, 23, 42, 0.103); background: rgba(15, 23, 42, 0.030); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn:hover { border-color: rgba(15, 23, 42, 0.184); background: rgba(15, 23, 42, 0.055); color: #0f172a }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-primary { border-color: rgba(45, 212, 191, 0.360); box-shadow: 0 6px 22px rgba(45, 212, 191, 0.240), inset 0 1px 0 rgba(255, 255, 255, 0.350) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-primary:hover { border-color: rgba(45, 212, 191, 0.500) }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-ghost { border-color: rgba(15, 23, 42, 0.103); background: rgba(15, 23, 42, 0.030); color: #1e293b }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-ghost:hover { border-color: rgba(15, 23, 42, 0.184); background: rgba(15, 23, 42, 0.055); color: #0f172a }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-danger { border-color: rgba(251, 113, 133, 0.280); background: rgba(251, 113, 133, 0.130); color: #be123c }
+:root:not(.dark) [data-modal-root]:is(.provider-aurora *, .pa-modal) .pa-btn-danger:hover { border-color: rgba(251, 113, 133, 0.420); background: rgba(251, 113, 133, 0.200); color: #9f1239 }

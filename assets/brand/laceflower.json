@@ -1,0 +1,25 @@
+{
+  "$comment": "Single geometry source for the Orlaya Laceflower mark. Derived from assets/brand/laceflower-mark.svg (the accepted A-design vector, SHA-256 fb83839b3025e880b5e38764ab0b6d0245265613e398159104cac1376e67dde9). Consumers: scripts/generate-icons.mjs (static carriers) and src/shared/components/BrandMark.tsx (inline web mark). Change the SVG, mirror the change here — the JSON is the machine-readable projection, never edit one without the other.",
+  "grid": 64,
+  "strokeWidth": 4.8,
+  "stemPath": "M32 54V17 M32 44C30 34 24.5 25.5 18 20 M32 50C26 40.5 18.5 34.5 10 31 M32 44C34 34 39.5 25.5 46 20 M32 50C38 40.5 45.5 34.5 54 31",
+  "petals": [
+    { "cx": 32, "cy": 13.5, "rx": 5.2, "ry": 6.2, "rotate": 0 },
+    { "cx": 17.5, "cy": 19.4, "rx": 4.9, "ry": 5.8, "rotate": -34 },
+    { "cx": 46.5, "cy": 19.4, "rx": 4.9, "ry": 5.8, "rotate": 34 },
+    { "cx": 9.5, "cy": 30.7, "rx": 4.5, "ry": 5.4, "rotate": -54 },
+    { "cx": 54.5, "cy": 30.7, "rx": 4.5, "ry": 5.4, "rotate": 54 }
+  ],
+  "bounds": { "x0": 5.0, "y0": 7.3, "x1": 59.0, "y1": 56.4 },
+  "palette": {
+    "foregroundStem": "#185748",
+    "foregroundPetal": "#3B8D6F",
+    "invertedStem": "#F1F9F0",
+    "invertedPetal": "#A0DFBA",
+    "appIconBase": "#155243"
+  },
+  "appIcon": {
+    "baseRadius": 15,
+    "transform": { "translateX": 9, "translateY": 9, "scale": 0.71875 }
+  }
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-local-agent-minimax-oauth-poll"
+description = "Enables the local_agent_minimax_oauth_poll command without any pre-configured scope."
+commands.allow = ["local_agent_minimax_oauth_poll"]
+
+[[permission]]
+identifier = "deny-local-agent-minimax-oauth-poll"
+description = "Denies the local_agent_minimax_oauth_poll command without any pre-configured scope."
+commands.deny = ["local_agent_minimax_oauth_poll"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tray-usage-refresh"
+description = "Enables the tray_usage_refresh command without any pre-configured scope."
+commands.allow = ["tray_usage_refresh"]
+
+[[permission]]
+identifier = "deny-tray-usage-refresh"
+description = "Denies the tray_usage_refresh command without any pre-configured scope."
+commands.deny = ["tray_usage_refresh"]

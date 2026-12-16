@@ -1,0 +1,138 @@
+import { ensureDirs, hardenDbPermissions, DATA_FILE } from "./paths.js";
+import { stripNullBytes } from "./helpers/nullBytes.js";
+
+// Keep adapter state shared across duplicate module imports
+if (!global._dbAdapter) global._dbAdapter = { instance: null, initPromise: null, logged: false, shutdownHooks: new Set() };
+if (!global._dbAdapter.shutdownHooks) global._dbAdapter.shutdownHooks = new Set();
+const state = global._dbAdapter;
+
+/**
+ * 注册数据库关闭前的同步回调钩子
+ *
+ * @param {Function} hook 同步执行的回调函数
+ * @author wei
+ * @since 2026-09-18
+ */
+export function registerDbShutdownHook(hook) {
+  if (typeof hook === "function") {
+    state.shutdownHooks.add(hook);
+  }
+}
+
+/**
+ * 执行所有已注册的数据库关闭钩子
+ *
+ * @param {object} adapter 数据库适配器实例
+ * @author wei
+ * @since 2026-09-18
+ */
+export function executeDbShutdownHooks(adapter) {
+  for (const hook of state.shutdownHooks) {
+    try {
+      hook(adapter);
+    } catch (e) {
+      console.error("[DB] shutdown hook failed:", e);
+    }
+  }
+}
+
+async function tryBetterSqlite() {
+  // Skip on Node >= 24: the native addon SIGSEGVs on load there, which is a
+  // process-level crash the try/catch below cannot recover from. node:sqlite covers it.
+  const [nodeMajor] = process.versions.node.split(".").map(Number);
+  if (nodeMajor >= 24) return null;
+  try {
+    const { createBetterSqliteAdapter } = await import("./adapters/betterSqliteAdapter.js");
+    return createBetterSqliteAdapter(DATA_FILE);
+  } catch (e) {
+    // 可选依赖缺失是合法状态（开发机未装 / 打包版按设计剔除原生模块），静默走下一级；
+    // 只有「装了但加载失败」（ABI 不匹配、二进制损坏）才告警，e.message 取首行避免 Require stack 刷屏
+    if (e?.code !== "MODULE_NOT_FOUND" && e?.code !== "ERR_MODULE_NOT_FOUND") {
+      console.warn(`[DB] better-sqlite3 present but failed to load, falling back to next driver: ${e.message.split("\n")[0]}`);
+    }
+    return null;
+  }
+}
+
+async function tryNodeSqlite() {
+  // Built-in since Node 22.5.0 — no install needed.
+  const [maj, min] = process.versions.node.split(".").map(Number);
+  if (maj < 22 || (maj === 22 && min < 5)) return null;
+  try {
+    const { createNodeSqliteAdapter } = await import("./adapters/nodeSqliteAdapter.js");
+    return await createNodeSqliteAdapter(DATA_FILE);
+  } catch (e) {
+    console.warn(`[DB] node:sqlite unavailable: ${e.message}`);
+    return null;
+  }
+}
+
+async function trySqlJs() {
+  try {
+    const { createSqlJsAdapter } = await import("./adapters/sqljsAdapter.js");
+    return await createSqlJsAdapter(DATA_FILE);
+  } catch (e) {
+    console.warn(`[DB] sql.js unavailable: ${e.message}`);
+    return null;
+  }
+}
+
+/**
+ * Make every bound string NUL-safe, once, for all drivers.
+ *
+ * SQLite stores TEXT as a NUL-terminated C string, so a bound string with an
+ * embedded NUL is rejected by better-sqlite3 ("String contains null byte") and
+ * silently truncated by node:sqlite. Values that carry raw bytes — a model id
+ * or endpoint from the request, tool output, a diff — can contain one, and the
+ * write then either aborts the flush worker or loses the tail without a
+ * trace. Sanitising at the binding boundary covers every driver and every
+ * column type with a single rule, instead of one call site at a time.
+ *
+ * @param {object} adapter
+ * @returns {object} adapter with NUL-safe run/get/all
+ */
+function withNullByteSafeParams(adapter): any {
+  const clean = (params) => (Array.isArray(params) ? params.map(stripNullBytes) : params);
+  return {
+    ...adapter,
+    run: (sql, params = []) => adapter.run(sql, clean(params)),
+    get: (sql, params = []) => adapter.get(sql, clean(params)),
+    all: (sql, params = []) => adapter.all(sql, clean(params)),
+  };
+}
+
+async function initAdapter() {
+  ensureDirs();
+  // Driver order: better-sqlite3 (Node <24) → node:sqlite (Node ≥22.5) → sql.js.
+  let adapter = await tryBetterSqlite();
+  if (!adapter) adapter = await tryNodeSqlite();
+  if (!adapter) adapter = await trySqlJs();
+  if (!adapter) throw new Error("[DB] No SQLite driver available (better-sqlite3/node:sqlite/sql.js all failed)");
+
+  adapter = withNullByteSafeParams(adapter);
+
+  // The database file holds every provider credential in plaintext, so it is
+  // tightened to owner-only right after the driver created it.
+  hardenDbPermissions();
+
+  if (!state.logged) {
+    console.log(`[DB] Driver: ${adapter.driver} | file: ${DATA_FILE}`);
+    state.logged = true;
+  }
+
+  const { runMigrationOnce } = await import("./migrate.js");
+  await runMigrationOnce(adapter);
+  hardenDbPermissions();
+  return adapter;
+}
+
+export async function getAdapter() {
+  if (state.instance) return state.instance;
+  if (!state.initPromise) state.initPromise = initAdapter().then((a) => { state.instance = a; return a; });
+  return state.initPromise;
+}
+
+export function getAdapterSync() {
+  if (!state.instance) throw new Error("[DB] adapter not initialized — await getAdapter() first");
+  return state.instance;
+}

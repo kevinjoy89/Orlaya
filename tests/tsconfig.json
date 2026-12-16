@@ -1,0 +1,18 @@
+// Editor-only type context for the test package.
+//
+// The root tsconfig deliberately excludes tests/, and this package has no
+// tsconfig of its own, so the language server fell back to an inferred project
+// and reported every Node global (Buffer, process) and node: import as missing.
+// Pointing the editor at the root config plus the Node types fixes that without
+// pulling tests/ into `tsc --noEmit`: the suite is written with loosely typed
+// assertions, and checking it as a whole would surface ~1000 pre-existing
+// errors that are not this package's concern.
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"],
+    "noEmit": true
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules"]
+}

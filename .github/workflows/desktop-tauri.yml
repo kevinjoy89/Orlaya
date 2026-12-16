@@ -1,0 +1,504 @@
+name: Desktop (Tauri v2 + Node sidecar)
+
+# 四平台打包矩阵。真正的 `tauri build` 只在这里跑——
+# 本机（macOS arm64，磁盘余量小）跑不动近千 crate 的编译 + bundling。
+#
+# 三种被触发/被调用的方式：
+#   1. `release.yml` 通过 `workflow_call` 复用（Phase 6 Step 3 起，**发版走这一条**）；
+#   2. 本文件的 pull_request / push(main / master) 路径过滤；
+#   3. 手动 `workflow_dispatch`（按仓库现值重建产物）。
+# **矩阵只有这一份**：发版侧不再抄第二份——两份矩阵必然漂移，而漂移只在发版时才暴露。
+# 与 `.github/workflows/ci.yml` 保持完全独立（那个 job 是回归门禁，动它会牵连基线）。
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "注入 desktop-tauri/package.json 与 tauri.conf.json 的版本（不带 v）。留空 = 用仓库现值，不注入。"
+        type: string
+        required: false
+        default: ""
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - "desktop-tauri/**"
+      - "tools/**" # 承重构建输入：网关负载构建、Node pin/校验/spike、产物命名真源
+      - "desktop-tauri/package.json" # 产品版本真源
+      - "src/**"
+      - "engine/**"
+      - "public/**"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop-tauri.yml"
+      - ".github/workflows/release.yml" # 发版侧复用本文件的契约；改了它也该跑一遍矩阵
+  push:
+    branches: [main, master]
+    paths: *paths
+
+# ⚠️ 被复用时 `github.workflow` 是**调用方**的名字（官方文档：reusable workflow 的 `github` context
+# 始终关联 caller）。若继续用 `${{ github.workflow }}-${{ github.ref }}`，一旦调用方也用同一个值 +
+# `cancel-in-progress: true`，就会**把调用方自己取消掉**（官方文档明确警告过这条）。因此：
+#   · group 用本文件专属前缀，与任何调用方的 group 值都不可能相等；
+#   · 发版（tag）构建永不取消——取消一次发版要重跑四平台。
+concurrency:
+  group: desktop-tauri-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  package:
+    name: package (${{ matrix.slug }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      # 一个平台红不代表另外两个不可信——三个都跑完，一次拿到全部证据
+      fail-fast: false
+      matrix:
+        include:
+          # macOS 分两次构建（per-arch，不用 universal：体积翻倍，ADR 已否）。
+          # 跨架构出 dmg 依赖 rustup 的 x86_64-apple-darwin target；
+          # macos-latest 现在是 arm64，两个 job 都在同一类 runner 上跑，行为可复现。
+          - slug: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+            expect: "Orlaya-*-macos-arm64.dmg"
+          - slug: macos-amd64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+            expect: "Orlaya-*-macos-amd64.dmg"
+          - slug: windows-amd64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+            expect: "Orlaya-*-windows-amd64-*"
+          # ubuntu-22.04：Tauri 官方建议「用你打算支持的最老基系统构建」以压低 glibc 基线，
+          # 且该版本提供 webkit2gtk-4.1（deb 的 Depends 由 CLI 在 Linux 宿主上自动注入）。
+          - slug: linux-amd64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb
+            expect: "Orlaya-*-linux-amd64.*"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # 版本一致性前置断言：产品版本真源是 desktop-tauri/package.json，
+      # tauri.conf.json 必须与它逐字一致。`pack-artifacts.mjs` 也会断言这一点，但那要等
+      # 40 分钟构建之后；这里放在 checkout 之后几十秒内就红，失败信息也更直白。
+      # 四项一致性断言覆盖五处产品版本值。**必须排在 "Sync version" 之前**：注入会把包版本改成
+      # tag 版本，而 `config.ts` 的回退字面量是入库状态的一部分，注入后再比会掩盖仓库内的漂移。
+      # `desktop-tauri/package.json` 是产品版本真源；根 package.json 不代表另一条版本线。
+      - name: Assert version invariants (fail fast)
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const fail = (m) => { console.error("::error::" + m); process.exit(1); };
+
+            // ① 包版本与 Tauri 配置版本必须一致（两处都进产物：Info.plist / NSIS / deb）
+            // ⚠ `conf` 必须留**整个配置对象**：下面 ④ 还要读 `conf.bundle.windows.nsis`。
+            // （曾写成 `.version` 只取字符串，于是 ④ 报 "Cannot read properties of undefined"）
+            const pkg = require("./desktop-tauri/package.json").version;
+            const conf = require("./desktop-tauri/src-tauri/tauri.conf.json");
+            if (pkg !== conf.version) fail(`版本不一致：desktop-tauri/package.json=${pkg}，tauri.conf.json=${conf.version}`);
+
+            // ② 面板可见版本号在**裸构建**（CLI 形态 / 根目录直跑）时用的回退字面量，
+            //    必须等于产品号。漏改这里 = 那些形态的面板显示旧版本，而且**没有任何别的检查会红**
+            //    （桌面发行版会注入 ORLAYA_APP_VERSION，把它盖住）。
+            const configSrc = fs.readFileSync("./src/shared/constants/config.ts", "utf8");
+            const m = configSrc.match(/process\.env\.ORLAYA_APP_VERSION\s*\|\|\s*"([^"]+)"/);
+            if (!m) fail(`config.ts 里找不到版本行（期望形如 process.env.ORLAYA_APP_VERSION || "x.y.z"）`);
+            if (m[1] !== pkg) fail(`config.ts 回退值 ${m[1]} ≠ 产品号 ${pkg}（config.ts: 那行必须与 desktop-tauri/package.json 同步）`);
+
+            // ⚠️ 读文本文件一律先归一化行尾（`\r\n` → `\n`）：跑这个脚本的四个平台里，Windows 腿
+            //    会把仓库文本文件按 CRLF 检出（仓库没有 `.gitattributes`），于是任何含 `\n` 的正则
+            //    都会匹配失败。2026-10-12 实测栽过：Cargo.lock 的匹配只在 windows 腿红，其余三腿绿。
+            const readText = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+
+            // ③ Cargo 侧必须与产品号一致。
+            //     Cargo.toml 的版本经 `env!("CARGO_PKG_VERSION")` 进壳层 User-Agent
+            //     （src/guard.rs:41-48）——漏改不会构建失败，只是"静默漂移"。
+            //     Cargo.lock 也一起钉：bump Cargo.toml 而不重新生成 lock 会让 `cargo test --locked`
+            //     在四个平台腿全红（cargo 拒绝更新 lock），而本仓库的缓存/重试流程会把它拖成 40 分钟后才暴露。
+            const cargoToml = readText("./desktop-tauri/src-tauri/Cargo.toml");
+            const mCargo =
+              cargoToml.match(/^\[package\][\s\S]*?^version\s*=\s*"([^"]+)"/m) ||
+              cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+            if (!mCargo) fail("Cargo.toml 里找不到 [package] version");
+            if (mCargo[1] !== pkg) fail(`Cargo.toml 版本 ${mCargo[1]} ≠ 产品号 ${pkg}（bump 时连 Cargo.lock 一起更新）`);
+
+            const cargoLock = readText("./desktop-tauri/src-tauri/Cargo.lock");
+            const mLock =
+              cargoLock.match(/\[\[package\]\]\nname = "orlaya"\nversion = "([^"]+)"/) ||
+              cargoLock.match(/name = "orlaya"\nversion = "([^"]+)"/);
+            if (!mLock) fail(`Cargo.lock 里找不到 name = "orlaya" 的版本条目`);
+            if (mLock[1] !== pkg) fail(`Cargo.lock 里 orlaya 版本 ${mLock[1]} ≠ 产品号 ${pkg}（在 Cargo.toml 改完后重新生成 lock）`);
+
+            // ④ NSIS 安装向导语言（跟随系统语言）。
+            //    缺 `languages` 时 Tauri 默认只内置 English，中文 Windows 上装出来的是英文向导
+            //    （用户实测）。这条与 `.desktop` 文案断言同类——都是用户可见文案的回归守卫，
+            //    而且**没有别的地方会红**（`.github/` 里此前 `nsis` 零命中）。
+            const nsis = conf.bundle.windows.nsis;
+            const wantLangs = ["English", "SimpChinese", "TradChinese"];
+            const gotLangs = nsis.languages || [];
+            for (const lang of wantLangs) {
+              if (!gotLangs.includes(lang)) {
+                fail(`nsis.languages 缺 ${lang}（现值 ${JSON.stringify(gotLangs)}）—— 中文系统会看到英文安装向导`);
+              }
+            }
+            // 语言选择对话框必须保持关闭：需求是「跟随系统语言」，不是「让用户选」
+            if (nsis.displayLanguageSelector === true) {
+              fail("nsis.displayLanguageSelector 应为 false（需求是跟随系统语言，不插选择对话框）");
+            }
+
+            // ⑤ 安装器页脚字体钩子（installerHooks）。中文向导的 UI 字体是宋体 9pt，
+            //    页脚的 `©` 会糊成一团（用户实测）。缺配置/文件丢失时构建**不会报错**——
+            //    只是静默回到默认字体，**没有别的检查会红**。
+            const hooks = nsis.installerHooks;
+            if (!hooks) fail("nsis.installerHooks 未设置 —— 安装器页脚会回落成宋体 9pt，© 糊成一团");
+            if (!fs.existsSync("./desktop-tauri/src-tauri/" + hooks)) {
+              fail(`installerHooks 指向的文件不存在：desktop-tauri/src-tauri/${hooks}`);
+            }
+
+            console.log(`版本不变量通过：产品号 ${pkg}（tauri.conf 一致）｜config.ts 回退值一致｜Cargo.toml/Cargo.lock 一致｜向导语言 ${gotLangs.join("/")}｜页脚字体钩子 ${hooks}`);
+          '
+
+      # 发版时 tag 决定版本（release.yml 的 version job 已解析并校验过一次，这是第二道）。
+      # ⚠️ 必须排在 "Build gateway payload" **之前**：`tools/build-server.mjs` 从
+      # desktop-tauri/package.json 读版本并注入 `ORLAYA_APP_VERSION`（面板可见版本号），
+      # 晚于它就等于面板显示旧版本；也必须早于 `tauri build`（version 会进 Info.plist / NSIS / deb）。
+      - name: Sync version into package.json + tauri.conf.json
+        if: inputs.version != ''
+        shell: bash
+        env:
+          # 经 env 传递，不做 ${{ }} 内联拼接（inputs 内容不进 shell 源码）
+          INJECT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const raw = String(process.env.INJECT_VERSION || "").trim().replace(/^v/, "");
+            if (!/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/.test(raw)) {
+              console.error(`::error::非法版本号 ${JSON.stringify(process.env.INJECT_VERSION)}（期望 x.y.z，可带 -预发布段）`);
+              process.exit(1);
+            }
+            const files = ["desktop-tauri/package.json", "desktop-tauri/src-tauri/tauri.conf.json"];
+            for (const f of files) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = raw;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            // 回读断言：两处必须都已经是新版本（漏写任何一处都在这里红）
+            const back = files.map((f) => JSON.parse(fs.readFileSync(f, "utf8")).version);
+            if (back.some((v) => v !== raw)) {
+              console.error(`::error::版本注入后回读不一致：${files.map((f, i) => `${f}=${back[i]}`).join("，")}`);
+              process.exit(1);
+            }
+            console.log(`已注入版本 ${raw} → ${files.join(" + ")}（回读一致）`);
+          '
+
+      # 与 ci.yml 同因：runner 自带的 npm 10 在本仓库依赖树上会崩
+      # （Cannot read properties of null (reading 'edgesOut')），而 build-server.mjs
+      # 内部会 fork `npm install`，所以必须在 PATH 上换掉它。
+      - name: Use npm 11 (runner-bundled npm 10 crashes on this dependency tree)
+        run: npm install -g npm@11
+
+      - name: Install Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> target
+
+      # Tauri v2 在 Ubuntu 上的系统依赖（官方 prerequisites）。
+      # 含 libayatana-appindicator3-dev：壳开了 tray-icon feature，构建期需要它的头文件。
+      - name: Install Linux system dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential curl wget file libssl-dev libxdo-dev
+
+      - name: Install Tauri CLI (locked to 2.12.1)
+        working-directory: desktop-tauri
+        run: npm ci
+
+      # 网关负载（≈50 MiB 文件字节）是 bundle.resources 的来源；缺了 Tauri 会在
+      # ResourcePathNotFound 上硬失败，这里先构建，失败信息更直白。
+      # 走 desktop-tauri 的 `gateway:build`（= `node ../tools/build-server.mjs`）而不是
+      # `npm --prefix desktop run build-server`：后者只是同一支脚本的 delegate，
+      # 而 Phase 6 Step 4 会删掉 desktop/——继续用它等于给自己埋一根定时断线。
+      - name: Build gateway payload
+        run: npm --prefix desktop-tauri run gateway:build
+
+      # ⚠️ 即便 beforeBundleCommand 挂在 tauri.conf.json 上，也要**显式跑一次**：
+      # `--no-bundle` 时 bundle 阶段整个被跳过、hook 不执行（打包方案 §3.2）。
+      # 脚本幂等：已 stage 且哈希/版本一致就直接返回 0。
+      - name: Stage Node sidecar (hash-locked, idempotent)
+        working-directory: desktop-tauri
+        run: node scripts/stage-sidecar.mjs --target ${{ matrix.target }} --scope bin
+
+      # Rust 单测（托盘图不变量、更新器版本解析、gateway 进程树回收、selftest 场景解析……）。
+      # **为什么必须补这一步**：`ci.yml` 那套回归门禁只跑 `tests/` 下的 vitest，桌面壳层的
+      # Rust 单测在 CI 里此前**完全没有覆盖**——「托盘白板」（图标被当模板渲染成实心方块）
+      # 就是 CI 全绿、一路活到实机验收的。
+      #
+      # 位置：必须在 gateway 负载与 sidecar staging 之后——build.rs 会读 tauri.conf.json 的
+      # resources/externalBin（缺 gateway 负载会硬失败）。
+      #
+      # 两个**刻意**不加的开关：
+      #   · 不加 `--target`：单测跑宿主三元组。跨架构那条 job（macos-amd64 在 arm64 runner 上
+      #     出 x86_64 包）因此不需要 Rosetta ——加了 `--target` 反而要跑 x86_64 测试二进制。
+      #     实测：宿主三元组的 externalBin 缺失不影响编译，所以这里不依赖 staging 的三元组。
+      #   · 不加 `--release`：`src/shell/selftest.rs` 有两条用例是
+      #     `#[cfg(all(test, debug_assertions))]`，release 下会被**静默跳过**——那正是
+      #     「测试在跑，但没跑全」的假绿。
+      - name: Rust unit tests
+        working-directory: desktop-tauri/src-tauri
+        run: cargo test --locked
+
+      - name: Build bundles (${{ matrix.bundles }})
+        working-directory: desktop-tauri
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci
+
+      # 打包后收尾：改成 asset.js 期望的名字 → 自研 zip/tar.gz → **改名之后**才算 checksums.txt，
+      # 并用 asset.js 的 getExpectedAssetName 对新名字做全等断言（§5.6 的防复发门禁）。
+      - name: Rename artifacts + build portable archives + checksums
+        working-directory: desktop-tauri
+        run: node scripts/pack-artifacts.mjs --target ${{ matrix.target }} --out artifacts
+
+      # 发布侧 fail-closed 门禁（Lead 的 D-4 处置）：更新器在**拿不到 checksums.txt 时
+      # 会跳过哈希校验**（与 Electron 版行为对齐）。那个洞不能留在用户机器上，
+      # 只能在发布侧堵死——清单缺失/不全/哈希不符，这里直接红。
+      - name: Verify checksums.txt covers every artifact (fail-closed)
+        working-directory: desktop-tauri
+        run: node scripts/pack-artifacts.mjs --verify --target ${{ matrix.target }} --out artifacts
+
+      - name: Assert expected artifact names exist
+        shell: bash
+        working-directory: desktop-tauri
+        run: |
+          set -euo pipefail
+          echo "== artifacts =="; ls -l artifacts
+          shopt -s nullglob
+          hits=(artifacts/${{ matrix.expect }})
+          if [ ${#hits[@]} -eq 0 ]; then
+            echo "::error::没有匹配 ${{ matrix.expect }} 的产物"
+            exit 1
+          fi
+          echo "命名断言通过：${hits[*]}"
+
+      # ---------------------------------------------------------------- 包内冒烟
+      # 验收清单 §10 的 3/4：sidecar 与网关负载必须真在包里，且最低系统版本是 13.0。
+      # 这三段是「产物名对不对」之外唯一能在 CI 里验证包体内容的地方。
+      - name: Package smoke — macOS (mount dmg)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        working-directory: desktop-tauri
+        run: |
+          set -euo pipefail
+          DMG=$(ls artifacts/*.dmg | head -1)
+          echo "mount $DMG"
+          MOUNT=$(hdiutil attach -nobrowse -readonly "$DMG" | tail -1 | awk '{for (i=3;i<=NF;i++) printf "%s%s", $i, (i<NF?" ":"")}')
+          echo "mounted at: $MOUNT"
+          APP=$(ls -d "$MOUNT"/*.app | head -1)
+          test -f "$APP/Contents/MacOS/orlaya-node" || { echo "::error::sidecar 不在 .app 里"; exit 1; }
+          test -f "$APP/Contents/Resources/gateway/custom-server.js" || { echo "::error::网关负载不在 Resources/gateway 里"; exit 1; }
+          echo "sidecar 架构：$(lipo -archs "$APP/Contents/MacOS/orlaya-node")"
+          # 同类隐患：`codesign -dv | head -3` 也会因 head 提前退出触发 SIGPIPE + pipefail。
+          CS_OUT=$(codesign -dv "$APP" 2>&1 || true); printf '%s\n' "$CS_OUT" | head -3
+          codesign --verify --deep --strict "$APP" && echo "codesign --verify 通过"
+          MIN=$(defaults read "$APP/Contents/Info.plist" LSMinimumSystemVersion)
+          [ "$MIN" = "13.0" ] || { echo "::error::LSMinimumSystemVersion=$MIN，期望 13.0（与当前 Node.js sidecar 的支持范围一致）"; exit 1; }
+          # 安全边界：自测接缝是 `#[cfg(debug_assertions)]` 门控的，**release 产物里必须一个字节都没有**。
+          # 一个"能触发动作"的环境变量若漏进 release，就是本地任意进程可用的后门
+          # （`ORLAYA_SHELL_SELFTEST=quit` 就能让应用退出）。debug 侧的断言在 verify-shell.mjs，
+          # release 侧就在这里——两处合起来才闭环。
+          SETFOUND=$(grep -a -c 'ORLAYA_SHELL_SELFTEST' "$APP/Contents/MacOS/Orlaya" || true)
+          [ "${SETFOUND:-0}" -eq 0 ] || { echo "::error::release 二进制里出现了 ORLAYA_SHELL_SELFTEST（debug 门控失效）"; exit 1; }
+          echo "自测接缝 release 断言通过：0 命中"
+          hdiutil detach "$MOUNT"
+
+      - name: Package smoke — Linux (deb + tar.gz)
+        if: matrix.os == 'ubuntu-22.04'
+        shell: bash
+        working-directory: desktop-tauri
+        run: |
+          set -euo pipefail
+          DEB=$(ls artifacts/*.deb | head -1)
+          TGZ=$(ls artifacts/*.tar.gz | head -1)
+
+          # ⚠️ **不要写成 `dpkg -c "$DEB" | grep -q ...`**。
+          # `grep -q` 一命中就退出并关闭管道，还在写出的 `dpkg` 会收到 SIGPIPE（退出码 141），
+          # 而 `set -o pipefail` 会让整条管道判为失败 → **假红**。
+          # 首次三平台 CI 就是这么挂的：deb 构建成功、staging 证据也在，却被断言判成
+          # 「deb 里没有 /usr/bin/orlaya-node」。
+          # 修法：先把清单落到变量（生产者跑完，没有管道可断），再对变量 grep。
+          DEB_LIST=$(dpkg -c "$DEB")
+          TGZ_LIST=$(tar -tzf "$TGZ")
+
+          fail() { echo "::error::$1"; echo "--- 实际内容（前 40 行）---"; printf '%s\n' "$2" | head -40; exit 1; }
+
+          # ⚠️ 模式里**不能写前导 `/`**：\`dpkg -c\` 打印的是 `usr/bin/orlaya-node`
+          # （既没有前导斜杠也没有 `./`），写成 `/usr/bin/...$` 会永远匹配不上——
+          # 首次 CI 的「deb 里没有 /usr/bin/orlaya-node」就是这么来的：**包是好的，断言是错的**。
+          # 用 `(^|[ /])` 兼容三种形态：裸路径、`./` 前缀、以及被空格分隔的字段。
+          grep -qE '(^|[ /])usr/bin/orlaya-node$' <<<"$DEB_LIST" || fail "deb 里没有 usr/bin/orlaya-node" "$DEB_LIST"
+          grep -qE '(^|[ /])usr/lib/Orlaya/gateway/custom-server.js$' <<<"$DEB_LIST" || fail "deb 里没有 usr/lib/Orlaya/gateway/custom-server.js" "$DEB_LIST"
+          echo "== dpkg -I =="; dpkg -I "$DEB" | sed -n '/Depends/p'
+          DEPENDS=$(dpkg -I "$DEB" | sed -n 's/^ *Depends: //p')
+          grep -q 'libwebkit2gtk-4.1-0' <<<"$DEPENDS" || fail "Depends 缺 libwebkit2gtk-4.1-0（CLI 自动注入失败？）" "$DEPENDS"
+          grep -q 'libatomic1' <<<"$DEPENDS" || fail "Depends 缺 libatomic1（Node sidecar 的 Linux 运行依赖）" "$DEPENDS"
+          DUP=$(printf '%s\n' "$DEPENDS" | tr ',' '\n' | sed 's/^ *//;s/ *(.*//' | sort | uniq -d)
+          [ -z "$DUP" ] || { echo "::error::Depends 有重复项：$DUP —— 不要把 webkit/gtk 手写进 bundle.linux.deb.depends"; exit 1; }
+          grep -qx 'usr/bin/Orlaya' <<<"$TGZ_LIST" || fail "tar.gz 里没有 usr/bin/Orlaya" "$TGZ_LIST"
+          grep -qx 'usr/bin/orlaya-node' <<<"$TGZ_LIST" || fail "tar.gz 里没有 usr/bin/orlaya-node" "$TGZ_LIST"
+          grep -qx 'usr/lib/Orlaya/gateway/custom-server.js' <<<"$TGZ_LIST" || fail "tar.gz 里没有网关负载" "$TGZ_LIST"
+
+          # 启动器文案（用户实测：MX Linux 菜单里显示的是 Cargo.toml 的 crate 描述
+          # 「Orlaya 桌面壳层（Tauri v2 + Node.js sidecar）」）。.desktop 的 `Comment` 取自
+          # `bundle.shortDescription`，**不设就回落到 crate 描述**——这条回落已经踩过一次，
+          # 所以这里按字面量钉死（不只看文件在不在，那种断言抓不住文案回归）。
+          # 取路径：先把 `dpkg -c` 落进变量再 awk，避免 `grep -q`/`head` 早退触发 SIGPIPE 假红
+          # （同上面两条注释的同一个坑）。awk 全文扫完、END 里取最后一条匹配，同样不早退。
+          DESKTOP=$(printf '%s\n' "$DEB_LIST" | awk '/\/applications\/.*\.desktop$/ {n=$NF} END {print n}')
+          [ -n "$DESKTOP" ] || fail "deb 里没有 .desktop 启动器" "$DEB_LIST"
+          DBTMP=$(mktemp -d)
+          dpkg-deb -x "$DEB" "$DBTMP"
+          DESKTOP_PATH="$DBTMP/${DESKTOP#./}"
+          DESKTOP_NAME=$(sed -n 's/^Name=//p' "$DESKTOP_PATH")
+          DESKTOP_COMMENT=$(sed -n 's/^Comment=//p' "$DESKTOP_PATH")
+          DESKTOP_CATEGORIES=$(sed -n 's/^Categories=//p' "$DESKTOP_PATH")
+          if [ "$DESKTOP_NAME" != "Orlaya" ]; then
+            fail ".desktop 的 Name 应为 Orlaya，实际「$DESKTOP_NAME」" "$(cat "$DESKTOP_PATH")"
+          fi
+          if [ "$DESKTOP_COMMENT" != "Orlaya 本地智能网关" ]; then
+            fail ".desktop 的 Comment 应为「Orlaya 本地智能网关」（来自 tauri.conf.json 的 bundle.shortDescription；回落成 Cargo.toml 的 crate 描述就是那个 bug），实际「$DESKTOP_COMMENT」" "$(cat "$DESKTOP_PATH")"
+          fi
+          # Categories 取自 bundle.category（AppCategory::Utility → "Utility;"，见 tauri-bundler
+          # `bundle/category.rs:188`）。不设时 `Categories=` 是**空串**——freedesktop 规范要求
+          # 至少一个主分类，缺了启动器只好把它归到「其他/未分类」。
+          if [ "$DESKTOP_CATEGORIES" != "Utility;" ]; then
+            fail ".desktop 的 Categories 应为 Utility;（来自 tauri.conf.json 的 bundle.category），实际「$DESKTOP_CATEGORIES」" "$(cat "$DESKTOP_PATH")"
+          fi
+          rm -rf "$DBTMP"
+          echo "启动器文案断言通过：Name=$DESKTOP_NAME / Comment=$DESKTOP_COMMENT / Categories=$DESKTOP_CATEGORIES"
+
+          # 安全边界：release 产物里不得出现自测接缝（见 macOS 段的说明）
+          SBTMP=$(mktemp -d)
+          tar -xzf "$TGZ" -C "$SBTMP" usr/bin/Orlaya
+          SETFOUND=$(grep -a -c 'ORLAYA_SHELL_SELFTEST' "$SBTMP/usr/bin/Orlaya" || true)
+          rm -rf "$SBTMP"
+          [ "${SETFOUND:-0}" -eq 0 ] || { echo "::error::release 二进制里出现了 ORLAYA_SHELL_SELFTEST（debug 门控失效）"; exit 1; }
+          echo "自测接缝 release 断言通过：0 命中"
+
+      - name: Package smoke — Windows (installer language)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        working-directory: desktop-tauri
+        run: |
+          # 断言**产物级**证据，而不是只看配置：Tauri 把 `nsis.languages` 渲染进它生成的
+          # installer.nsi（`!insertmacro MUI_LANGUAGE "…"`，见 tauri-bundler 的模板）。
+          # 配置写了、模板却没渲染出来（模板或工具链变化）时，只有这里会红。
+          # 该目录在 `src-tauri/target/` 下，不在 `pack-artifacts.mjs` 扫描的 `bundle/` 之下，
+          # 因此在这条断言之前它从未被任何检查看过。
+          $nsi = "src-tauri/target/${{ matrix.target }}/release/nsis/x64/installer.nsi"
+          if (-not (Test-Path $nsi)) { Write-Error "找不到生成的 NSIS 脚本：$nsi"; exit 1 }
+          $text = Get-Content $nsi -Raw
+          foreach ($lang in @('English', 'SimpChinese', 'TradChinese')) {
+            if ($text -notmatch ('MUI_LANGUAGE "' + $lang + '"')) {
+              Write-Error "installer.nsi 里没有 MUI_LANGUAGE \"$lang\" —— 安装向导不会出现该语言"
+              exit 1
+            }
+          }
+          if ($text -notmatch 'DISPLAYLANGUAGESELECTOR "false"') {
+            Write-Error "installer.nsi 的 DISPLAYLANGUAGESELECTOR 不是 false（需求是跟随系统，不插选择对话框）"
+            exit 1
+          }
+
+          # 安装器底部那行（`BrandingText`）取自 `bundle.copyright`。**不设它时 NSIS 会
+          # 回落到默认的 "Nullsoft Install System vX.XX"**（用户实测看到的就是那一行）——
+          # 这正是本断言要钉死的行为。
+          # 文案来源是平台专属配置 `tauri.windows.conf.json`（按 JSON Merge Patch 只合并到
+          # Windows）：**不能写进主 `tauri.conf.json`**，因为 macOS 会把同一个值原样写进
+          # Info.plist 的 `NSHumanReadableCopyright`，那是给用户看的版权串、不是安装器文案。
+          # 只断言 ASCII 片段：`·` 与 `©` 在生成脚本里的最终形式由 tauri-bundler 决定，
+          # 钉死整串会因编码细节假红；这里要抓的是「文案丢失 → 回落默认值」这类回归。
+          if ($text -notmatch '!define COPYRIGHT "Orlaya' -or $text -notmatch 'Orlaya Team') {
+            Write-Error "installer.nsi 的 COPYRIGHT 不是 Orlaya 文案（安装器底部会回落到默认的 Nullsoft 字样）"
+            exit 1
+          }
+          Write-Host "安装向导语言断言通过：English / SimpChinese / TradChinese，且无语言选择对话框"
+          Write-Host "安装器底部文案断言通过：COPYRIGHT 含 Orlaya / Orlaya Team"
+
+          # 页脚字体钩子必须被渲染进生成脚本（Tauri 只在配置了 installerHooks 时才 include）。
+          # 这条防的是「配置被删/路径写错 → 构建照常、页脚静默回落宋体 9pt」——没有别的检查会红。
+          if ($text -notmatch 'installer-hooks\.nsh') {
+            Write-Error "installer.nsi 没 include installer-hooks.nsh —— 页脚字体会回落成宋体 9pt（© 糊成一团）"
+            exit 1
+          }
+          Write-Host "安装器页脚字体钩子断言通过：installer-hooks.nsh 已 include"
+
+      - name: Package smoke — Windows (portable zip)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        working-directory: desktop-tauri
+        run: |
+          $zip = (Get-ChildItem artifacts/*portable.zip | Select-Object -First 1).FullName
+          $entries = tar -tf $zip
+          foreach ($want in @('Orlaya.exe', 'orlaya-node.exe', 'gateway/custom-server.js')) {
+            if ($entries -notcontains $want) { Write-Error "zip 里没有 $want"; exit 1 }
+          }
+          Write-Host "portable zip 内容断言通过"
+
+          # 安全边界：release 产物里不得出现自测接缝（见 macOS 段的说明）
+          $tmp = Join-Path $env:RUNNER_TEMP "sbtest"
+          Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+          Expand-Archive -Path $zip -DestinationPath $tmp
+          $exe = (Get-ChildItem -Recurse -Filter Orlaya.exe $tmp | Select-Object -First 1).FullName
+          # ⚠️ `findstr` 未找到时返回 **1**，而 PowerShell 会把**最后一条原生命令的退出码**
+          # 当作整个进程的退出码 —— 即使我们用 `if` 处理了它，那个 1 仍会泄漏出去让 step 判红
+          # （首次就是这样：断言打印了「0 命中」，step 却 `exit code 1`）。
+          # 所以必须显式把 `$LASTEXITCODE` 归零。同类教训：**断言过了 ≠ 步骤会过**。
+          & findstr.exe /C:"ORLAYA_SHELL_SELFTEST" "$exe" > $null 2>&1
+          $found = ($LASTEXITCODE -eq 0)
+          $LASTEXITCODE = 0
+          if ($found) { Write-Error "release 二进制里出现了 ORLAYA_SHELL_SELFTEST（debug 门控失效）"; exit 1 }
+          Remove-Item -Recurse -Force $tmp
+          Write-Host "自测接缝 release 断言通过：0 命中"
+
+      # 证据：stage-sidecar.mjs 落盘时写的 sha256 凭据（与 artifacts 分开上传，
+      # 免得被发版 glob 当成发布物收走）。
+      # ⚠️ 名字刻意**不以 `desktop-tauri-` 开头**：release.yml 用
+      # `download-artifact(pattern: desktop-tauri-*)` 只捞发布产物，前缀相同会把
+      # 这些 .sha256 证据一起拖进发布目录。
+      - name: Upload staging evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: staging-evidence-${{ matrix.slug }}
+          path: desktop-tauri/src-tauri/binaries/*.sha256
+          if-no-files-found: ignore
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-tauri-${{ matrix.slug }}
+          path: desktop-tauri/artifacts/*
+          # 没有产物 = 这一步之前就该红；不允许「悄悄上传空目录」
+          if-no-files-found: error

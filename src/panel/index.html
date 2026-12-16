@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" suppressHydrationWarning>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orlaya - AI Infrastructure Management</title>
+    <meta name="description" content="One endpoint for all your AI providers. Manage keys, monitor usage, and scale effortlessly." />
+    <link rel="icon" href="/favicon.svg" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#155243" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#155243" />
+    <!-- Inter, matching the dashboard typography. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Apply persisted theme before first paint (same script the root layout ran). -->
+    <script>
+      (function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:'system';t=t||'system';var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&m)){document.documentElement.classList.add('dark')}}catch(e){}})();
+    </script>
+    <!-- Material Symbols readiness marker (same contract as the layout). -->
+    <script>
+      var d=document,r=d.documentElement,f=function(){r.classList.add('fonts-loaded')};if(d.fonts&&d.fonts.load){d.fonts.load('24px "Material Symbols Outlined"').then(f).catch(f);setTimeout(f,3000)}else{f()}
+    </script>
+  </head>
+  <body class="font-sans antialiased">
+    <div id="root"></div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,347 @@
+import { useState, useEffect } from "react";
+import { Card, Button, Input } from "@/shared/components";
+import { translate } from "@/i18n/runtime";
+
+// 服务端只回稳定 code + 参数，英文原文留在 error 字段给非 UI 调用方；
+// 这里按整句模板取译文（字典是精确匹配，占位符随模板一起进字典），再回填参数。
+const ERROR_TEMPLATES = {
+  invalid_password: "Invalid password. {n} attempt(s) left before lockout.",
+  locked: "Too many failed attempts. Try again in {s}s.",
+  sso_only_saml: "Password login is disabled. Use SAML SSO sign in.",
+  sso_only_oidc: "Password login is disabled. Use OIDC sign in.",
+  default_password_remote: "Default password must be changed before remote access. Change it from the local machine (or set INITIAL_PASSWORD).",
+  default_password_local_only: "The default password is only accepted by the desktop app. Set a dashboard password first.",
+};
+
+function loginErrorMessage(data) {
+  const template = ERROR_TEMPLATES[data?.code];
+  if (!template) return translate("Invalid password");
+  return translate(template)
+    .replace("{n}", data.remainingBeforeLock)
+    .replace("{s}", data.retryAfter);
+}
+
+export default function LoginPage() {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [resetHint, setResetHint] = useState("");
+  const [retryAfter, setRetryAfter] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [hasPassword, setHasPassword] = useState(null);
+  const [initialPasswordFromEnv, setInitialPasswordFromEnv] = useState(false);
+  const [authMode, setAuthMode] = useState("password");
+  const [ssoType, setSsoType] = useState("oidc");
+  const [oidcConfigured, setOidcConfigured] = useState(false);
+  const [oidcLoginLabel, setOidcLoginLabel] = useState("Sign in with OIDC");
+  const [samlConfigured, setSamlConfigured] = useState(false);
+  const [samlLoginLabel, setSamlLoginLabel] = useState("Sign in with SAML SSO");
+  const [mustChange, setMustChange] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [ssoPending, setSsoPending] = useState(false);
+
+  // Countdown for rate-limit
+  useEffect(() => {
+    if (retryAfter <= 0) return;
+    const id = setInterval(() => setRetryAfter((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => clearInterval(id);
+  }, [retryAfter]);
+
+  useEffect(() => {
+    async function checkAuth() {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
+
+      try {
+        const res = await fetch(`${baseUrl}/api/auth/status`, {
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.authenticated === true || data.requireLogin === false) {
+            window.location.assign("/dashboard");
+            return;
+          }
+          setHasPassword(!!data.hasPassword);
+          setInitialPasswordFromEnv(data.initialPasswordFromEnv === true);
+          setAuthMode(data.authMode || "password");
+          setSsoType(data.ssoType || "oidc");
+          setOidcConfigured(data.oidcConfigured === true);
+          setOidcLoginLabel(data.oidcLoginLabel || "Sign in with OIDC");
+          setSamlConfigured(data.samlConfigured === true);
+          setSamlLoginLabel(data.samlLoginLabel || "Sign in with SAML SSO");
+        } else {
+          // Safe fallback on non-OK response to avoid infinite loading state.
+          setHasPassword(true);
+        }
+      } catch (err) {
+        clearTimeout(timeoutId);
+        setHasPassword(true);
+      }
+    }
+    checkAuth();
+  }, []);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setResetHint("");
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.mustChangePassword) {
+          setMustChange(true);
+          return;
+        }
+        window.location.assign("/dashboard");
+      } else {
+        const data = await res.json();
+        setError(loginErrorMessage(data));
+        if (data.resetHint) setResetHint(data.resetHint);
+        if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
+      }
+    } catch (err) {
+      setError(translate("An error occurred. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Force a new password before entering the dashboard (default + remote).
+  const handleSetNewPassword = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: password, newPassword }),
+      });
+      if (res.ok) {
+        window.location.assign("/dashboard");
+      } else {
+        const data = await res.json();
+        setError(translate(data.error || "Failed to set password"));
+      }
+    } catch (err) {
+      setError(translate("An error occurred. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // The sign-in flow leaves the panel origin, so it runs in its own window:
+  // the main window carries the shell guard token, and the identity provider
+  // must never receive it. The desktop shell opens that window itself; in a
+  // browser deployment it is a plain tab.
+  const startSso = (path: string) => {
+    const popup = window.open(path, "orlaya-sso");
+    if (!popup) {
+      // A blocked popup would leave the user without a way in: fall back to
+      // a plain navigation, which is what a browser deployment does anyway.
+      window.location.href = path;
+      return;
+    }
+    setSsoPending(true);
+  };
+
+  // The sign-in happens in another window, so the session arrives later. Claim
+  // it first - the gateway parked it when the callback ran - and fall back to
+  // the status endpoint for the browser deployment.
+  useEffect(() => {
+    if (!ssoPending) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const claim = await fetch("/api/auth/sso/claim", { method: "POST", cache: "no-store" });
+        if (!cancelled && claim.ok) {
+          window.location.assign("/dashboard");
+          return;
+        }
+        const res = await fetch("/api/auth/status", { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && data?.authenticated) {
+          window.location.assign("/dashboard");
+        }
+      } catch {
+        // keep polling: the gateway may still be starting
+      }
+    }, 1200);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [ssoPending]);
+
+  const handleOidcLogin = () => {
+    startSso("/api/auth/oidc/start");
+  };
+
+  const handleSamlLogin = () => {
+    startSso("/api/auth/saml/start");
+  };
+
+  const isSsoEnabled = ["sso", "oidc", "saml", "both"].includes(authMode);
+  const activeSsoType = ssoType || (authMode === "saml" ? "saml" : "oidc");
+
+  const samlAvailable = isSsoEnabled && activeSsoType === "saml" && samlConfigured;
+  const oidcAvailable = isSsoEnabled && activeSsoType === "oidc" && oidcConfigured;
+  const ssoAvailable = samlAvailable || oidcAvailable;
+
+  const passwordAvailable = authMode === "password" || authMode === "both" || !ssoAvailable;
+
+  // Show loading state while checking password
+  if (hasPassword === null) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg p-4">
+        <div className="text-center">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          <p className="text-text-muted mt-4">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
+      {/* 柔和漫射氛围光晕 */}
+      <div
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(229,106,74,0.06)_0%,transparent_70%)] dark:bg-[radial-gradient(ellipse_at_center,rgba(229,106,74,0.12)_0%,transparent_70%)]"
+        aria-hidden="true"
+      />
+      <div className="relative z-10 w-full max-w-md">
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold text-primary mb-2">Orlaya</h1>
+          <p className="text-text-muted">
+            {samlAvailable
+              ? "Sign in with SAML 2.0 Single Sign-On"
+              : oidcAvailable
+              ? "Sign in with your OIDC provider to access the dashboard"
+              : "Enter your password to access the dashboard"}
+          </p>
+        </div>
+
+        <Card>
+          {mustChange ? (
+            <form onSubmit={handleSetNewPassword} className="flex flex-col gap-4">
+              <p className="text-sm text-warning text-center">
+                Set a new password before accessing the dashboard remotely.
+              </p>
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium">New password</label>
+                <Input
+                  type="password"
+                  placeholder="Enter new password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  autoFocus
+                />
+                {error && <p className="text-xs text-danger">{error}</p>}
+              </div>
+              <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword}>
+                Set password
+              </Button>
+            </form>
+          ) : (
+          <div className="flex flex-col gap-4">
+            {samlAvailable && (
+              <Button type="button" variant="primary" className="w-full" onClick={handleSamlLogin} disabled={ssoPending}>
+                {samlLoginLabel}
+              </Button>
+            )}
+
+            {oidcAvailable && (
+              <Button type="button" variant="primary" className="w-full" onClick={handleOidcLogin} disabled={ssoPending}>
+                {oidcLoginLabel}
+              </Button>
+            )}
+
+            {ssoPending && (
+              <p className="text-xs text-text-muted text-center">
+                {translate("Waiting for the sign-in window to finish...")}
+              </p>
+            )}
+
+            {ssoAvailable && passwordAvailable && <div className="h-px bg-border/60" />}
+
+            {passwordAvailable ? (
+              <form onSubmit={handleLogin} className="flex flex-col gap-4">
+                {isSsoEnabled && !ssoAvailable && (
+                  <p className="text-xs text-warning text-center">
+                    {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login is enabled, but configuration is incomplete. Password login is still available for recovery.
+                  </p>
+                )}
+
+                {authMode === "both" && ssoAvailable && (
+                  <p className="text-xs text-text-muted text-center">
+                    Password and {activeSsoType === "saml" ? "SAML SSO" : "OIDC"} login are both enabled.
+                  </p>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-medium">Password</label>
+                  <Input
+                    type="password"
+                    placeholder="Enter password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoFocus={!oidcAvailable}
+                  />
+                  {error && <p className="text-xs text-danger">{error}</p>}
+                  {retryAfter > 0 && (
+                    <p className="text-xs text-warning">
+                      Locked. Retry in <span className="font-mono">{retryAfter}s</span>.
+                    </p>
+                  )}
+                  {resetHint && (
+                    <p className="text-xs text-text-muted">
+                      Forgot password? Open <code className="bg-sidebar px-1 rounded">orlaya</code> CLI on the host → <b>Settings</b> → <b>Reset Password to Default</b>.
+                    </p>
+                  )}
+                </div>
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="w-full"
+                  loading={loading}
+                  disabled={retryAfter > 0}
+                >
+                  {retryAfter > 0 ? translate("Wait {s}s").replace("{s}", retryAfter) : "Login"}
+                </Button>
+
+                {/* 仅在实际使用默认口令时提示；设了 INITIAL_PASSWORD 或已改过密码则不提示 */}
+                {hasPassword === false && !initialPasswordFromEnv && (
+                  <p className="text-xs text-center text-text-muted mt-2">
+                    Default password is <code className="bg-sidebar px-1 rounded">123456</code>
+                  </p>
+                )}
+                {hasPassword === false && (
+                  <p className="text-xs text-center text-warning">
+                    Security risk: no password set. You will be asked to set one when logging in remotely.
+                  </p>
+                )}
+              </form>
+            ) : (
+              error && <p className="text-xs text-danger">{error}</p>
+            )}
+          </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

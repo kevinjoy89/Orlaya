@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en" suppressHydrationWarning>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orlaya</title>
+    <!-- Apply the persisted theme before first paint, same storage contract as the main panel. -->
+    <script>
+      (function(){try{var s=localStorage.getItem('theme');var t=s?(JSON.parse(s).state||{}).theme:'system';t=t||'system';var m=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='dark'||(t==='system'&&m)){document.documentElement.classList.add('dark')}}catch(e){}})();
+    </script>
+  </head>
+  <body class="qp-body">
+    <div id="root"></div>
+    <script type="module" src="/quick-panel.tsx"></script>
+  </body>
+</html>

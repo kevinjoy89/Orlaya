@@ -31,6 +31,7 @@ const eslintConfig = defineConfig([
   {
     files: [
       "desktop-tauri/src-tauri/src/shell/shim.js",
+      "desktop-tauri/src-tauri/src/shell/quick_panel_shim.js",
       "desktop-tauri/src-tauri/src/updater/shim.js",
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },

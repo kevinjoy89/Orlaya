@@ -37,6 +37,8 @@ fn main() {
             "shell_set_settings",
             "shell_context_menu",
             "tray_usage_refresh",
+            "quick_panel_hide",
+            "quick_panel_open_main",
             // 测速引擎（speedtest 模块）
             "speedtest_run",
             "speedtest_abort",

@@ -82,6 +82,24 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
     )
 }
 
+/// Capability of the restricted quick panel window.
+///
+/// The quick panel is a remote-origin page just like the main window, but it
+/// receives only two commands: hide itself and hand off to the main window.
+/// They are bound to the quick-panel window label and to the actual gateway
+/// port of this launch; no settings, updater, speedtest or context-menu
+/// command is reachable from it.
+fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
+    app.add_capability(
+        CapabilityBuilder::new("quick-panel")
+            .local(false)
+            .window(shell::quick_panel::QUICK_PANEL_WINDOW)
+            .remote(format!("http://127.0.0.1:{port}"))
+            .permission("allow-quick-panel-hide")
+            .permission("allow-quick-panel-open-main"),
+    )
+}
+
 /// 壳层日志：不引第三方日志后端，`log` 门面 + 这里的极简实现直接打 stderr。
 struct StderrLogger;
 
@@ -127,6 +145,8 @@ fn main() {
             shell::commands::shell_set_settings,
             shell::commands::shell_context_menu,
             shell::commands::tray_usage_refresh,
+            shell::quick_panel::quick_panel_hide,
+            shell::quick_panel::quick_panel_open_main,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,
@@ -235,12 +255,16 @@ fn main() {
         let port = gw.port;
         // 必须在窗口 build() 之前加：面板是远端 origin，权限按实际端口给
         add_remote_panel_capability(handle, port).map_err(|e| e.to_string())?;
+        // The restricted quick panel capability is bound to the same actual port.
+        add_quick_panel_capability(handle, port).map_err(|e| e.to_string())?;
         let pid = gw.pid();
         handle.manage(gw);
+        // The quick panel is created on demand and needs the same per-launch
+        // guard user agent as the main window; keep the guard in managed state.
+        let ua_for_window = panel_guard.user_agent();
+        handle.manage(panel_guard);
         log::info!("网关 pid={pid:?} port={port}");
 
-        // 窗口先加载本地兜底页并隐藏：网关还没就绪时不会闪错误页。
-        let ua_for_window = panel_guard.user_agent();
         let panel_origin = shell::PanelOrigin::loopback(port);
         let window =
             WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
@@ -268,7 +292,7 @@ fn main() {
                 .map_err(|e| e.to_string())?;
 
         // 等就绪 → 导航到面板 → 显示。放在后台线程，别卡事件循环。
-        let ua = panel_guard.user_agent();
+        let ua = ua_for_window;
         std::thread::spawn(move || {
             if gateway::wait_ready(port, &ua) {
                 let panel: tauri::Url = format!("http://127.0.0.1:{port}")

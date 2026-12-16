@@ -39,6 +39,7 @@
 pub mod commands;
 mod dialogs;
 pub(crate) mod i18n;
+pub(crate) mod quick_panel;
 mod menus;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
@@ -299,7 +300,19 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
         } => {
             if label == MAIN_WINDOW {
                 on_close_requested(app, api);
+            } else if label == quick_panel::QUICK_PANEL_WINDOW {
+                // Closing the reused floating window hides it instead of
+                // destroying it, so the next open is instant.
+                quick_panel::on_close_requested(app, api);
             }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Focused(false),
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            // Losing focus collapses the panel; pinning is layered on later.
+            quick_panel::on_focus_lost(app);
         }
         // 用户主动退出（Cmd+Q / 系统终止）：对齐 Electron `before-quit`（`main.js:2148-2154`）——
         // 先置 quitting 让后续关窗不再拦，再回收 sidecar。

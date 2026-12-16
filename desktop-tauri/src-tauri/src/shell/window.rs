@@ -200,6 +200,16 @@ impl PanelOrigin {
         Self::new("127.0.0.1", port)
     }
 
+    /// Gateway host of this origin (lower-cased).
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// Gateway port of this origin.
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
     /// Whether a URL points at the panel origin.
     pub fn matches(&self, url: &tauri::Url) -> bool {
         url.scheme() == "http"

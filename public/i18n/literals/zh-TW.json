@@ -3318,5 +3318,12 @@
   "Global shortcut": "全域快速鍵",
   "Show or hide the quick panel from anywhere; needs at least one modifier": "隨時顯示或隱藏快速面板；至少需要一個修飾鍵",
   "Not set": "未設定",
-  "Clear shortcut": "清除快速鍵"
+  "Clear shortcut": "清除快速鍵",
+  "Icon only": "僅圖示",
+  "Total tokens": "總 Token",
+  "Reference cost": "參考成本",
+  "Lowest remaining quota": "最低剩餘額度",
+  "Menu bar metric": "選單列指標",
+  "What the menu bar shows next to the icon": "選單列圖示旁顯示什麼",
+  "Manage watched quotas ›": "管理關注額度 ›"
 }

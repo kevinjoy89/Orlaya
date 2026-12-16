@@ -63,6 +63,9 @@ export const SECTIONS = [
 // 外部（端点页横幅、快捷面板的设置入口）可以指定要打开哪一段。历史键名与
 // 拼写变体在这里归一：调用方写 "menu-bar" 也能落到 tray，不必知道内部键名。
 // 提到模块作用域是为了让测试能直接断言映射，而不是去 grep 源码字符串。
+/** Main window page the "manage watched quotas" entry opens. */
+export const QUOTA_PAGE_PATH = "/dashboard/quota-query";
+
 export const normalizeSectionKey = (key?: string) => {
   if (key === "appearance" || key === "window") return "general";
   if (key === "observability" || key === "storage" || key === "data-logs")
@@ -152,6 +155,14 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
       .catch(() => setShell(null));
   }, [isOpen]);
 
+  // The tray section owns the menu bar metric, and the lowest-quota metric is
+  // only meaningful together with the watch scope. The entry closes the modal
+  // and lands on the main window quota page, which is where stars live.
+  const manageQuota = () => {
+    onClose?.();
+    if (typeof window !== "undefined") window.location.assign(QUOTA_PAGE_PATH);
+  };
+
   const applyShellSetting = async (key, value) => {
     if (!window.orlayaShell) return;
     if (key !== "quickPanelShortcut") setShortcutError(null);
@@ -220,6 +231,7 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
             shell={shell}
             onSettingChange={applyShellSetting}
             shortcutError={shortcutError}
+            onManageQuota={manageQuota}
           />
         );
       case "network":

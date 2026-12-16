@@ -52,6 +52,17 @@ pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
 pub const TRAY_USAGE_SOURCES: [&str; 2] = ["gateway", "local"];
 pub const DEFAULT_TRAY_USAGE_SOURCE: &str = "gateway";
 
+/// Menu bar metric: what the tray title shows on macOS. The first value is the
+/// icon-only mode, so an install that never chose a metric keeps the plain icon
+/// it had before this key existed.
+///   icon        - no title, the template icon alone (the historical default);
+///   tokens      - total token count for the period and source below;
+///   cost        - reference cost in the global display currency;
+///   requests    - request count for the period and source below;
+///   lowestQuota - lowest remaining quota percentage in the watch scope
+pub const TRAY_METRICS: [&str; 5] = ["icon", "tokens", "cost", "requests", "lowestQuota"];
+pub const DEFAULT_TRAY_METRIC: &str = "icon";
+
 /// Tray left-click action, the persisted key behind "restore single-click to
 /// the main window".
 ///   quickPanel - toggle the quick panel (default, the existing behaviour);
@@ -106,6 +117,9 @@ pub struct ShellSettings {
     /// 托盘用量数据源：gateway/local（托盘数字显示哪一份统计）。
     #[serde(rename = "trayUsageSource")]
     pub tray_usage_source: String,
+    /// 菜单栏指标：icon/tokens/cost/requests/lowestQuota（见 `TRAY_METRICS`）。
+    #[serde(rename = "trayMetric")]
+    pub tray_metric: String,
     /// 本机 Agent 用量采集开关（默认开，见 `shell::agent_usage`；只读本机日志，
     /// 上报网关聚合，ADR-0012）。
     #[serde(rename = "agentUsageEnabled")]
@@ -144,6 +158,7 @@ impl Default for ShellSettings {
             tray_usage_period: DEFAULT_TRAY_USAGE_PERIOD.to_string(),
             tray_usage_interval: DEFAULT_TRAY_USAGE_INTERVAL.to_string(),
             tray_usage_source: DEFAULT_TRAY_USAGE_SOURCE.to_string(),
+            tray_metric: DEFAULT_TRAY_METRIC.to_string(),
             agent_usage_enabled: true,
             tray_left_click_action: DEFAULT_TRAY_LEFT_CLICK_ACTION.to_string(),
             quick_panel_default_page: DEFAULT_QUICK_PANEL_DEFAULT_PAGE.to_string(),
@@ -187,6 +202,18 @@ fn canonical_shortcut(map: &serde_json::Map<String, Value>) -> String {
         .unwrap_or_else(|| DEFAULT_QUICK_PANEL_SHORTCUT.to_string())
 }
 
+/// Derive the metric from a file that predates `trayMetric`.
+///
+/// `trayUsageEnabled: true` used to mean "show the token count", so it maps to
+/// `tokens`; everything else (missing, false, wrong type) maps to `icon`, which
+/// is what those files actually displayed.
+fn legacy_tray_metric(map: &serde_json::Map<String, Value>) -> String {
+    match map.get("trayUsageEnabled").and_then(Value::as_bool) {
+        Some(true) => "tokens".to_string(),
+        _ => DEFAULT_TRAY_METRIC.to_string(),
+    }
+}
+
 pub fn settings_path(data_dir: &Path) -> PathBuf {
     data_dir.join(SETTINGS_FILE_NAME)
 }
@@ -205,7 +232,7 @@ pub fn normalize(raw: &Value) -> ShellSettings {
     let Value::Object(map) = raw else {
         return base;
     };
-    ShellSettings {
+    let mut next = ShellSettings {
         close_action: map
             .get("closeAction")
             .and_then(Value::as_str)
@@ -234,10 +261,10 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .map(str::trim)
             .filter(|s| SUPPORTED_LOCALES.contains(s))
             .map(str::to_string),
-        tray_usage_enabled: map
-            .get("trayUsageEnabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(base.tray_usage_enabled),
+        // Derived from `tray_metric` below rather than read directly: the
+        // metric is the single source of truth, and the legacy boolean is only
+        // an input when the metric key is missing.
+        tray_usage_enabled: false,
         tray_usage_period: map
             .get("trayUsagePeriod")
             .and_then(Value::as_str)
@@ -256,6 +283,17 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .filter(|s| TRAY_USAGE_SOURCES.contains(s))
             .unwrap_or(DEFAULT_TRAY_USAGE_SOURCE)
             .to_string(),
+        // A file written before `trayMetric` existed only has the boolean
+        // toggle, so the metric is derived from it: on means the token count it
+        // used to show, off means the plain icon. The toggle is then derived
+        // back from the metric so older readers (and the panel's existing
+        // switch) keep seeing the truth.
+        tray_metric: map
+            .get("trayMetric")
+            .and_then(Value::as_str)
+            .filter(|s| TRAY_METRICS.contains(s))
+            .map(str::to_string)
+            .unwrap_or_else(|| legacy_tray_metric(map)),
         agent_usage_enabled: map
             .get("agentUsageEnabled")
             .and_then(Value::as_bool)
@@ -293,7 +331,9 @@ pub fn normalize(raw: &Value) -> ShellSettings {
         // "did the binding change?" answers wrong and the panel shows a stale
         // value. Unparsable input falls back to unbound, never to a guess.
         quick_panel_shortcut: canonical_shortcut(map),
-    }
+    };
+    next.tray_usage_enabled = next.tray_metric != "icon";
+    next
 }
 
 /// 读设置。文件缺失（升级路径）或损坏 → 默认值，**永不抛**。
@@ -313,6 +353,26 @@ pub fn write(data_dir: &Path, patch: Value) -> ShellSettings {
     if let (Value::Object(dst), Value::Object(src)) = (&mut merged, &patch) {
         for (k, v) in src {
             dst.insert(k.clone(), v.clone());
+        }
+    }
+    // The legacy toggle and the metric are one decision stored twice, so a
+    // patch that moves the toggle has to move the metric with it. Without this
+    // the derived toggle would snap back on the next read and the existing
+    // switch would appear broken. An explicit `trayMetric` in the same patch
+    // always wins, which is why the check looks at the patch and not at the
+    // merged object (the merged object always carries the stored metric).
+    let patch_toggle = patch.get("trayUsageEnabled").and_then(Value::as_bool);
+    let patch_metric = patch.get("trayMetric").and_then(Value::as_str);
+    if patch_metric.is_none() {
+        if let (Value::Object(map), Some(toggle)) = (&mut merged, patch_toggle) {
+            // Only lift icon-only back to tokens; a specific metric the user
+            // picked must survive a redundant toggle write.
+            let current = map.get("trayMetric").and_then(Value::as_str).unwrap_or("");
+            if !toggle {
+                map.insert("trayMetric".into(), Value::String("icon".into()));
+            } else if current.is_empty() || current == "icon" {
+                map.insert("trayMetric".into(), Value::String("tokens".into()));
+            }
         }
     }
     let next = normalize(&merged);

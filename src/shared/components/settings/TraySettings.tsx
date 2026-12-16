@@ -22,6 +22,8 @@ import { QUICK_PANEL_REFRESH_SETTINGS_EVENT } from "@/panel/pages/quick-panel/us
 /** 壳层设置快照里本段关心的字段 */
 export interface TraySettingsShell {
   trayLeftClickAction?: string;
+  /** 菜单栏指标：icon/tokens/cost/requests/lowestQuota（仅 macOS 生效） */
+  trayMetric?: string;
   trayUsageEnabled?: boolean;
   trayUsagePeriod?: string;
   trayUsageInterval?: string;
@@ -51,6 +53,8 @@ export interface TraySettingsProps {
   onSettingChange?: (key: string, value: unknown) => void | Promise<void>;
   /** 最近一次快捷键写入失败（由宿主在 setSetting 抛错后传入） */
   shortcutError?: ShortcutErrorInfo | null;
+  /** 进入主窗口的关注额度管理（额度页）；缺省时入口不跳转 */
+  onManageQuota?: () => void;
 }
 
 /**
@@ -59,7 +63,13 @@ export interface TraySettingsProps {
  * 写成常量是为了让「托盘设置只在这一个文件里增长」可被测试断言：后续工单加
  * Group 时先改这里，顺序就不会被后来的插入打乱。
  */
-export const TRAY_GROUPS = ["leftClick", "trayUsage", "quickPanel", "shortcuts"] as const;
+export const TRAY_GROUPS = [
+  "leftClick",
+  "metrics",
+  "trayUsage",
+  "quickPanel",
+  "shortcuts",
+] as const;
 
 /**
  * 后续工单在本段扩展的分区占位（顺序即最终渲染顺序）。
@@ -68,7 +78,7 @@ export const TRAY_GROUPS = ["leftClick", "trayUsage", "quickPanel", "shortcuts"]
  * （菜单栏指标渲染、系统通知权限），先放出可交互的假开关
  * 会让用户以为设置已经生效。实现时把它们并入 TRAY_GROUPS 并删掉这里的条目。
  */
-export const TRAY_RESERVED_GROUPS = ["metrics", "notifications"] as const;
+export const TRAY_RESERVED_GROUPS = ["notifications"] as const;
 
 // 只按下修饰键时 keydown 的 key 值；这些不算一次组合，避免录制过程中把
 // 「刚按住 Ctrl」当成一个绑定写出去
@@ -139,6 +149,16 @@ const LEFT_CLICK_OPTIONS = [
   { value: "mainWindow", label: "Open main window" },
 ];
 
+// 菜单栏指标（与壳层 TRAY_METRICS 一一对应）。取值与顺序都是契约：
+// 首项是仅图标，也是旧配置的回落值。
+export const TRAY_METRIC_OPTIONS = [
+  { value: "icon", label: "Icon only" },
+  { value: "tokens", label: "Total tokens" },
+  { value: "cost", label: "Reference cost" },
+  { value: "requests", label: "Requests" },
+  { value: "lowestQuota", label: "Lowest remaining quota" },
+];
+
 // 托盘用量展示周期（与壳层 TRAY_USAGE_PERIODS 一一对应）
 const TRAY_PERIOD_OPTIONS = [
   { value: "day", label: "Day" },
@@ -181,6 +201,7 @@ export default function TraySettings({
   shell,
   onSettingChange,
   shortcutError,
+  onManageQuota,
 }: TraySettingsProps) {
   // A saved panel preference must reach an already open quick panel window,
   // which cannot read the shell settings itself; it re-reads on this event
@@ -205,6 +226,13 @@ export default function TraySettings({
   const traySource = shell?.trayUsageSource === "local" ? "local" : "gateway";
   // 左键动作与默认页面的非法值同样回落默认，避免分段控件没有选中项
   const leftClick = shell?.trayLeftClickAction === "mainWindow" ? "mainWindow" : "quickPanel";
+  // 菜单栏指标：非法或缺失时先看旧开关——它为真说明升级前显示的是 Token，
+  // 否则是纯图标。这样升级不会改变用户当前看到的东西。
+  const metric = TRAY_METRIC_OPTIONS.some((o) => o.value === shell?.trayMetric)
+    ? (shell?.trayMetric as string)
+    : shell?.trayUsageEnabled === true
+      ? "tokens"
+      : "icon";
   const defaultPage = DEFAULT_PAGE_OPTIONS.some((o) => o.value === shell?.quickPanelDefaultPage)
     ? (shell?.quickPanelDefaultPage as string)
     : "overview";
@@ -235,6 +263,35 @@ export default function TraySettings({
             />
           </Row>
         </Group>
+
+        {/* 菜单栏指标：整组仅 macOS 呈现。非 macOS 不是禁用而是隐藏——
+            其它平台没有菜单栏文字，留着五个永远不生效的选项只会误导 */}
+        {trayUnsupported ? null : (
+          <Group>
+            <Row
+              label="Menu bar metric"
+              hint="What the menu bar shows next to the icon"
+            >
+              <Segmented
+                options={TRAY_METRIC_OPTIONS}
+                value={metric}
+                onChange={(v: string) => onSettingChange?.("trayMetric", v)}
+                group="tray-metric"
+              />
+            </Row>
+            {/* 最低剩余额度与关注范围强相关，入口放在同一分区里 */}
+            <div className="px-4 py-3">
+              <button
+                type="button"
+                data-settings-action="manage-quota"
+                onClick={() => onManageQuota?.()}
+                className="text-[12px] font-medium text-primary hover:underline"
+              >
+                Manage watched quotas ›
+              </button>
+            </div>
+          </Group>
+        )}
 
         {/* 托盘用量展示：沿用既有控件与平台禁用逻辑 */}
         <Group>

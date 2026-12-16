@@ -40,6 +40,7 @@ pub mod commands;
 mod dialogs;
 pub(crate) mod i18n;
 pub(crate) mod quick_panel;
+mod quick_panel_placement;
 mod menus;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。

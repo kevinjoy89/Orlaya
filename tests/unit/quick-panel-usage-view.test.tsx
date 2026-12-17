@@ -382,7 +382,6 @@ it("refreshes the same selection on reopen without dropping the previous snapsho
   const reopening = store.activate(selection);
   expect(store.getState().snapshot).toBe(last);
   expect(store.getState().refreshing).toBe(true);
-  void store.refresh();
   expect(fetchSummary).toHaveBeenCalledTimes(2);
   next.resolve(snapshot({ totals: { ...last!.totals, tokens: 42 } }));
   await reopening;

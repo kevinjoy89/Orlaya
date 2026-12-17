@@ -14,7 +14,7 @@ vi.mock("react", () => ({
   useLayoutEffect: (effect: () => void) => effects.push(effect),
 }));
 
-it("keeps a new identity dormant when its session probe settles after the shell hid", async () => {
+it("keeps a new identity dormant while the shell stays hidden", async () => {
   const loadDefaults = vi.fn(async () => ({ source: "local", period: "day" }));
   const fetchSummary = vi.fn();
   const timer = { setInterval: vi.fn(), clearInterval: vi.fn() };

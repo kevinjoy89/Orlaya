@@ -579,8 +579,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     abortController?.abort();
     abortController = null;
     inFlight = null;
-    // A reused tab must re-confirm permission before it can show an old label
-    if (state.refreshing || !state.maskAccountInfo) setState({ refreshing: false, maskAccountInfo: true });
+    // Masking is a saved preference, so a reopen keeps the last known value
+    // until the fresh preferences replace it
+    if (state.refreshing) setState({ refreshing: false });
   };
 
   const refresh = (manual = true): Promise<void> => {

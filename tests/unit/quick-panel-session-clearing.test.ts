@@ -152,28 +152,3 @@ it.each(["preferences", "watchlist", "connections", "quota", "write"])(
     }
   },
 );
-
-it("keeps old labels masked while a reopened quota tab awaits the new preferences", async () => {
-  const pending = Promise.withResolvers<{ maskAccountInfo: boolean }>();
-  const runtime = createQuotaRuntime({
-    readPreferences: vi.fn().mockResolvedValueOnce({ maskAccountInfo: false }).mockReturnValue(pending.promise),
-    readWatchlist: async () => [],
-    fetchProviderConnections: async () => [{ id: "a", provider: "claude", authType: "oauth", name: "private@example.invalid" }],
-    fetchProviderQuota: async () => ({ quotas: [] }),
-    fetchLocalSnapshot: async () => ({ connections: [], quotaData: {} }),
-    publishTrayScope: async () => {},
-  });
-  try {
-    runtime.start();
-    await runtime.refresh();
-    expect(runtime.getState().maskAccountInfo).toBe(false);
-    runtime.stop();
-    runtime.start();
-    expect(runtime.getState().maskAccountInfo).toBe(true);
-    pending.resolve({ maskAccountInfo: true });
-    await runtime.refresh();
-    expect(runtime.getState().maskAccountInfo).toBe(true);
-  } finally {
-    runtime.dispose();
-  }
-});

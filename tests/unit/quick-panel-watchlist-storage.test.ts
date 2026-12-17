@@ -18,7 +18,7 @@ describe("watchlist storage", () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ [WATCHLIST_SETTINGS_KEY]: ["conn-1"] }));
     await expect(readWatchlist(fetchImpl as unknown as typeof fetch)).resolves.toEqual(["conn-1"]);
     expect(fetchImpl).toHaveBeenCalledWith(
-      "/api/settings",
+      "/api/quick-panel/quota?preferences=1",
       expect.objectContaining({ credentials: "same-origin" }),
     );
   });

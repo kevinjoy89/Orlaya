@@ -35,7 +35,7 @@ function normalizeStars(value: unknown): string[] {
  */
 export async function readWatchlist(fetchImpl: typeof fetch = fetch): Promise<string[]> {
   try {
-    const response = await fetchImpl("/api/settings", {
+    const response = await fetchImpl("/api/quick-panel/quota?preferences=1", {
       cache: "no-store",
       credentials: "same-origin",
       headers: { accept: "application/json" },
@@ -61,7 +61,7 @@ export async function writeWatchlist(
 ): Promise<WatchlistWriteResult> {
   const normalized = normalizeStars(stars);
   try {
-    const response = await fetchImpl("/api/settings", {
+    const response = await fetchImpl("/api/quick-panel/quota?preferences=1", {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", accept: "application/json" },

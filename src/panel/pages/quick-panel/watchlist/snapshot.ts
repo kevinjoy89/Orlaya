@@ -28,15 +28,6 @@ const LEVELS = new Set<string>([
   "unknown",
 ]);
 
-function defaultStorage(): SnapshotStorage | null {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return null;
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
@@ -81,7 +72,7 @@ function normalizeEntry(raw: unknown): WatchSnapshotEntry | null {
  * @return Valid snapshot entries in stored order
  */
 export function readWatchSnapshot(
-  storage: SnapshotStorage | null = defaultStorage(),
+  storage: SnapshotStorage | null = null,
 ): WatchSnapshotEntry[] {
   if (!storage) return [];
   try {
@@ -108,7 +99,7 @@ export function readWatchSnapshot(
  */
 export function writeWatchSnapshot(
   entries: WatchSnapshotEntry[],
-  storage: SnapshotStorage | null = defaultStorage(),
+  storage: SnapshotStorage | null = null,
 ): void {
   if (!storage) return;
   try {

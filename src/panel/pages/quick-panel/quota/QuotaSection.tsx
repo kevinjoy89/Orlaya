@@ -3,7 +3,7 @@ import type { QuickPanelLocale, QuickPanelTarget } from "../strings";
 import type { QuickPanelStatus } from "../session";
 import { QuotaView } from "./QuotaView";
 import { QUICK_PANEL_REFRESH_EVENT } from "./events";
-import { createQuotaRuntime, type QuotaRuntime } from "./runtime";
+import type { QuotaRuntime } from "./runtime";
 import { resolveTabPolling } from "../refresh/tabPolling";
 
 /**
@@ -25,6 +25,7 @@ export function resolveQuotaEnabled(props: {
 }
 
 export interface QuotaSectionProps {
+  runtime: QuotaRuntime;
   locale: QuickPanelLocale;
   /** True while the quota tab is the active quick panel page */
   active: boolean;
@@ -42,13 +43,13 @@ export interface QuotaSectionProps {
  * @return The rendered quota tab
  */
 export function QuotaSection({
+  runtime,
   locale,
   active,
   visible,
   sessionStatus,
   onOpenMain,
 }: QuotaSectionProps) {
-  const [runtime] = useState<QuotaRuntime>(() => createQuotaRuntime());
   const state = useSyncExternalStore(runtime.subscribe, runtime.getState, runtime.getState);
   const [starError, setStarError] = useState(false);
   const enabled = resolveQuotaEnabled({ active, visible, sessionStatus });

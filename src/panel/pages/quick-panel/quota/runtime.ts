@@ -13,17 +13,15 @@ import {
 import type { QuotaConnection, QuotaData } from "@/panel/pages/dashboard/usage/components/ProviderLimits/types";
 import {
   buildQuotaItems,
+  maskAccountLabel,
   sortQuotaItems,
   type QuotaItemView,
 } from "./model";
 import {
-  mergeQuotaCaches,
-  readQuotaCache,
-  readSharedQuotaCache,
+  QUICK_PANEL_QUOTA_CACHE_KEY,
   sanitizeLocalQuota,
   sanitizeProviderQuota,
   sanitizeQuotaConnection,
-  writeQuotaCache,
   type QuotaCacheEntry,
   type SafeQuotaData,
 } from "./sources";
@@ -41,7 +39,7 @@ import {
   type WatchlistWriteResult,
 } from "../watchlist/storage";
 import {
-  writeWatchSnapshot as defaultWriteWatchSnapshot,
+  WATCH_SNAPSHOT_KEY,
   type WatchSnapshotEntry,
 } from "../watchlist/snapshot";
 import type { ReminderInput } from "../watchlist/reminders";
@@ -54,7 +52,14 @@ export const QUICK_PANEL_QUOTA_MANUAL_COOLDOWN_MS = REFRESH_INTERVAL_MS;
  * Remove the quick panel's own quota cache, used when the session locks.
  */
 export function clearQuickPanelQuotaCache(): void {
-  writeQuotaCache({});
+  // Remove legacy unscoped snapshots even on the first launch after an upgrade
+  for (const key of [QUICK_PANEL_QUOTA_CACHE_KEY, WATCH_SNAPSHOT_KEY]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // The current session uses memory only, even when storage is unavailable
+    }
+  }
 }
 
 export interface QuotaPreferences {
@@ -182,7 +187,7 @@ async function mapWithConcurrency<T>(
 }
 
 async function defaultFetchProviderConnections(signal?: AbortSignal): Promise<QuotaConnection[]> {
-  const response = await fetch("/api/providers/client?accountStatus=all&sort=priority&all=1", {
+  const response = await fetch("/api/quick-panel/quota", {
     cache: "no-store",
     credentials: "same-origin",
     headers: { accept: "application/json" },
@@ -203,8 +208,8 @@ async function defaultFetchProviderQuota(
   connection: QuotaConnection,
   options: { force: boolean; signal?: AbortSignal },
 ): Promise<unknown> {
-  const query = options.force ? "?force=1" : "";
-  const response = await fetch(`/api/usage/${encodeURIComponent(connection.id)}${query}`, {
+  const query = options.force ? "&force=1" : "";
+  const response = await fetch(`/api/quick-panel/quota?connectionId=${encodeURIComponent(connection.id)}${query}`, {
     cache: "no-store",
     credentials: "same-origin",
     headers: { accept: "application/json" },
@@ -219,7 +224,7 @@ async function defaultFetchLocalSnapshot(options: { force?: boolean }): Promise<
 }
 
 async function defaultReadPreferences(signal?: AbortSignal): Promise<QuotaPreferences> {
-  const response = await fetch("/api/settings", {
+  const response = await fetch("/api/quick-panel/quota?preferences=1", {
     cache: "no-store",
     credentials: "same-origin",
     headers: { accept: "application/json" },
@@ -228,14 +233,6 @@ async function defaultReadPreferences(signal?: AbortSignal): Promise<QuotaPrefer
   if (!response.ok) throw new QuotaFetchError(response.status);
   const data = await response.json();
   return { maskAccountInfo: data?.maskAccountInfo !== false };
-}
-
-function defaultReadCache(): Record<string, QuotaCacheEntry> {
-  return mergeQuotaCaches(readSharedQuotaCache(), readQuotaCache());
-}
-
-function defaultWriteCache(entries: Record<string, QuotaCacheEntry>): void {
-  writeQuotaCache(entries);
 }
 
 async function defaultReadWatchlist(signal?: AbortSignal): Promise<string[]> {
@@ -252,11 +249,11 @@ const DEFAULT_RUNTIME_DEPS: QuotaRuntimeDeps = {
   fetchProviderQuota: defaultFetchProviderQuota,
   fetchLocalSnapshot: defaultFetchLocalSnapshot,
   readPreferences: defaultReadPreferences,
-  readCache: defaultReadCache,
-  writeCache: defaultWriteCache,
+  readCache: () => ({}),
+  writeCache: () => {},
   readWatchlist: defaultReadWatchlist,
   writeWatchlist: defaultWriteWatchlist,
-  writeWatchSnapshot: defaultWriteWatchSnapshot,
+  writeWatchSnapshot: () => {},
   publishTrayScope: defaultPublishTrayScope,
   now: () => Date.now(),
   intervalMs: QUICK_PANEL_QUOTA_REFRESH_MS,
@@ -308,7 +305,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     const entries: ReminderInput[] = accounts.map((account) => ({
       ...toWatchlistItem(account),
       providerLabel: account.providerLabel,
-      accountLabel: account.accountLabel,
+      accountLabel: maskAccountLabel(account.accountLabel),
     }));
     try {
       deps.writeWatchSnapshot(entries);
@@ -350,7 +347,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
 
     // Stars are shared with the main window, so they are re-read on every load
     try {
-      stars = await deps.readWatchlist(signal);
+      const savedStars = await deps.readWatchlist(signal);
+      if (isStale()) return;
+      stars = savedStars;
     } catch {
       // A failed read keeps the last known stars so the scope never widens by accident
     }
@@ -440,7 +439,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
         if (isStale()) return;
         const completedAt = deps.now();
         lastAttemptAt.set(connection.id, completedAt);
-        const data = sanitizeProviderQuota(String(connection.provider || ""), raw);
+        const data = Array.isArray((raw as SafeQuotaData)?.quotas)
+          ? sanitizeLocalQuota(raw)
+          : sanitizeProviderQuota(String(connection.provider || ""), raw);
         nextCache[connection.id] = {
           data,
           fetchedAt: completedAt,
@@ -552,9 +553,10 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
   };
 
   const toggleStar = async (id: string): Promise<WatchlistWriteResult> => {
+    const writeGeneration = generation;
     const next = toggleStarInList(stars, id);
     const result = await deps.writeWatchlist(next);
-    if (!result.ok) return result;
+    if (!result.ok || writeGeneration !== generation) return result;
     stars = result.stars;
     publishSnapshot(state.accounts);
     setState(applyWatchScope(state.accounts, stars));
@@ -563,6 +565,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
 
   const clear = () => {
     stop();
+    generation += 1;
     cache = {};
     lastAttemptAt.clear();
     lastProviderConnections = null;

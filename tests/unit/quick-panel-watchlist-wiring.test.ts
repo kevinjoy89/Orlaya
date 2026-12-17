@@ -32,7 +32,7 @@ describe("watchlist wiring", () => {
 
   it("keeps the watchlist persistence in the gateway settings so both windows share it", () => {
     const storage = read("src/panel/pages/quick-panel/watchlist/storage.ts");
-    expect(storage).toContain('"/api/settings"');
+    expect(storage).toContain('"/api/quick-panel/quota?preferences=1"');
     expect(storage).toContain("WATCHLIST_SETTINGS_KEY");
     const repo = read("src/lib/db/repos/settingsRepo.ts");
     expect(repo).toContain("quotaWatchlist");

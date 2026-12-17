@@ -205,15 +205,6 @@ export function sanitizeQuotaConnection(raw: unknown): QuotaConnection | null {
   return safe as QuotaConnection;
 }
 
-function defaultStorage(): StorageLike | null {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return null;
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function sanitizeCacheEntry(raw: unknown): QuotaCacheEntry | null {
   const record = asRecord(raw);
   const dataRecord = asRecord(record?.data);
@@ -232,7 +223,7 @@ function sanitizeCacheEntry(raw: unknown): QuotaCacheEntry | null {
  * @param storage Optional storage implementation for tests
  * @return Valid cache entries keyed by connection id
  */
-export function readQuotaCache(storage: StorageLike | null = defaultStorage()): Record<string, QuotaCacheEntry> {
+export function readQuotaCache(storage: StorageLike | null = null): Record<string, QuotaCacheEntry> {
   if (!storage) return {};
   try {
     const raw = storage.getItem(QUICK_PANEL_QUOTA_CACHE_KEY);
@@ -260,7 +251,7 @@ export function readQuotaCache(storage: StorageLike | null = defaultStorage()): 
  */
 export function writeQuotaCache(
   entries: Record<string, QuotaCacheEntry>,
-  storage: StorageLike | null = defaultStorage(),
+  storage: StorageLike | null = null,
 ): void {
   if (!storage) return;
   try {

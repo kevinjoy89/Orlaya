@@ -186,3 +186,52 @@ describe("quota runtime watch scope", () => {
     expect(writeWatchSnapshot.mock.calls.at(-1)![0]).toEqual([]);
   });
 });
+
+it("never publishes the original account label in masked reminders", async () => {
+  const writeWatchSnapshot = vi.fn();
+  const { runtime } = harness({
+    fetchProviderConnections: async () => [connection("b", "claude", { name: "private@example.invalid" })],
+    writeWatchSnapshot,
+  });
+  runtime.start();
+  await runtime.refresh();
+  runtime.stop();
+  const items = writeWatchSnapshot.mock.calls[0][0];
+  expect(items[0].accountLabel).toBe("p***@example.invalid");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { QuotaReminders } = await import("@/panel/pages/quick-panel/watchlist/QuotaReminders");
+  const html = renderToStaticMarkup(createElement(QuotaReminders, { items, locale: "en", stars: [] }));
+  expect(html).toContain("p***@example.invalid");
+  expect(html).not.toContain("private@example.invalid");
+});
+
+it("does not republish a signed-out account after a delayed star write", async () => {
+  const writeWatchSnapshot = vi.fn();
+  const pending = Promise.withResolvers<{ ok: boolean; stars: string[] }>();
+  const { runtime } = harness({ writeWatchSnapshot, writeWatchlist: () => pending.promise });
+  runtime.start();
+  await runtime.refresh();
+  const write = runtime.toggleStar("a");
+  runtime.clear();
+  writeWatchSnapshot.mockClear();
+  pending.resolve({ ok: true, stars: ["a"] });
+  await write;
+  expect(writeWatchSnapshot).not.toHaveBeenCalled();
+  expect(runtime.getState().stars).toEqual([]);
+});
+
+it("removes both obsolete snapshots without touching unrelated preferences", async () => {
+  const { clearQuickPanelQuotaCache } = await import("@/panel/pages/quick-panel/quota/runtime");
+  const removeItem = vi.fn();
+  vi.stubGlobal("window", { localStorage: { removeItem } });
+  try {
+    clearQuickPanelQuotaCache();
+    expect(removeItem.mock.calls).toEqual([
+      ["orlaya.quickPanel.quotaCache.v1"],
+      ["orlaya.quickPanel.watchSnapshot.v1"],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

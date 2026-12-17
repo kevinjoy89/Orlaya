@@ -15,11 +15,11 @@ import {
 import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
-import { clearQuickPanelQuotaCache } from "./quota/runtime";
+import { clearQuickPanelQuotaCache, createQuotaRuntime } from "./quota/runtime";
 import { RoutingPage } from "./RoutingPage";
 import { QuotaReminders } from "./watchlist/QuotaReminders";
 import { buildOverviewReminders } from "./watchlist/reminders";
-import { readWatchSnapshot } from "./watchlist/snapshot";
+import type { WatchSnapshotEntry } from "./watchlist/snapshot";
 import { readWatchlist } from "./watchlist/storage";
 import { resolveWatchScope, type WatchlistItem } from "./watchlist/model";
 import type { QuotaLevel } from "./quota/model";
@@ -46,8 +46,21 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
  * @return The quick panel connected to the current gateway session
  */
 export function QuickPanelPage() {
-  const locale = useQuickPanelLocale();
   const { state, identity, refresh } = useQuickPanelSession();
+  useEffect(() => {
+    clearQuickPanelQuotaCache();
+    return () => clearRoutingAlerts();
+  }, [identity]);
+  return <SessionPanel key={identity} state={state} identity={identity} refresh={refresh} />;
+}
+
+/**
+ * Own all mutable view data for exactly one authenticated identity
+ * @param props Current session and probe
+ * @return Panel whose stores are discarded when the identity changes
+ */
+function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPanelSession>) {
+  const locale = useQuickPanelLocale();
   // The refresh preference lives in the gateway settings row; the menu bar keeps
   // its own tray interval in the desktop shell settings
   const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
@@ -88,16 +101,16 @@ export function QuickPanelPage() {
   );
   // The overview reads the quota snapshot the quota tab publishes, so showing
   // reminders never adds a provider query of its own
-  const [watchSnapshot, setWatchSnapshot] = useState(() => readWatchSnapshot());
+  const [watchSnapshot, setWatchSnapshot] = useState<WatchSnapshotEntry[]>([]);
+  const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot }));
+  useEffect(() => () => quotaRuntime.dispose(), [quotaRuntime]);
   const [watchStars, setWatchStars] = useState<string[]>([]);
   // The notifier owns its escalation memory for the lifetime of this window, so
   // a rerender never replays a notification the user already saw
   const [notifier] = useState(() => createAlertNotifier());
   // The routing failure counters are only known once the routing tab has been
   // opened; they stay null until then so the panel never invents a failure
-  const [routingAlerts, setRoutingAlerts] = useState<RoutingAlertsSnapshot | null>(() =>
-    readRoutingAlerts(),
-  );
+  const [routingAlerts, setRoutingAlerts] = useState<RoutingAlertsSnapshot | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
@@ -174,8 +187,8 @@ export function QuickPanelPage() {
   }, [refresh, collapse, refreshSettings.defaultPage, refreshSettings.rememberPage, activeTab]);
 
   useEffect(() => {
-    if (state.status === "locked") clearQuickPanelQuotaCache();
-  }, [state.status]);
+    if (state.status === "locked") quotaRuntime.clear();
+  }, [state.status, quotaRuntime]);
 
   // The routing tab publishes its counters while it is open; the hints read the
   // last published value so enabling notifications never starts a second
@@ -214,22 +227,25 @@ export function QuickPanelPage() {
   // Reload the shared stars and the published snapshot whenever the panel is
   // shown again, and whenever the quota tab finishes a refresh
   useEffect(() => {
+    if (state.status !== "ready") return;
     let alive = true;
     const syncWatchlist = () => {
       void readWatchlist().then((stars) => {
         if (alive) setWatchStars(stars);
       });
-      setWatchSnapshot(readWatchSnapshot());
+      if (quotaRuntime.getState().loaded) setWatchStars(quotaRuntime.getState().stars);
     };
+    const unsubscribe = quotaRuntime.subscribe(() => setWatchStars(quotaRuntime.getState().stars));
     syncWatchlist();
     window.addEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
     window.addEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
     return () => {
       alive = false;
+      unsubscribe();
       window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
       window.removeEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
     };
-  }, []);
+  }, [quotaRuntime, state.status]);
 
   const reminders = useMemo(
     () => buildOverviewReminders(watchSnapshot, watchStars),
@@ -371,6 +387,7 @@ export function QuickPanelPage() {
         </>
       ) : activeTab === "quota" ? (
         <QuotaSection
+          runtime={quotaRuntime}
           locale={locale}
           active={activeTab === "quota"}
           visible={panelVisible}

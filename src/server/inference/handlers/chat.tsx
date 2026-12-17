@@ -71,7 +71,14 @@ export async function handleChat(request, clientRawRequest = null) {
   // concurrent requests never share a sequence.
   const requestId = randomUUID();
   startRoutingTrace(requestId);
-  return runWithRoutingTrace(requestId, () => handleTracedChat(request, clientRawRequest, requestId));
+  try {
+    return await runWithRoutingTrace(requestId, () => handleTracedChat(request, clientRawRequest, requestId));
+  } catch (error) {
+    // An unexpected throw would otherwise leave the trace open forever; a
+    // request that already made attempts settles as a failed request.
+    finishRoutingTrace(requestId, "error");
+    throw error;
+  }
 }
 
 async function handleTracedChat(request, clientRawRequest, requestId) {

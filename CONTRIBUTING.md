@@ -89,6 +89,8 @@ npm --prefix desktop-tauri run gateway:build
 
 ### CI verification
 
+From `tests/`, use `TZ=UTC npm run test:quota-time` to reproduce the targeted time checks. CI also runs them with `Asia/Shanghai` and `America/Los_Angeles`.
+
 The comment check compares the PR base or previous push with HEAD. Manual runs compare the latest commit with its first parent. Only a branch creation push with an all-zero previous SHA skips this step. A missing revision or failed Git command fails the check.
 
 ### Local hooks

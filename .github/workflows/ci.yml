@@ -50,12 +50,25 @@ jobs:
         run: node tools/check-new-comments.mjs --range "${BASE_SHA}..HEAD"
 
       - name: Run test suite
+        id: suite
         working-directory: tests
         continue-on-error: true
         run: npx vitest run --reporter=json --outputFile=../test-results.json || true
 
       - name: Regression gate (no pass → fail outside known-fails)
         run: node tests/__baseline__/verify-no-regression.mjs test-results.json
+
+      - name: Check time-sensitive quota tests across time zones
+        if: "!cancelled() && steps.suite.outcome != 'skipped'"
+        working-directory: tests
+        shell: bash
+        run: |
+          result=0
+          for zone in UTC Asia/Shanghai America/Los_Angeles; do
+            echo "Running quota tests in $zone"
+            TZ="$zone" npm run test:quota-time || result=1
+          done
+          exit "$result"
 
       - name: Upload test results
         if: always()

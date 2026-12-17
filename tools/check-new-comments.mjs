@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 /**
- * Fail when a change adds or edits a comment that is not written in English.
+ * Fail when a change adds a comment in another language, or deletes a comment
+ * while leaving the code around it untouched.
  *
  * Why this exists: AGENTS.md requires English for new and modified comments, but the
  * rule alone did not hold. A 16-ticket build added roughly a hundred Chinese comment
  * lines across fourteen files, and only a review pass caught them, which cost a rework
  * round. A rule that is stated but unchecked is a habit, not a standard.
+ *
+ * The same rule governs the opposite mistake: a visibility sweep deleted a comment
+ * that still explained the code, and only a review pass noticed. A hunk that removes
+ * comments and touches no code is the shape that mistake takes, so it is reported.
+ * Rewriting a comment (remove one, add another) stays allowed.
  *
  * Scope is intentionally narrow. Only comments in the diff are inspected, so existing
  * non-English comments are left alone. Prose documents, translations and test fixtures
@@ -15,6 +21,9 @@
  *   node tools/check-new-comments.mjs                 # staged changes, for a pre-commit hook
  *   node tools/check-new-comments.mjs --range A..B    # explicit range, for CI
  *   node tools/check-new-comments.mjs --range A...B   # merge base comparison, for CI
+ *
+ * Pass --allow-comment-removal (or ALLOW_COMMENT_REMOVAL=1) when the code really did
+ * change and the comment no longer applies.
  */
 
 import { execFileSync } from "node:child_process";
@@ -77,15 +86,18 @@ function readDiff(args) {
 }
 
 const argv = process.argv.slice(2);
+const allowRemoval =
+  argv.includes("--allow-comment-removal") || process.env.ALLOW_COMMENT_REMOVAL === "1";
+const revisionArgs = argv.filter((arg) => arg !== "--allow-comment-removal");
 let diff;
-if (!argv.length) {
+if (!revisionArgs.length) {
   diff = readDiff(["--cached"]);
 } else {
-  const [flag, range] = argv;
+  const [flag, range] = revisionArgs;
   const revisions = range?.split(/\.{2,3}/) ?? [];
   const valid = revisions.length === 2 && revisions.every(ref => /^[^-\s.][^\s]*$/.test(ref));
-  if (argv.length !== 2 || flag !== "--range" || !valid) {
-    process.stderr.write("usage: check-new-comments.mjs [--range A..B|A...B]\n");
+  if (revisionArgs.length !== 2 || flag !== "--range" || !valid) {
+    process.stderr.write("usage: check-new-comments.mjs [--allow-comment-removal] [--range A..B|A...B]\n");
     process.exit(2);
   }
   diff = readDiff([range]);
@@ -93,44 +105,104 @@ if (!argv.length) {
 
 /** @type {{ file: string, line: number, text: string }[]} */
 const violations = [];
+/** @type {{ file: string, line: number, text: string }[]} */
+const removedComments = [];
 let currentFile = "";
 let addedLineNumber = 0;
+let removedLineNumber = 0;
+/** One diff hunk: removed comment lines plus whether any code or new comment moved with them */
+let hunk = { file: "", removedComments: [], removedCode: false, addedCode: false, addedComments: 0 };
+
+/**
+ * Record a hunk whose only change is deleted comments.
+ *
+ * Deleting a comment together with the code it described is normal; deleting it
+ * while every line around it stays put is the accident this check exists for.
+ */
+function flushHunk() {
+  if (hunk.removedComments.length && !hunk.removedCode && !hunk.addedCode && !hunk.addedComments) {
+    for (const entry of hunk.removedComments) removedComments.push(entry);
+  }
+}
 
 for (const raw of diff.split("\n")) {
   if (raw.startsWith("+++ b/")) {
+    flushHunk();
     currentFile = raw.slice(6);
+    hunk = { file: currentFile, removedComments: [], removedCode: false, addedCode: false, addedComments: 0 };
     continue;
   }
   if (raw.startsWith("@@")) {
-    const match = /\+(\d+)/.exec(raw);
-    addedLineNumber = match ? Number(match[1]) : 0;
+    flushHunk();
+    hunk = { file: currentFile, removedComments: [], removedCode: false, addedCode: false, addedComments: 0 };
+    const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    removedLineNumber = match ? Number(match[1]) : 0;
+    addedLineNumber = match ? Number(match[2]) : 0;
+    continue;
+  }
+  const ext = /\.[a-z0-9]+$/i.exec(currentFile)?.[0]?.toLowerCase() ?? "";
+  const skip = SKIP_PATHS.some((pattern) => pattern.test(currentFile));
+  if (raw.startsWith("-") && !raw.startsWith("---")) {
+    const text = raw.slice(1);
+    if (!skip && text.trim()) {
+      const comment = commentPart(text.trimStart(), ext);
+      if (comment) {
+        hunk.removedComments.push({ file: currentFile, line: removedLineNumber, text: text.trim() });
+      } else {
+        hunk.removedCode = true;
+      }
+    }
+    removedLineNumber += 1;
     continue;
   }
   if (raw.startsWith("+") && !raw.startsWith("+++")) {
     const text = raw.slice(1);
-    const ext = /\.[a-z0-9]+$/i.exec(currentFile)?.[0]?.toLowerCase() ?? "";
-    const skip = SKIP_PATHS.some((pattern) => pattern.test(currentFile));
     if (!skip) {
       const comment = commentPart(text.trimStart(), ext);
       if (comment && CJK.test(comment)) {
         violations.push({ file: currentFile, line: addedLineNumber, text: text.trim() });
       }
+      if (comment) hunk.addedComments += 1;
+      if (!comment && text.trim()) hunk.addedCode = true;
     }
     addedLineNumber += 1;
   }
 }
+flushHunk();
 
-if (!violations.length) {
+const languageFailed = violations.length > 0;
+const removalFailed = removedComments.length > 0 && !allowRemoval;
+
+if (!languageFailed && !removalFailed) {
   process.stdout.write("comment language: ok (every added comment is English)\n");
+  if (removedComments.length) {
+    process.stdout.write(
+      `comment removal: ${removedComments.length} comment line(s) deleted without touching code (allowed)\n`,
+    );
+  }
   process.exit(0);
 }
 
-process.stderr.write(
-  `comment language: ${violations.length} added comment line(s) are not English.\n` +
-    "AGENTS.md requires English for new and modified comments. Translate them, or if the\n" +
-    "line is a data literal rather than a comment, keep the Chinese inside the string.\n\n",
-);
-for (const violation of violations) {
-  process.stderr.write(`  ${violation.file}:${violation.line}\n    ${violation.text}\n`);
+if (languageFailed) {
+  process.stderr.write(
+    `comment language: ${violations.length} added comment line(s) are not English.\n` +
+      "AGENTS.md requires English for new and modified comments. Translate them, or if the\n" +
+      "line is a data literal rather than a comment, keep the Chinese inside the string.\n\n",
+  );
+  for (const violation of violations) {
+    process.stderr.write(`  ${violation.file}:${violation.line}\n    ${violation.text}\n`);
+  }
 }
+
+if (removalFailed) {
+  process.stderr.write(
+    `comment removal: ${removedComments.length} comment line(s) deleted while the surrounding code stayed put.\n` +
+      "AGENTS.md says not to delete a comment unless the code or logic behind it changed. Restore it,\n" +
+      "or re-run with --allow-comment-removal (ALLOW_COMMENT_REMOVAL=1 in a hook) when it truly no longer applies.\n\n",
+  );
+  for (const entry of removedComments) {
+    process.stderr.write(`  ${entry.file}:${entry.line}\n    ${entry.text}\n`);
+  }
+}
+
 process.exit(1);

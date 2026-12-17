@@ -14,7 +14,7 @@ const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 describe("菜单栏指标与快捷面板的隔离", () => {
   it("快捷面板只读托盘默认值，不写托盘设置", () => {
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
-    // 唯一的托盘通道是「取默认值」，没有 setTray* / setSetting("tray…")
+    // The only tray channel is the defaults reader; there is no setTray* and no setSetting("tray...")
     expect(bridge).toContain("quick_panel_tray_defaults");
     expect(bridge).not.toMatch(/setSetting\(\s*"tray/);
     expect(bridge).not.toMatch(/setTray/);
@@ -29,7 +29,7 @@ describe("菜单栏指标与快捷面板的隔离", () => {
   });
 
   it("面板的临时筛选不落盘到壳设置", () => {
-    // 面板页把 source/period 放在自己的 state 里，绝不调用壳层 setSetting
+    // The panel keeps source and period in its own state and never calls the shell setSetting
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
     expect(page).not.toMatch(/trayUsagePeriod/);
     expect(page).not.toMatch(/trayUsageSource/);
@@ -37,7 +37,7 @@ describe("菜单栏指标与快捷面板的隔离", () => {
 
   it("菜单栏指标沿用独立的刷新间隔档位", () => {
     const rust = read("desktop-tauri/src-tauri/src/shell/tray_usage.rs");
-    // 指标轮询用 trayUsageInterval，与面板的 15/30/60s 是两套档位
+    // Metric polling uses trayUsageInterval, a separate set of steps from the panel timings
     expect(rust).toContain("interval_ms(&settings.tray_usage_interval)");
     expect(rust).toContain('"30s" => Duration::from_secs(30)');
     expect(rust).toContain('"5min" => Duration::from_secs(300)');

@@ -1,12 +1,14 @@
-// 用量设置：统计周期口径（网关设置）
+// Usage settings: the period basis for statistics (gateway settings)
 //
 // 口径存在网关 settings 表（usagePeriodMode），面板与托盘共用同一份：
 // - 自然周期：今日 / 本周一至今 / 本月 1 日至今 / 今年 1 月 1 日至今
 // - 滑动窗口：过去 24 小时 / 7 天 / 30 天 / 365 天
 //
-// 托盘用量展示（开关 / 数据源 / 周期 / 刷新间隔）已迁到「菜单栏与托盘」分段
-// （TraySettings）。那几项是壳层设置，和这里读 /api/settings 的网关设置不是
-// 同一个存储，混在一段里会让「用量」同时出现两种来源，用户改完不知道存哪了。
+// The tray usage controls (switch, data source, period, refresh interval) moved
+// to the menu bar and tray section (TraySettings). Those are shell settings and do
+// not share storage with the gateway settings read from /api/settings here, so
+// mixing them in one section would give "Usage" two sources and leave users
+// unsure where a change was saved.
 import { useEffect, useState } from "react";
 import { Group, Row, SectionBody, SectionHeader, Segmented, Switch } from "./parts";
 
@@ -47,7 +49,7 @@ const CURRENCY_OPTIONS = ["USD", "CNY"].map((currency) => ({
 /**
  * 用量设置段
  *
- * @returns {JSX.Element} 周期口径与显示币种设置
+ * @returns {JSX.Element} period basis and display currency controls
  * @author wei
  * @since 2026-11-08
  */

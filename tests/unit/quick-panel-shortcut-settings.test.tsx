@@ -1,12 +1,13 @@
-// 全局快捷键设置的守卫。
+// Guard for the global shortcut settings.
 //
-// 这条接缝对应工单的三条验收标准，逐条落成断言：
-//   1. 默认不绑定，且分区真的渲染在「菜单栏与托盘」段里（不是别处）；
-//   2. 录制组合键后写的是 `quickPanelShortcut`，清除写空串；
-//   3. 注册失败时错误码可读、并且界面回显的是**原绑定**而不是用户刚敲的那组。
+// The seam covers the three acceptance points, one assertion each:
+//   1. unbound by default, and the group really renders inside the menu bar and tray section;
+//   2. recording a chord writes `quickPanelShortcut`, clearing writes an empty string;
+//   3. a rejected registration keeps the code readable and shows the previous binding, not the attempted one.
 //
-// 环境是 node（仓库没有 jsdom），所以沿用 TraySettings 既有测试的做法：把组件当纯函数
-// 调用拿到元素树，逐层展开函数组件后直接调用控件上的回调。
+// The environment is node without jsdom, so this follows the existing TraySettings
+// tests: call the component as a pure function, walk the element tree, and invoke
+// the callbacks on the controls directly.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -54,8 +55,8 @@ function byAttr(nodes: any[], attr: string, value: string) {
 
 describe("全局快捷键分区的位置", () => {
   it("shortcuts 与 notifications 都已并入实现分区", () => {
-    // metrics 由菜单栏指标工单并入；shortcuts 由快捷键工单并入；notifications
-    // 由异常提醒工单并入。分区顺序固定，后来的工单不会打乱既有分区
+    // metrics, notifications and shortcuts joined later. The order is fixed so new
+    // work appends rather than reshuffles the existing groups
     expect([...TRAY_GROUPS]).toEqual([
       "leftClick",
       "metrics",
@@ -165,7 +166,7 @@ describe("注册失败的可读提示", () => {
       onSettingChange: () => {},
       shortcutError: { code: "shortcut_conflict", message: "taken" },
     });
-    // 原值仍在：壳层拒绝写入后设置快照没变，控件自然回显旧组合
+    // The previous value stands: a rejected write leaves the snapshot untouched, so the control shows the old chord
     expect(byAttr(nodes, "data-settings-input", "quickPanelShortcut").props.value).toBe("Ctrl+Shift+O");
     const html = renderToStaticMarkup(
       React.createElement(TraySettings, {
@@ -183,7 +184,7 @@ describe("失败回执的解析", () => {
     expect(
       parseShortcutError('{"code":"shortcut_conflict","message":"taken"}').code,
     ).toBe("shortcut_conflict");
-    // Tauri 常把结构化错误包在普通文本里，JSON 前面带前缀也要能取出来
+    // Tauri often wraps a structured error in plain text, so a prefixed JSON payload still has to parse
     expect(
       parseShortcutError('Error: {"code":"shortcut_invalid","message":"bad"}').code,
     ).toBe("shortcut_invalid");

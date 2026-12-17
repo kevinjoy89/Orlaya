@@ -33,7 +33,8 @@ fn tmp(name: &str) -> std::path::PathBuf {
 }
 
 /// JS case 2：默认值**形状固定**——新增键必须显式登记，不能悄悄长出来。
-/// JS 用 `toEqual` 深比全部键；Rust 等价断言是"序列化后恰有这 16 个键 + 值正确"。
+/// The JS suite deep-compares every key with `toEqual`; the Rust equivalent is
+/// "serializing yields exactly these keys with the right values".
 ///
 /// ⚠️ 键数从 6 变 9 是本仓新增的 `locale`（见 `settings.rs` 头注）与
 /// 托盘用量三键 `trayUsageEnabled` / `trayUsagePeriod` / `trayUsageInterval`；

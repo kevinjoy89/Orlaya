@@ -14,22 +14,22 @@ node desktop-tauri/scripts/verify-shell.mjs --bin <非软链目录>/Orlaya --sce
 
 | 工单 | 验收重点 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| T01 托盘点击 | 单击即时、双击撤销、快速连击抑制、菜单重建后仍生效 | 通过 | `verify-shell --scenario A5`（passed=5）、`tests/unit/tray-click-*` |
+| T01 托盘点击 | 单击即时、双击撤销、快速连击抑制、菜单重建后仍生效 | 通过 | `verify-shell --scenario A5`（passed=5）、`shell::tray_click` 的单元测试 |
 | T02 基础窗口 | 按需创建、复用不重建、失焦收起、Esc 分层、登录过期与离线降级、外部导航拒绝、最小 ACL | 通过 | `verify-shell --scenario A6`（passed=12）、`tests/unit/quick-panel-*` |
-| T03 定位与固定 | 图标所在显示器、工作区几何、固定后拖动/改高、离屏恢复 | 通过 | `verify-shell --scenario A7`（passed=12） |
+| T03 定位与固定 | 图标所在显示器、工作区几何、固定后拖动/改高、离屏恢复 | 部分通过：macOS 通过，Windows 未实机 | `verify-shell --scenario A7`（passed=12） |
 | T04 设置分组 | 「菜单栏与托盘」位于用量之下、未固定收起/固定保留、关闭返回主窗口、主窗口隐藏时直达 tray、旧配置升级、三语 | 通过 | `verify-shell --scenario A8`（passed=4，含隐藏主窗口路径）、`tests/unit/tray-settings-*`、`shell-settings-i18n` |
-| T05 全局快捷键 | 默认不绑定、可绑定/改绑/解绑、重启恢复、冲突回滚保留旧绑定、与托盘共用 toggle | 通过 | `verify-shell --scenario A10`（passed=8） |
+| T05 全局快捷键 | 默认不绑定、可绑定/改绑/解绑、重启恢复、冲突回滚保留旧绑定、与托盘共用 toggle | 部分通过：注册与触发通过，物理按键与真实冲突未自动验证 | `verify-shell --scenario A10`（passed=8） |
 | T06 双数据源概览 | 双源互斥不叠加、切换不写回、总 Token=输入+输出、失败数、缓存命中率、加载/错误/空态 | 通过 | `tests/unit/quick-panel-overview-*`、`usage-tray-summary`、`agent-usage-tray-summary` |
 | T07 成本与计价 | 参考成本、渠道成本与折扣、可比较数、缺价不当 0、缺汇率保留原币、显示币种 | 通过 | `tests/unit/quick-panel-cost-*`、`usage-costs`、`usage-cost-display`、`usage-exchange-rates` |
 | T08 趋势与排行 | 24 小时桶与本地日分桶、空缺补零、三维度联动、维度回退与记忆 | 通过 | `tests/unit/quick-panel-usage-*`（含 `usage-model`、`usage-summary`） |
 | T09 刷新与缓存 | 身份+筛选键控缓存、并发合并、旧响应丢弃、失败保留旧值与时间、登录失效清空、收起停轮询 | 通过 | `tests/unit/quick-panel-refresh-*`、`quick-panel-cache`、`quick-panel-refresh-simulation` |
 | T10 供应商与本地额度 | 阈值 0/10/30 边界、排序、重置/到期/永久/未知、账户脱敏、限频刷新 | 通过 | `tests/unit/quick-panel-quota-*` |
 | T11 关注额度 | 默认关注启用可获额度项、星标持久化、最低剩余额度取最小值、未知不扩大范围、概览最多三项提醒 | 通过 | `tests/unit/quick-panel-watchlist-*`（含 scenario） |
-| T12 菜单栏指标 | 五种指标、未知清空标题不为 0、成本遵循显示币种、最低额度遵循关注范围、非 macOS 隐藏 | 通过 | `verify-shell --scenario A9`（passed=6）、`tray-settings-metric` |
+| T12 菜单栏指标 | 五种指标、未知清空标题不为 0、成本遵循显示币种、最低额度遵循关注范围、非 macOS 隐藏 | 部分通过：标题文本已验证，明暗菜单栏外观未实机核对 | `verify-shell --scenario A9`（passed=6）、`tray-settings-metric` |
 | T13 异常提醒与通知 | 五类提示各带恢复入口、默认关闭、仅升级提醒、同级抑制、权限拒绝、恢复再布防、脱敏文案 | 通过 | `verify-shell --scenario A11`（passed=8）、`quick-panel-alerts-*` |
 | T14 实时请求观察 | 脱敏汇总、401、SSE 断线保留与重订阅去重、耗时统计 | 通过 | `tests/unit/quick-panel-routing-*` |
 | T15 回退链路追踪 | 按真实请求关联尝试、并发隔离、零 Token 失败保留、仅内存 100 条淘汰、重启清空、无追踪不推断 | 通过 | `tests/unit/quick-panel-routing-trace-*`、`routing-trace-memory-feed` |
-| T16 跨平台验收 | 缺陷修复、全场景实机、性能、口径核对、文档 | 通过 | 本文件与 `verify-shell` 全场景 |
+| T16 跨平台验收 | 缺陷修复、全场景实机、性能、口径核对、文档 | 部分通过：三个缺陷已修且 macOS 全场景通过，Windows/Linux 与四页视觉核对未实机 | 本文件与 `verify-shell` 全场景 |
 
 全量自动化门禁：
 
@@ -66,7 +66,7 @@ cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
 | --- | --- | --- | --- |
 | 自动化测试与类型检查 | 通过 | 未实机（仅按代码路径与平台分支推断） | 未实机（同上） |
 | 壳层自检 A5–A11 | 通过 | 未实机 | 未实机 |
-| 托盘/菜单栏渲染与明暗主题 | 通过（自检驱动真实托盘） | 未实机 | 未实机 |
+| 托盘/菜单栏渲染与明暗主题 | 部分：自检驱动真实托盘验证标题与图标，未做外观截图核对 | 未实机 | 未实机 |
 | 多显示器定位（A7） | 通过 | 未实机 | 未实机 |
 | 全局快捷键物理按键 | **未验证**：注册、解绑、触发均走真实系统调用并断言 `is_registered`，但模拟物理组合键需要宿主辅助功能权限，本环境不具备 | 未验证 | 未验证 |
 | 系统通知投递 | 通过（自检用 recording transport 避免打扰本机通知中心；真实授权状态另经 `UNUserNotificationCenter` 读取） | 未验证 | 未验证 |

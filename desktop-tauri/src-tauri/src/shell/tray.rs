@@ -174,7 +174,7 @@ pub(super) fn tooltip(app: &AppHandle) -> String {
     }
 }
 
-/// 托盘点击事件入口。左键单击/双击都「唤出窗口」（Electron 版左键无处理器、双击唤出，
+/// Tray click entry point. A left click and a double click both summon a window
 /// 我们额外让单击也唤出——这是与 Electron 的一处**有意差异**，见交付说明）。
 ///
 /// This is the only tray-click entry point. `shell::init` registers it as the
@@ -192,7 +192,8 @@ pub fn on_tray_icon_event(app: &AppHandle, event: TrayIconEvent) {
             button_state: MouseButtonState::Up,
             ..
         } => dispatch_tray_click(app, TrayClickInput::LeftUp),
-        // **Windows only**（tray/mod.rs:87 文档原文）。其它平台的等价物是两次 Click 的时间差。
+        // **Windows only** (verbatim from tray/mod.rs:87). The equivalent on other
+        // platforms is the delta between two Click events.
         TrayIconEvent::DoubleClick {
             button: MouseButton::Left,
             ..

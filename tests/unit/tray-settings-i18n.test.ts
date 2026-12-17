@@ -1,10 +1,12 @@
-// 菜单栏与托盘设置的多语言与直达守卫。
+// Language and landing guard for the menu bar and tray settings.
 //
-// 两条接缝各自对应一个真实返工：
-//   1. 字典按文本节点精确匹配（src/i18n/runtime.js），缺条目会**静默显示英文**；
-//      这里把「新分段出现的英文源串」逐条钉进两份字典，并断言译文真的是中文。
-//   2. 快捷面板的设置按钮必须直达 tray 分段。前端只负责把 target 传成 "settings"，
-//      由壳层映射到 QUICK_PANEL_SETTINGS_SECTION；两处任何一边改了名都会失联。
+// Two seams, each from a real rework:
+//   1. the dictionary matches text nodes exactly (src/i18n/runtime.js), so a missing
+//      entry silently shows English. Each new English source string is pinned in
+//      both dictionaries and the translation is asserted to be Chinese;
+//   2. the panel settings button must land on the tray section. The frontend only
+//      sends target="settings" and the shell maps it to QUICK_PANEL_SETTINGS_SECTION;
+//      renaming on either side breaks the link.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -17,9 +19,10 @@ const dict = (loc: string) =>
 
 const LOCALES = ["zh-CN", "zh-TW"] as const;
 
-// 本段源码里会被 runtime i18n 翻译的英文源串。手写而不是复用
-// shell-settings-i18n.test.ts 的抽取器：那一条守的是「全部源串都在字典里」，
-// 这一条守的是「这两份字典里的译文对得上语言」，需要确切的期望值。
+// English source strings from this section that runtime i18n translates. Hand-listed
+// rather than reusing the extractor in shell-settings-i18n.test.ts: that one guards
+// "every source string is in the dictionary", while this one guards "the translation
+// matches the language" and needs exact expected values.
 const TRAY_COPY = [
   "Menu bar & tray",
   "Tray behavior and quick panel preferences",
@@ -68,8 +71,9 @@ describe("菜单栏与托盘文案已入典", () => {
       const table = dict(loc);
       const missing = TRAY_COPY.filter((s) => !(s in table));
       expect(missing, `${loc} 未入典：${missing.join(", ")}`).toEqual([]);
-      // 每条译文都得含中文。语言名这类专名不在列表里：它们按惯例保留原文
-      // （runtime i18n 找不到键会原样返回，正是想要的结果）。
+      // Every translation contains Chinese. Proper names such as language labels are
+      // excluded: they stay in their original form by convention, which is exactly
+      // what runtime i18n does when it cannot find a key.
       const nonCjk = TRAY_COPY.filter((s) => !/[\u4e00-\u9fff]/.test(table[s]));
       expect(nonCjk, `${loc} 译文不含中文：${nonCjk.join(", ")}`).toEqual([]);
     });
@@ -96,7 +100,7 @@ describe("快捷面板的设置入口直达 tray 分组", () => {
   it("面板设置按钮传的 target 仍是 settings（壳层负责映射到 tray）", () => {
     const view = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
     expect(view).toContain('openMain("settings")');
-    // target 字符串在 bridge 的类型里也必须是 "settings"
+    // The target string is also typed as "settings" in the bridge
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
     expect(bridge).toContain('| "settings"');
     expect(bridge).toContain('invoke<void>("quick_panel_open_main", { target })');
@@ -116,7 +120,7 @@ describe("快捷面板的设置入口直达 tray 分组", () => {
     expect(section).toBeTruthy();
     const keys = SECTIONS.map((s: { key: string }) => s.key);
     expect(keys, "壳层直达的分段必须真的存在于分段表").toContain(section);
-    // 该分段还得是归一化的固定点，否则外部传进来会被改成别的分段
+    // The section is also a normalization fixed point, so an external spelling is not remapped
     expect(normalizeSectionKey(section)).toBe(section);
   });
 

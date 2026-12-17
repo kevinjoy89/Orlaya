@@ -1,12 +1,13 @@
-// 菜单栏与托盘设置段。
+// Menu bar and tray settings section.
 //
-// 这一段把原先混在「用量」里的托盘项迁出来，并接上快捷面板偏好：左键行为、
-// 默认页面、记住上次页面、自动刷新与间隔。设置键与 Rust 侧
-// `ShellSettings` 的 serde 名一一对应，取值白名单也照抄那边——前端不做
-// 二次校验，非法值由壳层 normalize 回退默认。
+// The tray controls that used to live inside "Usage" moved here together with
+// the quick panel preferences: left click action, landing page, remember last
+// page, auto refresh and its interval. Every key mirrors the serde name in the
+// shell's `ShellSettings` and copies its value whitelist, because the frontend
+// does not validate twice: the shell's normalize step falls back to defaults.
 //
-// 后续的菜单栏指标与系统通知都在本段继续扩展（各自一个 Group），
-// 这样「托盘相关的开关都在同一处」这个承诺不会因为后续工单而分裂。
+// The menu bar metric and the system notifications extend this section too,
+// each as its own group, so every tray switch stays in one place.
 import {
   Group,
   Notice,
@@ -63,10 +64,11 @@ export interface TraySettingsProps {
 }
 
 /**
- * 本段已实现的分区，顺序即渲染顺序。
+ * Groups this section implements today, in render order.
  *
- * 写成常量是为了让「托盘设置只在这一个文件里增长」可被测试断言：后续工单加
- * Group 时先改这里，顺序就不会被后来的插入打乱。
+ * Keeping them in one constant lets the tests assert that tray settings only
+ * grow in this file and that new groups are appended rather than spliced in
+ * between existing ones.
  */
 export const TRAY_GROUPS = [
   "leftClick",
@@ -78,27 +80,29 @@ export const TRAY_GROUPS = [
 ] as const;
 
 /**
- * 后续工单在本段扩展的分区占位（顺序即最终渲染顺序）。
+ * Placeholder for groups that later work still has to add, in final order.
  *
- * 只占位置、不渲染控件：这几个分区各自依赖尚未交付的壳侧能力
- * （菜单栏指标渲染、系统通知权限），先放出可交互的假开关
- * 会让用户以为设置已经生效。实现时把它们并入 TRAY_GROUPS 并删掉这里的条目。
+ * Empty today: every group listed in `TRAY_GROUPS` renders real controls. The
+ * list stays as the documented seam for a segment whose shell capability does
+ * not exist yet, where a fake switch would make users believe the setting
+ * already takes effect.
  */
 export const TRAY_RESERVED_GROUPS: readonly string[] = [];
 
-// 只按下修饰键时 keydown 的 key 值；这些不算一次组合，避免录制过程中把
-// 「刚按住 Ctrl」当成一个绑定写出去
+// `key` values produced while only a modifier is held. They do not form a
+// chord, so recording must not turn "the user pressed Ctrl" into a binding.
 const MODIFIER_KEYS = ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"];
 
 /**
- * 把一次 keydown 事件归一成壳层能解析的组合键字符串。
+ * Normalize one keydown event into the chord string the shell parses.
  *
- * 归一规则与壳层 `shortcut_spec` 的规范形式一致：修饰键顺序固定为
- * Ctrl → Alt → Shift → Command，主键单字符大写。没有修饰键、或只按了修饰键时
- * 返回空串——壳层会拒绝这种绑定，前端在这里就不产出，避免把无效值发下去。
+ * The rules match the canonical form in the shell's `shortcut_spec`: modifiers
+ * are ordered Ctrl, Alt, Shift, Command and a single-character key is upper
+ * case. A bare key or a modifier-only press yields an empty string, because the
+ * shell rejects such a binding and the frontend must not send it.
  *
- * @param {object} event 键盘事件（只需 key 与四个修饰位）
- * @returns {string} 组合键字符串；不构成有效组合时为空串
+ * @param {object} event keyboard event; only `key` and the four modifier flags are read
+ * @returns {string} chord string, empty when the press is not a usable chord
  * @author wei
  * @since 2026-12-17
  */
@@ -117,20 +121,22 @@ export function acceleratorFromEvent(event: {
   if (event.shiftKey) parts.push("Shift");
   if (event.metaKey) parts.push("Command");
   if (parts.length === 0) return "";
-  // 空格键的 key 是一个空格字符，直接拼进去会得到 "Ctrl+ " 这种不可读的值
+  // The space bar reports a single space, which would render an unreadable
+  // "Ctrl+ " chord
   const main = key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key;
   parts.push(main);
   return parts.join("+");
 }
 
 /**
- * 把壳层返回的错误码翻成可读提示。
+ * Turn a shell error code into a readable message.
  *
- * 文案留在前端而不是壳层：壳层的错误只带稳定的码与英文 message，
- * 面板按当前语言渲染，不必为了一个提示去改 Rust 侧的字典。
+ * The copy lives here rather than in the shell: the shell only carries a stable
+ * code plus an English message, so the panel renders it in the active language
+ * without touching the Rust string tables.
  *
- * @param {string} code 壳层返回的错误码
- * @returns {string} 面向用户的中文提示
+ * @param {string} code error code returned by the shell
+ * @returns {string} message for the active language
  * @author wei
  * @since 2026-12-17
  */
@@ -149,14 +155,15 @@ export function shortcutErrorNotice(code: string): string {
   }
 }
 
-// 左键单击动作（与壳层 TRAY_LEFT_CLICK_ACTIONS 一一对应）
+// Left click actions, mirroring TRAY_LEFT_CLICK_ACTIONS in the shell
 const LEFT_CLICK_OPTIONS = [
   { value: "quickPanel", label: "Toggle quick panel" },
   { value: "mainWindow", label: "Open main window" },
 ];
 
-// 菜单栏指标（与壳层 TRAY_METRICS 一一对应）。取值与顺序都是契约：
-// 首项是仅图标，也是旧配置的回落值。
+// Menu bar metrics, mirroring TRAY_METRICS in the shell. Both the values and
+// their order are part of the contract: the first entry is icon only and is the
+// fallback for an older configuration.
 export const TRAY_METRIC_OPTIONS = [
   { value: "icon", label: "Icon only" },
   { value: "tokens", label: "Total tokens" },
@@ -165,7 +172,7 @@ export const TRAY_METRIC_OPTIONS = [
   { value: "lowestQuota", label: "Lowest remaining quota" },
 ];
 
-// 托盘用量展示周期（与壳层 TRAY_USAGE_PERIODS 一一对应）
+// Tray usage periods, mirroring TRAY_USAGE_PERIODS in the shell
 const TRAY_PERIOD_OPTIONS = [
   { value: "day", label: "Day" },
   { value: "week", label: "Week" },
@@ -174,20 +181,20 @@ const TRAY_PERIOD_OPTIONS = [
   { value: "all", label: "All" },
 ];
 
-// 托盘用量刷新间隔（与壳层 TRAY_USAGE_INTERVALS 一一对应）
+// Tray usage refresh intervals, mirroring TRAY_USAGE_INTERVALS in the shell
 const TRAY_INTERVAL_OPTIONS = [
   { value: "30s", label: "30s" },
   { value: "1min", label: "1 min" },
   { value: "5min", label: "5 min" },
 ];
 
-// 托盘数据源（与壳层 TRAY_USAGE_SOURCES 一一对应）
+// Tray data sources, mirroring TRAY_USAGE_SOURCES in the shell
 const TRAY_SOURCE_OPTIONS = [
   { value: "gateway", label: "Orlaya" },
   { value: "local", label: "Local Sessions" },
 ];
 
-// 快捷面板默认页面（与壳层 QUICK_PANEL_DEFAULT_PAGES 一一对应）
+// Quick panel landing pages, mirroring QUICK_PANEL_DEFAULT_PAGES in the shell
 const DEFAULT_PAGE_OPTIONS = [
   { value: "overview", label: "Overview" },
   { value: "quota", label: "Quota" },
@@ -196,10 +203,10 @@ const DEFAULT_PAGE_OPTIONS = [
 ];
 
 /**
- * 菜单栏与托盘设置段
+ * Menu bar and tray settings section
  *
- * @param {TraySettingsProps} props 组件属性
- * @returns {JSX.Element} 托盘行为与快捷面板偏好设置
+ * @param {TraySettingsProps} props component props
+ * @returns {JSX.Element} tray behaviour and quick panel preference controls
  * @author wei
  * @since 2026-12-17
  */
@@ -224,16 +231,21 @@ export default function TraySettings({
     }
     return result;
   };
-  // 托盘设置只在壳内可用（浏览器形态下 window 桥不存在，本段由分段表 gate）
+  // Tray settings only exist inside the shell; the section table hides this
+  // segment when the window bridge is absent
   const trayAvailable = Boolean(shell && onSettingChange);
-  // 托盘数字仅 macOS 生效；platform 缺失（旧壳）时按可用渲染，避免前端比壳侧更早禁用
+  // Tray numbers are macOS only. A payload without `platform` renders as
+  // available so the frontend never disables a control before the shell does
   const trayUnsupported = Boolean(shell?.platform && shell.platform !== "macos");
-  // 非法值回落默认源，与壳侧 normalize 的白名单保持一致
+  // An unusable value falls back to the default source, matching the shell's
+  // normalize whitelist
   const traySource = shell?.trayUsageSource === "local" ? "local" : "gateway";
-  // 左键动作与默认页面的非法值同样回落默认，避免分段控件没有选中项
+  // Left click action and landing page fall back too, so no segmented control
+  // ever renders without a selected option
   const leftClick = shell?.trayLeftClickAction === "mainWindow" ? "mainWindow" : "quickPanel";
-  // 菜单栏指标：非法或缺失时先看旧开关——它为真说明升级前显示的是 Token，
-  // 否则是纯图标。这样升级不会改变用户当前看到的东西。
+  // Menu bar metric: when the value is missing or unusable, the legacy switch
+  // decides. A truthy switch means tokens were shown before the upgrade, so an
+  // upgrade never changes what the user currently sees
   const metric = TRAY_METRIC_OPTIONS.some((o) => o.value === shell?.trayMetric)
     ? (shell?.trayMetric as string)
     : shell?.trayUsageEnabled === true
@@ -242,8 +254,9 @@ export default function TraySettings({
   const defaultPage = DEFAULT_PAGE_OPTIONS.some((o) => o.value === shell?.quickPanelDefaultPage)
     ? (shell?.quickPanelDefaultPage as string)
     : "overview";
-  // 当前生效的绑定。壳层只回传规范化后的值；写入失败时快照不变，
-  // 输入框因此自然回显旧绑定，不需要前端另存一份「上次成功的值」。
+  // The binding in effect. The shell only reports the canonical value, and a
+  // failed write leaves the snapshot untouched, so the input naturally shows the
+  // previous binding without the frontend caching a last good value
   const shortcut = shell?.quickPanelShortcut ?? "";
   // Only an explicit "denied" is a hint: an unknown state means the OS has not
   // been asked yet, and a granted one needs no explanation
@@ -428,7 +441,8 @@ export default function TraySettings({
                 value={shortcut}
                 placeholder="Not set"
                 onKeyDown={(event: any) => {
-                  // 录制：按下的组合直接成为新绑定；不构成有效组合时什么也不发
+                  // Recording: the pressed chord becomes the new binding, and a
+                  // press that is not a usable chord sends nothing
                   const next = acceleratorFromEvent(event);
                   if (!next) return;
                   event.preventDefault();

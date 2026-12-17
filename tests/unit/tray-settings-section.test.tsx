@@ -1,12 +1,15 @@
-// 菜单栏与托盘设置分段的守卫。
+// Guard for the menu bar and tray settings section.
 //
-// 这条守卫钉的是三件容易静默退化的接线：
-//   1. 分段表里 tray 的位置与 shellOnly（放错位置或忘了 gate，浏览器形态会渲染壳设置）；
-//   2. 外部指定的旧分段名仍能落到 tray（快捷面板的设置入口就靠它直达）；
-//   3. 托盘偏好控件真的把键名发给了壳层（控件渲染出来但键名打错，用户改完没有任何效果）。
+// This pins three wirings that regress silently:
+//   1. position and shellOnly of tray in the section table, where a wrong slot or a
+//      missing gate renders shell settings in a browser build;
+//   2. legacy section names still landing on tray, which the panel entry relies on;
+//   3. the tray controls really sending their key to the shell, where a rendered
+//      control with a mistyped key leaves the user's change without effect.
 //
-// 交互断言不依赖 DOM：TraySettings 是无状态组件，直接调用它拿到元素树后逐层展开
-// 函数组件，再调用控件上的 onClick/onChange 即可观察 onSettingChange 的实参。
+// Interaction assertions avoid the DOM: TraySettings is stateless, so calling it
+// yields an element tree that is walked to invoke onClick/onChange and observe the
+// arguments passed to onSettingChange.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -45,7 +48,7 @@ describe("菜单栏与托盘分段的导航位置", () => {
     for (const alias of ["menu-bar", "menubar", "tray-settings", "traySettings"]) {
       expect(normalizeSectionKey(alias), alias).toBe("tray");
     }
-    // 既有映射不受影响，未知键原样透传（模态框自己回落 general）
+    // Existing mappings are unchanged and unknown keys pass through, so the modal falls back to general
     expect(normalizeSectionKey("appearance")).toBe("general");
     expect(normalizeSectionKey("data-logs")).toBe("datalogs");
     expect(normalizeSectionKey("tray")).toBe("tray");
@@ -57,8 +60,8 @@ describe("菜单栏与托盘分段的导航位置", () => {
 describe("后续工单的预留分区", () => {
   it("本段的分区顺序固定，且没有遗留的预留分区", () => {
     const groups = [...TRAY_GROUPS];
-    // 所有分区都已实现，顺序固定为左键行为 → 菜单栏指标 → 托盘用量 → 快捷面板
-    // → 系统通知 → 全局快捷键，后来的工单不会打乱既有分区
+    // Every group is implemented, in the fixed order left click, menu bar metric, tray
+    // usage, quick panel, notifications and shortcuts; later work appends
     expect(groups).toEqual([
       "leftClick",
       "metrics",
@@ -67,9 +70,9 @@ describe("后续工单的预留分区", () => {
       "notifications",
       "shortcuts",
     ]);
-    // 预留表已清空：每宣布过的分区都渲染了真实控件，不再有占位
+    // The placeholder list is empty: every announced group renders real controls
     expect([...TRAY_RESERVED_GROUPS]).toEqual([]);
-    // 系统通知分区渲染的是真实开关（写的是壳层设置键），不是占位文案
+    // The notifications group renders a real switch that writes a shell key
     const source = read("src/shared/components/settings/TraySettings.tsx");
     expect(source).toContain("<QuickPanelNotifySettings");
   });

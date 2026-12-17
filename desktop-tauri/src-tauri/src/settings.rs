@@ -127,7 +127,7 @@ pub struct ShellSettings {
     /// 托盘用量数据源：gateway/local（托盘数字显示哪一份统计）。
     #[serde(rename = "trayUsageSource")]
     pub tray_usage_source: String,
-    /// 菜单栏指标：icon/tokens/cost/requests/lowestQuota（见 `TRAY_METRICS`）。
+    /// Menu bar metric: icon/tokens/cost/requests/lowestQuota (see `TRAY_METRICS`).
     #[serde(rename = "trayMetric")]
     pub tray_metric: String,
     /// 本机 Agent 用量采集开关（默认开，见 `shell::agent_usage`；只读本机日志，

@@ -1,9 +1,9 @@
-// 菜单栏与托盘设置的交互守卫。
+// Interaction guard for the menu bar and tray settings.
 //
-// 环境是 node（仓库没有 jsdom），所以这里不用 DOM 事件，而是把组件当纯函数
-// 调用一次拿到元素树，逐层展开函数组件后直接调用控件上的 onClick/onChange。
-// 这样断言的是「点这个选项会写哪个键、写什么值」——正是用户可见行为的接缝，
-// 而不是某个内部 state。
+// The environment is node without jsdom, so this avoids DOM events: call the
+// component once as a pure function, walk the element tree, and invoke the
+// onClick/onChange props directly. That asserts which key a click writes and with
+// what value, the seam a user actually observes, instead of an internal state.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -77,7 +77,7 @@ describe("TraySettings 渲染", () => {
     const html = renderToStaticMarkup(
       React.createElement(TraySettings, { shell: { platform: "macos" }, onSettingChange: () => {} }),
     );
-    // 三个分组标题与关键控件都在
+    // All group headings and the key controls are present
     for (const text of [
       "Left-click action",
       "Tray Token Usage",
@@ -87,7 +87,7 @@ describe("TraySettings 渲染", () => {
     ]) {
       expect(html, text).toContain(text);
     }
-    // 默认值：单击切换面板、默认页面概览、不记住页面、自动刷新开、间隔 30s
+    // Defaults: single click toggles the panel, overview landing page, no page memory, auto refresh on, 30 s
     expect(
       tagWith(html, 'data-settings-option="tray-left-click:quickPanel"'),
     ).toContain('aria-pressed="true"');
@@ -210,7 +210,7 @@ describe("TraySettings 写回壳层设置", () => {
 
 describe("旧配置升级", () => {
   it("只含旧键的载荷不会崩，新键全部落到默认值", () => {
-    // 第一段之前的壳层设置文件只有这十个键（新增键由 Rust normalize 补默认）
+    // The shell settings file before this section held only these ten keys; normalize fills the new ones
     const legacy = {
       closeAction: "dock",
       launchAtLogin: false,
@@ -226,14 +226,14 @@ describe("旧配置升级", () => {
     const html = renderToStaticMarkup(
       React.createElement(TraySettings, { shell: legacy, onSettingChange: () => {} }),
     );
-    // 旧键仍然生效
+    // The old keys still apply
     expect(
       tagWith(html, 'data-settings-option="tray-period:week"'),
     ).toContain('aria-pressed="true"');
     expect(
       tagWith(html, 'data-settings-option="tray-source:local"'),
     ).toContain('aria-pressed="true"');
-    // 新键取默认：单击切换面板、概览、不记住、自动刷新开、30s
+    // New keys take defaults: toggle, overview, no memory, auto refresh on, 30 s
     expect(
       tagWith(html, 'data-settings-option="tray-left-click:quickPanel"'),
     ).toContain('aria-pressed="true"');
@@ -287,7 +287,7 @@ describe("后续工单的预留位置", () => {
     ]) {
       expect(usage, `UsageSettings 仍有 ${stale}`).not.toContain(stale);
     }
-    // 与网关用量相关的三件留在原处
+    // The three gateway usage controls stay where they were
     expect(usage).toContain("Period scope");
     expect(usage).toContain("Display currency");
     expect(usage).toContain("Mask account details");

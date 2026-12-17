@@ -1,9 +1,10 @@
-// 菜单栏指标分区的守卫。
+// Guard for the menu bar metric group.
 //
-// 工单要求：主窗口设置支持仅图标、总 Token、参考成本、请求次数与最低剩余额度；
-// 非 macOS 隐藏不适用选项；设置里能进入关注额度管理。这三件都只在
-// TraySettings 的 metrics 分区里成立，所以断言落在「渲染出哪些选项、写哪个键、
-// 什么平台隐藏」这三条用户可见接缝上。
+// The acceptance points: main window settings offer icon only, total tokens,
+// reference cost, request count and lowest remaining quota; platforms other than
+// macOS hide what does not apply; settings link to watched quota management. All
+// three live in the metrics group, so the assertions target the visible seams:
+// which options render, which key a click writes, and which platform hides them.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -62,15 +63,16 @@ describe("菜单栏指标分区", () => {
   it("metrics 已并入实现分区，不再是预留占位", () => {
     expect([...TRAY_GROUPS]).toContain("metrics");
     expect([...TRAY_RESERVED_GROUPS]).not.toContain("metrics");
-    // 分区顺序固定：左键行为、菜单栏指标、托盘用量、快捷面板。本段后续还会
-    // 追加新分区（全局快捷键已在末尾），因此断言前四项的前缀而不是整表长度
+    // The order is fixed: left click, menu bar metric, tray usage, quick panel, and
+    // later groups append (shortcuts already sits last), so this asserts the four
+    // leading entries as a prefix rather than the whole table length
     expect([...TRAY_GROUPS].slice(0, 4)).toEqual([
       "leftClick",
       "metrics",
       "trayUsage",
       "quickPanel",
     ]);
-    // 新分区只能追加在末尾，不能插到指标之前打乱既有顺序
+    // A new group only appends at the end and never shifts ahead of the metric group
     expect([...TRAY_GROUPS].indexOf("metrics")).toBe(1);
   });
 
@@ -85,7 +87,7 @@ describe("菜单栏指标分区", () => {
       expect(html, value).toContain(`data-settings-option="tray-metric:${value}"`);
     }
     expect(tagWith(html, 'data-settings-option="tray-metric:cost"')).toContain('aria-pressed="true"');
-    // 其它项不能同时被选中
+    // The other options are not selected at the same time
     expect(tagWith(html, 'data-settings-option="tray-metric:tokens"')).toContain('aria-pressed="false"');
   });
 

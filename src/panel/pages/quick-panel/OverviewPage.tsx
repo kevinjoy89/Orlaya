@@ -30,7 +30,7 @@ const SOURCE_KEYS: Record<OverviewSource, QuickPanelStringKey> = {
   local: "overviewSource_local",
 };
 
-/** Reserved insertion points for the cost, trend, reminder and ranking sections */
+/** Slot anchors the page owner fills with the cost, trend, reminder and ranking sections */
 export interface OverviewSlots {
   cost?: ReactNode;
   trend?: ReactNode;
@@ -167,7 +167,7 @@ export function OverviewPage({
             </div>
           </div>
 
-          {/* Reserved insertion point for cost metrics */}
+          {/* Cost metrics slot, filled by the page owner */}
           {slots?.cost ? (
             <div className="qp-overview-slot" data-slot="cost">
               {slots.cost}
@@ -220,7 +220,7 @@ export function OverviewPage({
             </span>
           </div>
 
-          {/* Reserved insertion points for the trend and ranking sections */}
+          {/* Trend, reminder and ranking slots, filled by the page owner */}
           {slots?.trend ? (
             <div className="qp-overview-slot" data-slot="trend">
               {slots.trend}

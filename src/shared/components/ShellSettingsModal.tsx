@@ -30,14 +30,14 @@ import { APP_CONFIG } from "@/shared/constants/config";
 
 // 分段表（方案 A）。顺序即左栏顺序，平铺不分簇：
 //   1. General：通用（整合主题语言外观与桌面自启/关窗行为，桌面项仅在壳就绪时呈现）
-//   2. Usage：用量统计口径与显示币种（网关设置）
-//   3. Menu bar & tray：托盘行为与快捷面板偏好（壳设置，shellOnly）
-//   4. Network：网络出站代理
-//   5. Data & Logs：数据与日志（整合可观测性日志开关与数据库指标/清理/配置备份）
-//   6. Security：安全与 SSO
-//   7. Gateway Settings：网关设置（嵌入 profile 页）
-//   8. Integrations：外部生态集成（models.dev 定价与模型目录同步）
-//   9. Software Update：软件更新（按用户要求移至最后一项，shellOnly 仅在桌面壳呈现）
+//   2. Usage: usage period basis and display currency (gateway settings)
+//   3. Menu bar & tray: tray behaviour and quick panel preferences (shell settings, shellOnly)
+//   4. Network: outbound proxy
+//   5. Data & Logs: data and logs (observability log switch, database metrics, cleanup, config backup)
+//   6. Security: security and SSO
+//   7. Gateway Settings: gateway settings (the profile page is embedded)
+//   8. Integrations: external integrations (models.dev pricing and model catalog sync)
+//   9. Software Update: software updates (kept last on request, shellOnly so it only shows in the desktop shell)
 export const SECTIONS = [
   { key: "general", icon: "settings", label: "General" },
   { key: "usage", icon: "insights", label: "Usage" },
@@ -60,9 +60,11 @@ export const SECTIONS = [
   },
 ];
 
-// 外部（端点页横幅、快捷面板的设置入口）可以指定要打开哪一段。历史键名与
-// 拼写变体在这里归一：调用方写 "menu-bar" 也能落到 tray，不必知道内部键名。
-// 提到模块作用域是为了让测试能直接断言映射，而不是去 grep 源码字符串。
+// External callers (the endpoint page banner, the quick panel settings entry) can
+// name the section to open. Historical keys and spelling variants are normalized
+// here, so a caller writing "menu-bar" still lands on tray without knowing the
+// internal key. Module scope lets the tests assert the mapping directly instead
+// of grepping source text.
 /** Main window page the "manage watched quotas" entry opens. */
 export const QUOTA_PAGE_PATH = "/dashboard/quota-query";
 
@@ -85,15 +87,17 @@ export const normalizeSectionKey = (key?: string) => {
 const NOOP_UNSUBSCRIBE = (_onStoreChange?: () => void) => () => {};
 
 /**
- * 把壳层拒绝写入的异常还原成 `{ code, message }`。
+ * Turn a rejected write back into `{ code, message }`.
  *
- * Tauri 的命令错误经 IPC 传回时是字符串，而快捷键失败带的是
- * `{"code":"shortcut_conflict","message":"…"}` 这个 JSON 串——壳层刻意用码
- * 而不是中文，文案留给面板按当前语言渲染。解析不出来时回落到通用码，
- * 提示仍然是「保存失败、原绑定不变」，不会静默吞掉。
+ * Tauri returns command errors over IPC as strings, and a shortcut failure carries
+ * the JSON string `{"code":"shortcut_conflict","message":"…"}`. The shell
+ * deliberately uses codes instead of prose so the panel can render the message in
+ * the active language. An unparseable error falls back to a generic code, so the
+ * prompt still says the save failed and the old binding stands; nothing is
+ * swallowed silently.
  *
- * @param {unknown} error invoke 抛出的错误
- * @returns {{code: string, message?: string}} 错误码与原始 message
+ * @param {unknown} error error thrown by invoke
+ * @returns {{code: string, message?: string}} error code and the original message
  * @author wei
  * @since 2026-12-17
  */
@@ -110,7 +114,7 @@ export function parseShortcutError(error: unknown): { code: string; message?: st
         };
       }
     } catch {
-      // 不是结构化错误：落到通用码
+      // Not a structured error: use the generic code
     }
   }
   return { code: "shortcut_unavailable", message: text || undefined };
@@ -125,11 +129,13 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
     () => false,
   );
   const [shell, setShell] = useState(null);
-  // 快捷键写入失败的错误：壳层拒绝时 setSetting 抛错，设置快照保持不变，
-  // 因此控件回显的仍是旧绑定，这里只负责把原因显示出来
+  // A failed shortcut write: the shell rejects it and setSetting throws while the
+  // snapshot stays unchanged, so the control still shows the old binding and this
+  // state only carries the reason to display
   const [shortcutError, setShortcutError] = useState(null);
-  // 宿主用 key 重挂载本组件来切换分段，所以这里只需要把请求值当初始值——
-  // 不在 effect 里 setState（本仓把 react-hooks/set-state-in-effect 定为 error）。
+  // The host remounts this component with a key when switching sections, so the
+  // requested value only needs to seed the initial state; state is never set in an
+  // effect because this repo treats react-hooks/set-state-in-effect as an error.
   const resolvedInitial = normalizeSectionKey(initialSection);
   const [active, setActive] = useState(
     SECTIONS.some((s) => s.key === resolvedInitial) ? resolvedInitial : "general",
@@ -171,8 +177,9 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
       setShell(next);
       if (key === "quickPanelShortcut") setShortcutError(null);
     } catch (error) {
-      // 只有快捷键写入会「有意失败」并把原因交给用户；其它键沿用既有行为
-      // （写入失败只影响本次设置，不弹错误）。
+      // Only a shortcut write fails on purpose and hands the reason to the user;
+      // other keys keep the existing behaviour, where a failed write only affects
+      // that one setting and raises no error banner.
       if (key !== "quickPanelShortcut") throw error;
       setShortcutError(parseShortcutError(error));
     }
@@ -222,8 +229,10 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
           <GeneralSettings shell={shell} onSettingChange={applyShellSetting} />
         );
       case "usage":
-        // 用量段只读写网关设置（/api/settings），不再接收壳层设置快照：
-        // 托盘项已迁到「菜单栏与托盘」段，留着这两个 prop 会让人以为它还管壳设置
+        // The usage section only reads and writes gateway settings (/api/settings)
+        // and no longer takes the shell snapshot: the tray controls moved to the
+        // menu bar and tray section, and keeping these props would suggest it still
+        // owns shell settings
         return <UsageSettings />;
       case "tray":
         return (

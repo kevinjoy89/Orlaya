@@ -10,6 +10,7 @@ export const WATCHLIST_SETTINGS_KEY = "quotaWatchlist";
 /** Outcome of a watchlist write, keeping the attempted list on failure */
 export interface WatchlistWriteResult {
   ok: boolean;
+  unauthorized?: boolean;
   stars: string[];
 }
 
@@ -42,7 +43,7 @@ export async function readWatchlist(fetchImpl: typeof fetch = fetch, signal?: Ab
     headers: { accept: "application/json" },
     signal,
   });
-  if (!response.ok) throw new Error("Watchlist unavailable");
+  if (!response.ok) throw Object.assign(new Error("Watchlist unavailable"), { status: response.status });
   const stars = (await response.json())?.[WATCHLIST_SETTINGS_KEY];
   if (!Array.isArray(stars)) throw new Error("Invalid watchlist");
   return normalizeStars(stars);
@@ -67,6 +68,7 @@ export async function writeWatchlist(
       headers: { "Content-Type": "application/json", accept: "application/json" },
       body: JSON.stringify({ [WATCHLIST_SETTINGS_KEY]: normalized }),
     });
+    if (response.status === 401) return { ok: false, stars: normalized, unauthorized: true };
     return { ok: response.ok, stars: normalized };
   } catch {
     return { ok: false, stars: normalized };

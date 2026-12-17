@@ -72,6 +72,7 @@ export interface QuotaLocalSnapshot {
 }
 
 export interface QuotaRuntimeDeps {
+  onUnauthorized?: () => void;
   fetchProviderConnections: (signal?: AbortSignal) => Promise<QuotaConnection[]>;
   fetchProviderQuota: (
     connection: QuotaConnection,
@@ -126,7 +127,7 @@ export interface QuotaRuntime {
 export class QuotaFetchError extends Error {
   status: number;
 
-  constructor(status: number, message = "quota request failed") {
+  constructor(status: number, message = "quota request failed", readonly sessionExpired = false) {
     super(message);
     this.name = "QuotaFetchError";
     this.status = status;
@@ -217,6 +218,14 @@ async function defaultFetchProviderQuota(
     headers: { accept: "application/json" },
     signal: options.signal,
   });
+  // The provider handler returns a fixed code for expired provider credentials
+  // A gateway denial arrives before that handler and invalidates the session
+  if (response.status === 401) {
+    const body = await response.json().catch(() => null);
+    if (body?.error !== "quota_unavailable") {
+      throw new QuotaFetchError(401, "Gateway session expired", true);
+    }
+  }
   if (!response.ok) throw new QuotaFetchError(response.status);
   return response.json();
 }
@@ -349,7 +358,8 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       stars = saved;
       watchlistKnown = true;
       return true;
-    } catch {
+    } catch (error) {
+      if (!signal?.aborted && revision === watchRevision && errorStatus(error) === 401) expire();
       return false;
     }
   };
@@ -365,7 +375,8 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       if (preferences && typeof preferences.maskAccountInfo === "boolean") {
         maskAccountInfo = preferences.maskAccountInfo;
       }
-    } catch {
+    } catch (error) {
+      if (!isStale() && errorStatus(error) === 401) return expire();
       // Masking defaults to on when preferences cannot be read
     }
     if (isStale()) return;
@@ -381,7 +392,11 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     let localSnapshot: QuotaLocalSnapshot | null = null;
 
     const [providerResult, localResult] = await Promise.allSettled([
-      deps.fetchProviderConnections(signal),
+      deps.fetchProviderConnections(signal).catch((error) => {
+        // Do not wait for a slow local agent before dropping a rejected session
+        if (!isStale() && errorStatus(error) === 401) expire();
+        throw error;
+      }),
       deps.fetchLocalSnapshot({ force: false }),
     ]);
     if (isStale()) return;
@@ -470,6 +485,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
         if (isStale() || isAbortError(error)) return;
         const completedAt = deps.now();
         lastAttemptAt.set(connection.id, completedAt);
+        if (error instanceof QuotaFetchError && error.sessionExpired) return expire();
         if (errorStatus(error) === 401) {
           nextCache[connection.id] = {
             data: nextCache[connection.id]?.data || emptySafeData(),
@@ -562,7 +578,8 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     abortController?.abort();
     abortController = null;
     inFlight = null;
-    if (state.refreshing) setState({ refreshing: false });
+    // A reused tab must re-confirm permission before it can show an old label
+    if (state.refreshing || !state.maskAccountInfo) setState({ refreshing: false, maskAccountInfo: true });
   };
 
   const refresh = (manual = true): Promise<void> => {
@@ -582,7 +599,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       if (owner !== session || !watchlistKnown) return { ok: false, stars: [] };
       const next = toggleStarInList(stars, id);
       const result = await deps.writeWatchlist(next);
-      if (!result.ok || owner !== session) return result;
+      if (owner !== session) return result;
+      if (result.unauthorized) expire();
+      if (!result.ok) return result;
       watchRevision += 1;
       stars = result.stars;
       publishSnapshot(state.accounts);
@@ -624,6 +643,14 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       throttled: false,
       updatedAt: null,
     });
+  };
+
+  /** Forget the rejected identity before notifying the parent session */
+  const expire = () => {
+    stars = [];
+    watchlistKnown = false;
+    clear();
+    deps.onUnauthorized?.();
   };
 
   return {

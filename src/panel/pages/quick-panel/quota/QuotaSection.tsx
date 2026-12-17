@@ -94,7 +94,7 @@ export function QuotaSection({
       watchlistKnown={state.watchlistKnown}
       onToggleStar={state.watchlistKnown ? onToggleStar : undefined}
       starError={starError}
-      masked={state.maskAccountInfo}
+      masked={!enabled || state.maskAccountInfo}
       loading={!state.loaded}
       failed={state.failed}
       throttled={state.throttled}

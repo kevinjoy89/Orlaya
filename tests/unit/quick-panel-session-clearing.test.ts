@@ -108,3 +108,72 @@ describe("sign-out clears the panel immediately", () => {
     runtime.dispose();
   });
 });
+
+it.each(["preferences", "watchlist", "connections", "quota", "write"])(
+  "clears cached accounts immediately on a gateway 401 during %s",
+  async (stage) => {
+    let denied = false;
+    let read = 0;
+    const onUnauthorized = vi.fn();
+    const writeWatchSnapshot = vi.fn();
+    const publishTrayScope = vi.fn(async () => {});
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      const kind = init.method === "PATCH" ? "write" : url.includes("preferences")
+        ? (++read % 2 ? "preferences" : "watchlist")
+        : url.includes("connectionId") ? "quota" : "connections";
+      if (denied && kind === stage) return Response.json({ error: "Unauthorized" }, { status: 401 });
+      return Response.json({
+        maskAccountInfo: true, quotaWatchlist: ["a"],
+        connections: [{ id: "a", provider: "claude", authType: "oauth", name: "a***" }],
+        quotas: [{ name: "session", remainingPercentage: 5 }],
+      });
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+    const runtime = createQuotaRuntime({
+      onUnauthorized, writeWatchSnapshot, publishTrayScope,
+      now: () => denied ? 86_400_000 : 0,
+      fetchLocalSnapshot: async () => ({ connections: [], quotaData: {} }),
+    });
+    try {
+      runtime.start();
+      await runtime.refresh();
+      expect(runtime.getState().accounts).toHaveLength(1);
+      denied = true;
+      publishTrayScope.mockClear();
+      if (stage === "write") await runtime.toggleStar("a");
+      else await runtime.refresh();
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+      expect(runtime.getState()).toMatchObject({ accounts: [], stars: [], updatedAt: null });
+      expect(writeWatchSnapshot).toHaveBeenLastCalledWith([]);
+      expect(publishTrayScope).not.toHaveBeenCalled();
+    } finally {
+      runtime.dispose();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("keeps old labels masked while a reopened quota tab awaits the new preferences", async () => {
+  const pending = Promise.withResolvers<{ maskAccountInfo: boolean }>();
+  const runtime = createQuotaRuntime({
+    readPreferences: vi.fn().mockResolvedValueOnce({ maskAccountInfo: false }).mockReturnValue(pending.promise),
+    readWatchlist: async () => [],
+    fetchProviderConnections: async () => [{ id: "a", provider: "claude", authType: "oauth", name: "private@example.invalid" }],
+    fetchProviderQuota: async () => ({ quotas: [] }),
+    fetchLocalSnapshot: async () => ({ connections: [], quotaData: {} }),
+    publishTrayScope: async () => {},
+  });
+  try {
+    runtime.start();
+    await runtime.refresh();
+    expect(runtime.getState().maskAccountInfo).toBe(false);
+    runtime.stop();
+    runtime.start();
+    expect(runtime.getState().maskAccountInfo).toBe(true);
+    pending.resolve({ maskAccountInfo: true });
+    await runtime.refresh();
+    expect(runtime.getState().maskAccountInfo).toBe(true);
+  } finally {
+    runtime.dispose();
+  }
+});

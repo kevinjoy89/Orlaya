@@ -16,7 +16,7 @@
  *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
  *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
- *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, main window section=tray
+ *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, hidden main window reopens, section=tray
  *   A9 tray-metric           drives the menu bar metric → icon clears, each metric keeps its own shape
  *   A10 quick-panel-shortcut drives the global shortcut → real registration, shared toggle path, rebind, unbind, conflict rollback
  *   A11 quick-panel-notify   drives the anomaly notifications → default off, denied permission, repeat suppression, escalation and recovery
@@ -253,7 +253,8 @@ const SCENARIOS = [
       "[selftest][quick-panel-settings] PASS settings-entry-is-reachable",
       "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
       "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
-      "[selftest][quick-panel-settings] DONE passed=3 failed=0",
+      "[selftest][quick-panel-settings] PASS hidden-main-window-lands-on-the-tray-section",
+      "[selftest][quick-panel-settings] DONE passed=4 failed=0",
     ],
   },
   {

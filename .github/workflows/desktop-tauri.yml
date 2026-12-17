@@ -75,6 +75,70 @@ env:
   NODE_VERSION: "26"
 
 jobs:
+  # The shell tests get their own job: a long panel branch only triggers this workflow
+  # when its PR opens, and a cross-platform compile error behind the package matrix
+  # costs a full bundle build to surface (two rounds on 2026-12-17). This job runs the
+  # host triple on three platforms and skips bundling, so it reports in minutes.
+  rust-tests:
+    name: Rust unit tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Use npm 11 (runner-bundled npm 10 crashes on this dependency tree)
+        run: npm install -g npm@11
+
+      - name: Install Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-tauri/src-tauri -> target
+
+      - name: Install Linux system dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential curl wget file libssl-dev libxdo-dev
+
+      # build.rs reads resources/externalBin from tauri.conf.json and hard-fails without
+      # the gateway payload; staging the sidecar is the other half of the same config, so
+      # both steps run before cargo test
+      - name: Build gateway payload
+        run: npm --prefix desktop-tauri run gateway:build
+
+      - name: Stage Node sidecar (hash-locked, idempotent)
+        working-directory: desktop-tauri
+        run: node scripts/stage-sidecar.mjs --target ${{ matrix.target }} --scope bin
+
+      # No --target: the tests run on the host triple, so the cross-arch package job needs
+      # no Rosetta. No --release: two selftest cases are #[cfg(all(test, debug_assertions))]
+      # and would be skipped silently, which is the "tests ran, but not all of them" green
+      - name: Rust unit tests
+        working-directory: desktop-tauri/src-tauri
+        run: cargo test --locked
+
   package:
     name: package (${{ matrix.slug }})
     runs-on: ${{ matrix.os }}
@@ -276,25 +340,6 @@ jobs:
       - name: Stage Node sidecar (hash-locked, idempotent)
         working-directory: desktop-tauri
         run: node scripts/stage-sidecar.mjs --target ${{ matrix.target }} --scope bin
-
-      # Rust 单测（托盘图不变量、更新器版本解析、gateway 进程树回收、selftest 场景解析……）。
-      # **为什么必须补这一步**：`ci.yml` 那套回归门禁只跑 `tests/` 下的 vitest，桌面壳层的
-      # Rust 单测在 CI 里此前**完全没有覆盖**——「托盘白板」（图标被当模板渲染成实心方块）
-      # 就是 CI 全绿、一路活到实机验收的。
-      #
-      # 位置：必须在 gateway 负载与 sidecar staging 之后——build.rs 会读 tauri.conf.json 的
-      # resources/externalBin（缺 gateway 负载会硬失败）。
-      #
-      # 两个**刻意**不加的开关：
-      #   · 不加 `--target`：单测跑宿主三元组。跨架构那条 job（macos-amd64 在 arm64 runner 上
-      #     出 x86_64 包）因此不需要 Rosetta ——加了 `--target` 反而要跑 x86_64 测试二进制。
-      #     实测：宿主三元组的 externalBin 缺失不影响编译，所以这里不依赖 staging 的三元组。
-      #   · 不加 `--release`：`src/shell/selftest.rs` 有两条用例是
-      #     `#[cfg(all(test, debug_assertions))]`，release 下会被**静默跳过**——那正是
-      #     「测试在跑，但没跑全」的假绿。
-      - name: Rust unit tests
-        working-directory: desktop-tauri/src-tauri
-        run: cargo test --locked
 
       - name: Build bundles (${{ matrix.bundles }})
         working-directory: desktop-tauri

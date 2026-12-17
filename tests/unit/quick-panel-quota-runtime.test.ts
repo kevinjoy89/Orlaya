@@ -107,6 +107,8 @@ function createHarness(overrides: Record<string, unknown> = {}) {
     fetchProviderQuota,
     fetchLocalSnapshot,
     readPreferences,
+    readWatchlist: async () => [],
+    publishTrayScope: async () => {},
     readCache,
     writeCache,
     now: () => clock.now,

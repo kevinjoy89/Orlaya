@@ -91,7 +91,8 @@ export function QuotaSection({
       locale={locale}
       accounts={state.accounts}
       stars={state.stars}
-      onToggleStar={onToggleStar}
+      watchlistKnown={state.watchlistKnown}
+      onToggleStar={state.watchlistKnown ? onToggleStar : undefined}
       starError={starError}
       masked={state.maskAccountInfo}
       loading={!state.loaded}

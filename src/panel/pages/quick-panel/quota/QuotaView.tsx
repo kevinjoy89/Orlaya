@@ -28,6 +28,7 @@ export interface QuotaViewProps {
   onFilterChange?: (filter: QuotaFilter) => void;
   /** Persisted starred project ids; an empty list watches every enabled project */
   stars?: string[];
+  watchlistKnown?: boolean;
   /** Toggle one project's star */
   onToggleStar?: (id: string) => void;
   /** True when the last star write failed */
@@ -142,6 +143,7 @@ export function QuotaStarButton({
       type="button"
       className={starred ? "qp-quota-star qp-quota-star-on" : "qp-quota-star"}
       data-quota-star={id}
+      disabled={!onToggle}
       aria-pressed={starred}
       aria-label={label}
       title={label}
@@ -237,6 +239,7 @@ export function QuotaView({
   filter,
   onFilterChange,
   stars = [],
+  watchlistKnown = true,
   onToggleStar,
   starError = false,
   masked = true,
@@ -268,14 +271,14 @@ export function QuotaView({
 
   return (
     <section className="qp-quota" data-testid="qp-quota">
-      <div className="qp-quota-watchlist" data-testid="qp-quota-watchlist">
+      {watchlistKnown && <div className="qp-quota-watchlist" data-testid="qp-quota-watchlist">
         <span className="qp-quota-watchlist-scope" data-testid="qp-quota-watch-scope">
           {watchScope.starredActive ? w("watchScopeStarred") : w("watchScopeDefault")}
         </span>
         <span className="qp-quota-watchlist-lowest" data-testid="qp-quota-lowest">
           {w("remindersLowest")} <b>{lowestText}</b>
         </span>
-      </div>
+      </div>}
       {starError ? (
         <div className="qp-quota-notice qp-quota-notice-warn" role="status" data-testid="qp-quota-star-error">
           {w("starSaveFailed")}

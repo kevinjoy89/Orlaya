@@ -97,6 +97,7 @@ export interface QuotaRuntimeState {
   accounts: QuotaItemView[];
   /** Persisted starred project ids */
   stars: string[];
+  watchlistKnown: boolean;
   /** Which projects feed the overview reminders and the lowest remaining quota */
   watchScope: WatchScope;
   /** Lowest remaining quota across the watch scope */
@@ -115,6 +116,7 @@ export interface QuotaRuntime {
   start(): void;
   stop(): void;
   refresh(manual?: boolean): Promise<void>;
+  refreshWatchlist(): Promise<void>;
   /** Star or unstar one project and persist the new list */
   toggleStar(id: string): Promise<WatchlistWriteResult>;
   clear(): void;
@@ -236,8 +238,7 @@ async function defaultReadPreferences(signal?: AbortSignal): Promise<QuotaPrefer
 }
 
 async function defaultReadWatchlist(signal?: AbortSignal): Promise<string[]> {
-  if (signal?.aborted) return [];
-  return readWatchlistFromSettings();
+  return readWatchlistFromSettings(fetch, signal);
 }
 
 async function defaultWriteWatchlist(stars: string[]): Promise<WatchlistWriteResult> {
@@ -275,6 +276,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
   let state: QuotaRuntimeState = {
     accounts: [],
     stars: [],
+    watchlistKnown: false,
     watchScope: resolveWatchScope([], []),
     lowest: computeLowestRemaining([]),
     loaded: false,
@@ -290,14 +292,18 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
   let abortController: AbortController | null = null;
   let generation = 0;
   let stars: string[] = [];
+  let watchRevision = 0;
+  let session = 0;
+  let writes = Promise.resolve();
+  let watchlistKnown = false;
 
   /** Recompute the watch scope and lowest quota from the current accounts */
   const applyWatchScope = (accounts: QuotaItemView[], nextStars: string[]) => {
     const watchScope = resolveWatchScope(
-      accounts.map((account) => toWatchlistItem(account)),
+      watchlistKnown ? accounts.map((account) => toWatchlistItem(account)) : [],
       nextStars,
     );
-    return { stars: nextStars, watchScope, lowest: computeLowestRemaining(watchScope.watched) };
+    return { stars: nextStars, watchlistKnown, watchScope, lowest: computeLowestRemaining(watchScope.watched) };
   };
 
   /** Publish the reminder inputs so the overview never queries providers itself */
@@ -329,6 +335,25 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     }
   };
 
+  /**
+   * Reject reads superseded by another read, a saved change or a session reset
+   * @param signal Optional quota load cancellation
+   * @return Whether this read supplied a current selection
+   */
+  const syncStars = async (signal?: AbortSignal) => {
+    const revision = ++watchRevision;
+    try {
+      const saved = await deps.readWatchlist(signal);
+      if (signal?.aborted) return false;
+      if (revision !== watchRevision) return watchlistKnown;
+      stars = saved;
+      watchlistKnown = true;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const performLoad = async (mode: "auto" | "manual", signal: AbortSignal, loadGeneration: number) => {
     const isStale = () => signal.aborted || loadGeneration !== generation;
     const now = deps.now();
@@ -346,13 +371,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     if (isStale()) return;
 
     // Stars are shared with the main window, so they are re-read on every load
-    try {
-      const savedStars = await deps.readWatchlist(signal);
-      if (isStale()) return;
-      stars = savedStars;
-    } catch {
-      // A failed read keeps the last known stars so the scope never widens by accident
-    }
+    const starsLoaded = await syncStars(signal);
     if (isStale()) return;
 
     let providerConnectionsFailed = false;
@@ -465,7 +484,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     if (isStale()) return;
 
     const connections = [...providerConnections, ...localConnections];
-    const anyFailed = providerConnectionsFailed || localFailed || providerQuotaFailed;
+    const anyFailed = !starsLoaded || providerConnectionsFailed || localFailed || providerQuotaFailed;
     if (connections.length === 0 && anyFailed) {
       setState({ refreshing: false, failed: true });
       return;
@@ -489,7 +508,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       };
     });
     const accounts = sortQuotaItems(buildQuotaItems(inputs));
-    publishSnapshot(accounts);
+    if (watchlistKnown) publishSnapshot(accounts);
     setState({
       accounts,
       ...applyWatchScope(accounts, stars),
@@ -552,18 +571,31 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     return load(manual ? "manual" : "auto");
   };
 
-  const toggleStar = async (id: string): Promise<WatchlistWriteResult> => {
-    const writeGeneration = generation;
-    const next = toggleStarInList(stars, id);
-    const result = await deps.writeWatchlist(next);
-    if (!result.ok || writeGeneration !== generation) return result;
-    stars = result.stars;
-    publishSnapshot(state.accounts);
-    setState(applyWatchScope(state.accounts, stars));
-    return result;
+  /**
+   * Serialize whole-list writes so each toggle starts from the last saved list
+   * @param id Project to toggle
+   * @return Save result for this toggle
+   */
+  const toggleStar = (id: string): Promise<WatchlistWriteResult> => {
+    const owner = session;
+    const operation = writes.then(async () => {
+      if (owner !== session || !watchlistKnown) return { ok: false, stars: [] };
+      const next = toggleStarInList(stars, id);
+      const result = await deps.writeWatchlist(next);
+      if (!result.ok || owner !== session) return result;
+      watchRevision += 1;
+      stars = result.stars;
+      publishSnapshot(state.accounts);
+      setState(applyWatchScope(state.accounts, stars));
+      return result;
+    }).catch(() => ({ ok: false, stars: [] }));
+    writes = operation.then(() => {});
+    return operation;
   };
 
   const clear = () => {
+    session += 1;
+    watchRevision += 1;
     stop();
     generation += 1;
     cache = {};
@@ -605,9 +637,17 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     start,
     stop,
     refresh,
+    refreshWatchlist: async () => {
+      const owner = session;
+      if (active || !state.loaded || !(await syncStars()) || owner !== session) return;
+      if (!state.watchlistKnown) publishSnapshot(state.accounts);
+      setState(applyWatchScope(state.accounts, stars));
+    },
     toggleStar,
     clear,
     dispose: () => {
+      session += 1;
+      watchRevision += 1;
       stop();
       listeners.clear();
     },

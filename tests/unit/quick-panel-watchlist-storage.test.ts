@@ -23,13 +23,13 @@ describe("watchlist storage", () => {
     );
   });
 
-  it("returns the default scope when the read fails", async () => {
+  it("distinguishes a failed read from an explicitly empty watchlist", async () => {
     const failing = vi.fn(async () => jsonResponse({ error: "boom" }, 500));
-    await expect(readWatchlist(failing as unknown as typeof fetch)).resolves.toEqual([]);
+    await expect(readWatchlist(failing as unknown as typeof fetch)).rejects.toThrow();
     const throwing = vi.fn(async () => {
       throw new Error("offline");
     });
-    await expect(readWatchlist(throwing as unknown as typeof fetch)).resolves.toEqual([]);
+    await expect(readWatchlist(throwing as unknown as typeof fetch)).rejects.toThrow();
   });
 
   it("normalizes malformed stored values instead of trusting them", async () => {

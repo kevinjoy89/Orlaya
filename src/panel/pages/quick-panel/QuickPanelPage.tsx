@@ -20,7 +20,6 @@ import { RoutingPage } from "./RoutingPage";
 import { QuotaReminders } from "./watchlist/QuotaReminders";
 import { buildOverviewReminders } from "./watchlist/reminders";
 import type { WatchSnapshotEntry } from "./watchlist/snapshot";
-import { readWatchlist } from "./watchlist/storage";
 import { resolveWatchScope, type WatchlistItem } from "./watchlist/model";
 import type { QuotaLevel } from "./quota/model";
 import { quickPanelBridge } from "./bridge";
@@ -107,7 +106,9 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
   const [watchSnapshot, setWatchSnapshot] = useState<WatchSnapshotEntry[]>([]);
   const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot }));
   useEffect(() => () => quotaRuntime.dispose(), [quotaRuntime]);
-  const [watchStars, setWatchStars] = useState<string[]>([]);
+  const { stars: watchStars } = useSyncExternalStore(
+    quotaRuntime.subscribe, quotaRuntime.getState, quotaRuntime.getState,
+  );
   // The notifier owns its escalation memory for the lifetime of this window, so
   // a rerender never replays a notification the user already saw
   const [notifier] = useState(() => createAlertNotifier());
@@ -227,24 +228,13 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
   const openUsage = useCallback(() => openMain("usage"), [openMain]);
   const openQuota = useCallback(() => changeTab("quota"), [changeTab]);
 
-  // Reload the shared stars and the published snapshot whenever the panel is
-  // shown again, and whenever the quota tab finishes a refresh
+  // The quota tab owns active loads, other tabs only need the saved scope
   useEffect(() => {
     if (state.status !== "ready") return;
-    let alive = true;
-    const syncWatchlist = () => {
-      void readWatchlist().then((stars) => {
-        if (alive) setWatchStars(stars);
-      });
-      if (quotaRuntime.getState().loaded) setWatchStars(quotaRuntime.getState().stars);
-    };
-    const unsubscribe = quotaRuntime.subscribe(() => setWatchStars(quotaRuntime.getState().stars));
-    syncWatchlist();
+    const syncWatchlist = () => void quotaRuntime.refreshWatchlist();
     window.addEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
     window.addEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
     return () => {
-      alive = false;
-      unsubscribe();
       window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, syncWatchlist);
       window.removeEventListener(QUICK_PANEL_REFRESH_EVENT, syncWatchlist);
     };

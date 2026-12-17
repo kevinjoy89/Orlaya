@@ -53,6 +53,7 @@ function harness(overrides: Record<string, unknown> = {}) {
       if (conn.id === "b") return payload(4);
       return payload(35);
     }),
+    publishTrayScope: async () => {},
     fetchLocalSnapshot: vi.fn(async () => ({ connections: [], quotaData: {} })),
     readPreferences: vi.fn(async () => ({ maskAccountInfo: true })),
     readCache: vi.fn(() => cache),
@@ -213,6 +214,7 @@ it("does not republish a signed-out account after a delayed star write", async (
   runtime.start();
   await runtime.refresh();
   const write = runtime.toggleStar("a");
+  await flush();
   runtime.clear();
   writeWatchSnapshot.mockClear();
   pending.resolve({ ok: true, stars: ["a"] });
@@ -234,4 +236,47 @@ it("removes both obsolete snapshots without touching unrelated preferences", asy
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("keeps both changes when two different stars are toggled together", async () => {
+  const h = harness();
+  h.runtime.start();
+  await h.runtime.refresh();
+  await Promise.all([h.runtime.toggleStar("a"), h.runtime.toggleStar("b")]);
+  h.runtime.stop();
+  expect(h.getStars()).toEqual(["a", "b"]);
+  expect(h.runtime.getState().stars).toEqual(["a", "b"]);
+});
+
+it("does not let a late preference read undo a completed star change", async () => {
+  const pending = Promise.withResolvers<string[]>();
+  const readWatchlist = vi.fn().mockResolvedValueOnce(["a"]).mockReturnValue(pending.promise);
+  const { runtime } = harness({ readWatchlist });
+  runtime.start();
+  await runtime.refresh();
+  const refresh = runtime.refresh();
+  await flush();
+  await runtime.toggleStar("b");
+  pending.resolve(["a"]);
+  await refresh;
+  runtime.stop();
+  expect(runtime.getState().stars).toEqual(["a", "b"]);
+});
+
+it("keeps the last known scope on read failure and suppresses unverified initial reminders", async () => {
+  const readWatchlist = vi.fn().mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(["a"]).mockRejectedValueOnce(new Error("offline"));
+  const writeWatchSnapshot = vi.fn();
+  const { runtime } = harness({ readWatchlist, writeWatchSnapshot });
+  runtime.start();
+  await runtime.refresh();
+  expect(runtime.getState().watchScope.watched).toEqual([]);
+  expect(runtime.getState().accounts).toHaveLength(3);
+  expect(writeWatchSnapshot).not.toHaveBeenCalled();
+  expect((await runtime.toggleStar("b")).ok).toBe(false);
+  await runtime.refresh();
+  await runtime.refresh();
+  runtime.stop();
+  expect(runtime.getState().stars).toEqual(["a"]);
+  expect(runtime.getState().watchScope.watched.map(item => item.id)).toEqual(["a"]);
 });

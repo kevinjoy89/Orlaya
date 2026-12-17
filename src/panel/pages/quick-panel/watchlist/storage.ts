@@ -31,21 +31,21 @@ function normalizeStars(value: unknown): string[] {
  * Read the persisted starred project ids.
  *
  * @param fetchImpl Fetch implementation, injectable for tests
- * @return Starred ids; an empty list when the read fails so the default scope applies
+ * @param signal Cancels a superseded read
+ * @return Normalized starred ids, including an explicitly empty selection
+ * @throws When the gateway cannot confirm the saved scope
  */
-export async function readWatchlist(fetchImpl: typeof fetch = fetch): Promise<string[]> {
-  try {
-    const response = await fetchImpl("/api/quick-panel/quota?preferences=1", {
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { accept: "application/json" },
-    });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return normalizeStars((data || {})[WATCHLIST_SETTINGS_KEY]);
-  } catch {
-    return [];
-  }
+export async function readWatchlist(fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<string[]> {
+  const response = await fetchImpl("/api/quick-panel/quota?preferences=1", {
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: { accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) throw new Error("Watchlist unavailable");
+  const stars = (await response.json())?.[WATCHLIST_SETTINGS_KEY];
+  if (!Array.isArray(stars)) throw new Error("Invalid watchlist");
+  return normalizeStars(stars);
 }
 
 /**

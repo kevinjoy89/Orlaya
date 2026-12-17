@@ -8,11 +8,18 @@
  * 事件**静默丢失**，只有"该出现的日志没出现"能发现它。此前那两条缝是临时加、跑完删，
  * 这里把 `ORLAYA_SHELL_SELFTEST`（`src/shell/selftest.rs`，**仅 debug 构建**）固化成可复跑门禁。
  *
- * 四个场景（每个都起一次真实二进制、真实 sidecar）：
+ * Each scenario launches the real shell binary and sidecar
  *   A1 update-dialog          就绪后触发 request_update_check → 断言「监听已注册 + 收到结果」
  *   A2 open-settings:updates  就绪后触发 open_settings(Some("updates")) → 断言分段进入日志
  *   A3 quit                   就绪后走 window::quit（等价托盘「退出」）→ 断言回收
  *   A4 signal-only            不发接缝，直接 SIGTERM → 断言信号回收（接缝之外的基线）
+ *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
+ *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
+ *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
+ *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, hidden main window reopens, section=tray
+ *   A9 tray-metric           drives the menu bar metric → icon clears, each metric keeps its own shape
+ *   A10 quick-panel-shortcut drives the global shortcut → real registration, shared toggle path, rebind, unbind, conflict rollback
+ *   A11 quick-panel-notify   drives the anomaly notifications → default off, denied permission, repeat suppression, escalation and recovery
  *
  * 每个场景收尾都断言四项：**壳退出 / orlaya-node 消失 / 端口释放 / `.gateway.pid` 已清**。
  *
@@ -202,6 +209,110 @@ const SCENARIOS = [
     id: "A4", selftest: null, sigterm: true,
     title: "signal-only：不发接缝，SIGTERM 回收（基线）",
     expect: [],
+  },
+  {
+    id: "A5", selftest: "tray-click", sigterm: true,
+    title: "tray-click：单击即时切换浮窗、双击打开主窗口、快速连击与菜单重建后的实际可见结果",
+    expect: [
+      "[selftest][tray] PASS single-click-shows-panel-fast",
+      "[selftest][tray] PASS single-click-toggles-panel-closed",
+      "[selftest][tray] PASS double-click-opens-main-without-panel",
+      "[selftest][tray] PASS rapid-clicks-open-main-once",
+      "[selftest][tray] PASS menu-rebuild-keeps-click",
+      "[selftest][tray] DONE passed=5 failed=0",
+    ],
+  },
+  {
+    id: "A6", selftest: "quick-panel", sigterm: true,
+    title: "quick-panel: restricted window lifecycle, main hand-off, login expiry, offline and navigation guards",
+    expect: [
+      "[selftest][quick-panel] PASS cold-window-created-on-demand",
+      "[selftest][quick-panel] PASS hidden-window-is-reused",
+      "[selftest][quick-panel] PASS focus-loss-collapses-panel",
+      "[selftest][quick-panel] PASS main-hidden-panel-still-opens",
+      "[selftest][quick-panel] PASS escape-collapses-panel",
+      "[selftest][quick-panel] PASS signed-out-panel-reports-locked",
+      "[selftest][quick-panel] PASS login-turns-panel-ready",
+      "[selftest][quick-panel] PASS logout-turns-panel-locked",
+      "[selftest][quick-panel] PASS main-entry-command-opens-main",
+      "[selftest][quick-panel] PASS external-navigation-rejected",
+      "[selftest][quick-panel] PASS minimal-acl-blocks-main-commands",
+      "[selftest][quick-panel] PASS offline-panel-falls-back",
+      "[selftest][quick-panel] DONE passed=12 failed=0",
+    ],
+  },
+  {
+    id: "A7", selftest: "quick-panel-pin", sigterm: true,
+    title: "quick-panel-pin: work-area placement, content height, pin, drag, escape/tray collapse, redock and offscreen recovery",
+    expect: [
+      "[selftest][quick-panel-pin] PASS pin-control-renders-in-real-panel",
+      "[selftest][quick-panel-pin] PASS geometry-matches-work-area",
+      "[selftest][quick-panel-pin] PASS content-height-adapts-and-caps",
+      "[selftest][quick-panel-pin] PASS pin-button-pins-panel-above-others",
+      "[selftest][quick-panel-pin] PASS pinned-focus-loss-keeps-panel-visible",
+      "[selftest][quick-panel-pin] PASS pinned-drag-position-survives-hide-show",
+      "[selftest][quick-panel-pin] PASS escape-still-collapses-pinned",
+      "[selftest][quick-panel-pin] PASS tray-toggle-still-collapses-pinned",
+      "[selftest][quick-panel-pin] PASS unpin-redocks-and-drops-topmost",
+      "[selftest][quick-panel-pin] PASS unpinned-focus-loss-hides-panel",
+      "[selftest][quick-panel-pin] PASS offscreen-window-restored-to-a-work-area",
+      "[selftest][quick-panel-pin] PASS real-monitor-work-area-placement-fits",
+      "[selftest][quick-panel-pin] DONE passed=12 failed=0",
+    ],
+  },
+  {
+    id: "A8", selftest: "quick-panel-settings", sigterm: true,
+    title: "quick-panel-settings: the panel settings entry collapses an unpinned panel, keeps a pinned one and lands the main window on section=tray",
+    expect: [
+      "[selftest][quick-panel-settings] PASS settings-entry-is-reachable",
+      "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
+      "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
+      "[selftest][quick-panel-settings] PASS hidden-main-window-lands-on-the-tray-section",
+      "[selftest][quick-panel-settings] DONE passed=4 failed=0",
+    ],
+  },
+  {
+    id: "A9", selftest: "tray-metric", sigterm: true,
+    title: "tray-metric: the macOS menu bar title follows the selected metric and clears instead of showing an unavailable zero",
+    expect: [
+      "[selftest][tray-metric] PASS icon-clears-the-title",
+      "[selftest][tray-metric] PASS tokens-renders-its-own-shape",
+      "[selftest][tray-metric] PASS cost-renders-its-own-shape",
+      "[selftest][tray-metric] PASS requests-renders-its-own-shape",
+      "[selftest][tray-metric] PASS lowestQuota-renders-its-own-shape",
+      "[selftest][tray-metric] PASS restored-icon-only",
+      "[selftest][tray-metric] DONE passed=6 failed=0",
+    ],
+  },
+  {
+    id: "A10", selftest: "quick-panel-shortcut", sigterm: true,
+    title: "quick-panel-shortcut: the OS accepts the binding, the trigger runs the shared toggle, rebinding moves it, unbinding stops it and a refused rebinding rolls back",
+    expect: [
+      "[selftest][shortcut] PASS registration-reaches-the-os",
+      "[selftest][shortcut] PASS trigger-toggles-the-panel",
+      "[selftest][shortcut] PASS works-with-main-window-hidden",
+      "[selftest][shortcut] PASS rebind-releases-the-old-combination",
+      "[selftest][shortcut] PASS rebound-shortcut-still-toggles",
+      "[selftest][shortcut] PASS unbind-releases-and-stops-triggering",
+      "[selftest][shortcut] PASS conflict-keeps-the-old-binding",
+      "[selftest][shortcut] PASS settings-save-registers-and-persists",
+      "[selftest][shortcut] DONE passed=8 failed=0",
+    ],
+  },
+  {
+    id: "A11", selftest: "quick-panel-notify", sigterm: true,
+    title: "quick-panel-notify: the notification switch defaults off, a denied permission is reported, a same-level repeat stays silent, a further rise notifies and a recovery re-arms the kind",
+    expect: [
+      "[selftest][notify] PASS notifications-default-off",
+      "[selftest][notify] PASS disabled-preference-suppresses-delivery",
+      "[selftest][notify] PASS denied-permission-is-reported",
+      "[selftest][notify] PASS same-level-repeat-is-suppressed",
+      "[selftest][notify] PASS routing-failure-escalates",
+      "[selftest][notify] PASS quota-escalation-is-sanitized",
+      "[selftest][notify] PASS recovery-rearms-without-notifying",
+      "[selftest][notify] PASS copy-is-localized",
+      "[selftest][notify] DONE passed=8 failed=0",
+    ],
   },
 ];
 

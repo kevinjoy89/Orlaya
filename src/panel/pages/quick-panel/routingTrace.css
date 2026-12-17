@@ -1,0 +1,112 @@
+/* Expanded routing process: a padded rounded tinted block that follows the
+   quick panel theme. The attempt list is numbered, right-aligns the duration
+   and deliberately draws no rule between the summary and the steps. */
+
+.qp-routing-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--qp-alt);
+}
+
+html.dark .qp-routing-trace {
+  background: var(--qp-soft);
+}
+
+.qp-routing-trace-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12px;
+}
+
+.qp-routing-trace-status {
+  font-weight: 650;
+}
+
+.qp-routing-trace-metric {
+  color: var(--qp-muted);
+}
+
+.qp-routing-trace-metric b {
+  color: var(--qp-text);
+  font-weight: 650;
+}
+
+.qp-routing-trace-attempts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qp-routing-trace-attempt {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border-top: none;
+  font-size: 12px;
+  text-align: right;
+}
+
+.qp-routing-trace-index {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--qp-surface);
+  color: var(--qp-muted);
+  font: 11px system-ui;
+  font-style: normal;
+}
+
+.qp-routing-trace-model {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  user-select: text;
+}
+
+.qp-routing-trace-provider,
+.qp-routing-trace-account {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--qp-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.qp-routing-trace-outcome {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.qp-routing-trace-duration {
+  flex-shrink: 0;
+  min-width: 52px;
+  text-align: right;
+  font-size: 11px;
+}
+
+@media (max-width: 400px) {
+  .qp-routing-trace-attempt {
+    flex-wrap: wrap;
+  }
+
+  .qp-routing-trace-outcome {
+    margin-left: 0;
+  }
+}

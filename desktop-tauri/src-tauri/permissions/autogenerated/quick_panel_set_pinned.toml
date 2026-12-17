@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quick-panel-set-pinned"
+description = "Enables the quick_panel_set_pinned command without any pre-configured scope."
+commands.allow = ["quick_panel_set_pinned"]
+
+[[permission]]
+identifier = "deny-quick-panel-set-pinned"
+description = "Denies the quick_panel_set_pinned command without any pre-configured scope."
+commands.deny = ["quick_panel_set_pinned"]

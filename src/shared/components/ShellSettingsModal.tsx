@@ -25,19 +25,28 @@ import GatewaySettingsSection from "@/shared/components/settings/GatewaySettings
 import IntegrationsSettings from "@/shared/components/settings/IntegrationsSettings";
 import SecuritySettings from "@/shared/components/settings/SecuritySettings";
 import UsageSettings from "@/shared/components/settings/UsageSettings";
+import TraySettings from "@/shared/components/settings/TraySettings";
 import { APP_CONFIG } from "@/shared/constants/config";
 
 // 分段表（方案 A）。顺序即左栏顺序，平铺不分簇：
 //   1. General：通用（整合主题语言外观与桌面自启/关窗行为，桌面项仅在壳就绪时呈现）
-//   2. Network：网络出站代理
-//   3. Data & Logs：数据与日志（整合可观测性日志开关与数据库指标/清理/配置备份）
-//   4. Security：安全与 SSO
-//   5. Gateway Settings：网关设置（嵌入 profile 页）
-//   6. Integrations：外部生态集成（models.dev 定价与模型目录同步）
-//   7. Software Update：软件更新（按用户要求移至最后一项，shellOnly 仅在桌面壳呈现）
-const SECTIONS = [
+//   2. Usage: usage period basis and display currency (gateway settings)
+//   3. Menu bar & tray: tray behaviour and quick panel preferences (shell settings, shellOnly)
+//   4. Network: outbound proxy
+//   5. Data & Logs: data and logs (observability log switch, database metrics, cleanup, config backup)
+//   6. Security: security and SSO
+//   7. Gateway Settings: gateway settings (the profile page is embedded)
+//   8. Integrations: external integrations (models.dev pricing and model catalog sync)
+//   9. Software Update: software updates (kept last on request, shellOnly so it only shows in the desktop shell)
+export const SECTIONS = [
   { key: "general", icon: "settings", label: "General" },
   { key: "usage", icon: "insights", label: "Usage" },
+  {
+    key: "tray",
+    icon: "dock",
+    label: "Menu bar & tray",
+    shellOnly: true,
+  },
   { key: "network", icon: "lan", label: "Network" },
   { key: "datalogs", icon: "database", label: "Data & Logs" },
   { key: "security", icon: "shield", label: "Security" },
@@ -51,7 +60,65 @@ const SECTIONS = [
   },
 ];
 
+// External callers (the endpoint page banner, the quick panel settings entry) can
+// name the section to open. Historical keys and spelling variants are normalized
+// here, so a caller writing "menu-bar" still lands on tray without knowing the
+// internal key. Module scope lets the tests assert the mapping directly instead
+// of grepping source text.
+/** Main window page the "manage watched quotas" entry opens. */
+export const QUOTA_PAGE_PATH = "/dashboard/quota-query";
+
+export const normalizeSectionKey = (key?: string) => {
+  if (key === "appearance" || key === "window") return "general";
+  if (key === "observability" || key === "storage" || key === "data-logs")
+    return "datalogs";
+  if (key === "pricing" || key === "integration" || key === "integrations")
+    return "integrations";
+  if (
+    key === "menu-bar" ||
+    key === "menubar" ||
+    key === "tray-settings" ||
+    key === "traySettings"
+  )
+    return "tray";
+  return key;
+};
+
 const NOOP_UNSUBSCRIBE = (_onStoreChange?: () => void) => () => {};
+
+/**
+ * Turn a rejected write back into `{ code, message }`.
+ *
+ * Tauri returns command errors over IPC as strings, and a shortcut failure carries
+ * the JSON string `{"code":"shortcut_conflict","message":"…"}`. The shell
+ * deliberately uses codes instead of prose so the panel can render the message in
+ * the active language. An unparseable error falls back to a generic code, so the
+ * prompt still says the save failed and the old binding stands; nothing is
+ * swallowed silently.
+ *
+ * @param {unknown} error error thrown by invoke
+ * @returns {{code: string, message?: string}} error code and the original message
+ * @author wei
+ * @since 2026-12-17
+ */
+export function parseShortcutError(error: unknown): { code: string; message?: string } {
+  const text = typeof error === "string" ? error : (error as Error)?.message ?? "";
+  const at = text.indexOf("{");
+  if (at !== -1) {
+    try {
+      const parsed = JSON.parse(text.slice(at)) as { code?: unknown; message?: unknown };
+      if (typeof parsed.code === "string") {
+        return {
+          code: parsed.code,
+          message: typeof parsed.message === "string" ? parsed.message : undefined,
+        };
+      }
+    } catch {
+      // Not a structured error: use the generic code
+    }
+  }
+  return { code: "shortcut_unavailable", message: text || undefined };
+}
 
 export default function ShellSettingsModal({ isOpen, onClose, initialSection }: any) {
   // 壳层探测：preload 注入了 window.orlayaShell 才是桌面壳内。外部系统读值，
@@ -62,17 +129,13 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
     () => false,
   );
   const [shell, setShell] = useState(null);
-  // 外部（端点页的安全横幅）可以指定要打开哪一段。宿主用 key 重挂载本组件来切换，
-  // 所以这里只需要把请求值当初始值——不在 effect 里 setState（本仓把
-  // react-hooks/set-state-in-effect 定为 error）。
-  const normalizeSectionKey = (key) => {
-    if (key === "appearance" || key === "window") return "general";
-    if (key === "observability" || key === "storage" || key === "data-logs")
-      return "datalogs";
-    if (key === "pricing" || key === "integration" || key === "integrations")
-      return "integrations";
-    return key;
-  };
+  // A failed shortcut write: the shell rejects it and setSetting throws while the
+  // snapshot stays unchanged, so the control still shows the old binding and this
+  // state only carries the reason to display
+  const [shortcutError, setShortcutError] = useState(null);
+  // The host remounts this component with a key when switching sections, so the
+  // requested value only needs to seed the initial state; state is never set in an
+  // effect because this repo treats react-hooks/set-state-in-effect as an error.
   const resolvedInitial = normalizeSectionKey(initialSection);
   const [active, setActive] = useState(
     SECTIONS.some((s) => s.key === resolvedInitial) ? resolvedInitial : "general",
@@ -98,10 +161,28 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
       .catch(() => setShell(null));
   }, [isOpen]);
 
+  // The tray section owns the menu bar metric, and the lowest-quota metric is
+  // only meaningful together with the watch scope. The entry closes the modal
+  // and lands on the main window quota page, which is where stars live.
+  const manageQuota = () => {
+    onClose?.();
+    if (typeof window !== "undefined") window.location.assign(QUOTA_PAGE_PATH);
+  };
+
   const applyShellSetting = async (key, value) => {
     if (!window.orlayaShell) return;
-    const next = await window.orlayaShell.setSetting(key, value);
-    setShell(next);
+    if (key !== "quickPanelShortcut") setShortcutError(null);
+    try {
+      const next = await window.orlayaShell.setSetting(key, value);
+      setShell(next);
+      if (key === "quickPanelShortcut") setShortcutError(null);
+    } catch (error) {
+      // Only a shortcut write fails on purpose and hands the reason to the user;
+      // other keys keep the existing behaviour, where a failed write only affects
+      // that one setting and raises no error banner.
+      if (key !== "quickPanelShortcut") throw error;
+      setShortcutError(parseShortcutError(error));
+    }
   };
 
   const shellReady = isShell && shell;
@@ -148,8 +229,19 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
           <GeneralSettings shell={shell} onSettingChange={applyShellSetting} />
         );
       case "usage":
+        // The usage section only reads and writes gateway settings (/api/settings)
+        // and no longer takes the shell snapshot: the tray controls moved to the
+        // menu bar and tray section, and keeping these props would suggest it still
+        // owns shell settings
+        return <UsageSettings />;
+      case "tray":
         return (
-          <UsageSettings shell={shell} onSettingChange={applyShellSetting} />
+          <TraySettings
+            shell={shell}
+            onSettingChange={applyShellSetting}
+            shortcutError={shortcutError}
+            onManageQuota={manageQuota}
+          />
         );
       case "network":
         return <NetworkSettings />;

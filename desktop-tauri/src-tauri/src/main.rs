@@ -22,6 +22,7 @@ mod legacy_cleanup;
 mod local_agent_quota;
 mod settings;
 mod shell;
+mod shortcut_spec;
 mod speedtest;
 mod updater;
 
@@ -82,6 +83,35 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
     )
 }
 
+/// Capability of the restricted quick panel window.
+///
+/// The quick panel is a remote-origin page just like the main window, but it
+/// receives only eight narrow commands: hide, hand off to the main window,
+/// read the tray data source and period, read or change the session pin, start
+/// a pinned drag, report content height and read the read-only local-agent
+/// quota snapshot. They are bound to the quick-panel window label and to the
+/// actual gateway port of this launch; no settings, updater, speedtest,
+/// check-in or context-menu command is reachable from it.
+fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
+    app.add_capability(
+        CapabilityBuilder::new("quick-panel")
+            .local(false)
+            .window(shell::quick_panel::QUICK_PANEL_WINDOW)
+            .remote(format!("http://127.0.0.1:{port}"))
+            .permission("allow-quick-panel-hide")
+            .permission("allow-quick-panel-open-main")
+            .permission("allow-quick-panel-tray-defaults")
+            .permission("allow-local-agent-quota-snapshot")
+            .permission("allow-quick-panel-pin-state")
+            .permission("allow-quick-panel-set-pinned")
+            .permission("allow-quick-panel-start-drag")
+            .permission("allow-quick-panel-set-content-height")
+            .permission("allow-quick-panel-notify-preference")
+            .permission("allow-quick-panel-notify-request-permission")
+            .permission("allow-quick-panel-notify-alert"),
+    )
+}
+
 /// 壳层日志：不引第三方日志后端，`log` 门面 + 这里的极简实现直接打 stderr。
 struct StderrLogger;
 
@@ -113,9 +143,18 @@ fn main() {
             Some(vec!["--from-autostart"]),
         ))
         .plugin(tauri_plugin_shell::init())
+        // Global shortcut: the handler is attached per registration
+        // (`shell::shortcut`), so the plugin is built with no shortcuts and no
+        // global handler - a global handler would also fire for combinations
+        // the user never bound.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         // 原生对话框：供 shell 的「检查更新…」结果提示（updater 保持无 UI）
         .plugin(tauri_plugin_dialog::init())
+        // System notifications for the quick panel anomaly alerts. The plugin
+        // owns the per-platform API; the shell decides *what* to send and
+        // whether the permission allows it (see shell::notify).
+        .plugin(tauri_plugin_notification::init())
         // ⚠️ 全应用**只能有一处** invoke_handler：tauri-2.12.1/src/app.rs:1727 是
         // `self.invoke_handler = Box::new(..)`（**覆盖式**）——shell 与 updater 各调一次，
         // 后一个会把前一批命令整批静默丢掉（面板只看到 Command not found）。因此在这里合并。
@@ -127,6 +166,16 @@ fn main() {
             shell::commands::shell_set_settings,
             shell::commands::shell_context_menu,
             shell::commands::tray_usage_refresh,
+            shell::quick_panel::quick_panel_hide,
+            shell::quick_panel::quick_panel_open_main,
+            shell::quick_panel::quick_panel_tray_defaults,
+            shell::quick_panel::quick_panel_pin_state,
+            shell::quick_panel::quick_panel_set_pinned,
+            shell::quick_panel::quick_panel_start_drag,
+            shell::quick_panel::quick_panel_set_content_height,
+            shell::notify::quick_panel_notify_preference,
+            shell::notify::quick_panel_notify_request_permission,
+            shell::notify::quick_panel_notify_alert,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,
@@ -235,12 +284,16 @@ fn main() {
         let port = gw.port;
         // 必须在窗口 build() 之前加：面板是远端 origin，权限按实际端口给
         add_remote_panel_capability(handle, port).map_err(|e| e.to_string())?;
+        // The restricted quick panel capability is bound to the same actual port.
+        add_quick_panel_capability(handle, port).map_err(|e| e.to_string())?;
         let pid = gw.pid();
         handle.manage(gw);
+        // The quick panel is created on demand and needs the same per-launch
+        // guard user agent as the main window; keep the guard in managed state.
+        let ua_for_window = panel_guard.user_agent();
+        handle.manage(panel_guard);
         log::info!("网关 pid={pid:?} port={port}");
 
-        // 窗口先加载本地兜底页并隐藏：网关还没就绪时不会闪错误页。
-        let ua_for_window = panel_guard.user_agent();
         let panel_origin = shell::PanelOrigin::loopback(port);
         let window =
             WebviewWindowBuilder::new(handle, "main", WebviewUrl::App("index.html".into()))
@@ -268,7 +321,7 @@ fn main() {
                 .map_err(|e| e.to_string())?;
 
         // 等就绪 → 导航到面板 → 显示。放在后台线程，别卡事件循环。
-        let ua = panel_guard.user_agent();
+        let ua = ua_for_window;
         std::thread::spawn(move || {
             if gateway::wait_ready(port, &ua) {
                 let panel: tauri::Url = format!("http://127.0.0.1:{port}")

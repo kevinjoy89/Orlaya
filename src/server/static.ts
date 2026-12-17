@@ -54,6 +54,9 @@ const PAGE_PATH_PATTERNS = [
   /^\/dashboard$/,
   /^\/dashboard\/[a-z-]+$/,
   /^\/dashboard\/providers\/[^/]+$/,
+  // The quick panel is its own page so its window loads a smaller shell with a
+  // dedicated, minimal IPC capability instead of the full dashboard bundle.
+  /^\/quick-panel$/,
 ];
 
 export function isPanelPagePath(pathname) {
@@ -96,7 +99,8 @@ export async function servePublicAsset(options, pathname, method = "GET") {
 /** Serve the panel HTML shell for registered page paths. */
 export async function servePanelPage(options, pathname, method = "GET") {
   if (!isPanelPagePath(pathname)) return null;
-  const shell = await tryReadFile(join(options.rootDir, "panel", "index.html"));
+  const shellFile = pathname === "/quick-panel" ? "quick-panel.html" : "index.html";
+  const shell = await tryReadFile(join(options.rootDir, "panel", shellFile));
   if (shell) {
     return staticMethodResponse(method, new Uint8Array(shell), {
       status: 200,

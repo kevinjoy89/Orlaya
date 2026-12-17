@@ -104,3 +104,78 @@ describe("设置入口文案 i18n", () => {
     }
   });
 });
+
+// Two guards: the settings entry lands on the right section, and the shell really
+// accepts every key the frontend writes.
+//
+// Landing: the panel only sends target="settings" and the shell owns the mapping to
+// a concrete section. A rename on either side still opens settings but lands on the
+// wrong section, which is a silent misplacement with no error to observe.
+//
+// Writable: every key the frontend passes to setSetting must appear in the shell's
+// WRITABLE_SETTING_KEYS. Otherwise the shell rejects it (an error, or an unchanged
+// payload) and the control moves while the preference is lost on restart.
+describe("设置入口直达菜单栏与托盘分组", () => {
+  const RUST_QUICK_PANEL = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+  const RUST_COMMANDS = read("desktop-tauri/src-tauri/src/shell/commands.rs");
+  const VIEW = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
+  const BRIDGE = read("src/panel/pages/quick-panel/bridge.ts");
+  const MODAL = read("src/shared/components/ShellSettingsModal.tsx");
+
+  it("面板设置按钮发 settings，壳层再映射到常量分段", () => {
+    expect(VIEW).toContain('openMain("settings")');
+    expect(BRIDGE).toContain('| "settings"');
+    const section = RUST_QUICK_PANEL.match(
+      /QUICK_PANEL_SETTINGS_SECTION: &str = "([^"]+)"/,
+    )?.[1];
+    expect(section).toBe("tray");
+    expect(RUST_QUICK_PANEL).toContain(
+      "open_settings(app, Some(QUICK_PANEL_SETTINGS_SECTION))",
+    );
+    // The modal section table must contain it, or initialSection falls back to general
+    const table = MODAL.slice(
+      MODAL.indexOf("export const SECTIONS = ["),
+      MODAL.indexOf("];", MODAL.indexOf("export const SECTIONS = [")),
+    );
+    const keys = [...table.matchAll(/key: "([a-z]+)"/g)].map((m) => m[1]);
+    expect(keys).toContain(section);
+  });
+
+  it("前端写入的每个壳层设置键都在壳层可写白名单里", () => {
+    // Collect key names from the setSetting call sites in TraySettings and GeneralSettings
+    const sources = [
+      read("src/shared/components/settings/TraySettings.tsx"),
+      read("src/shared/components/settings/GeneralSettings.tsx"),
+    ].join("\n");
+    // Both the direct `onSettingChange?.("key", v)` call and a local wrapper
+    // named `changeSetting("key", v)` (used to broadcast a save to the open
+    // quick panel window) must be counted, otherwise a wrapped write silently
+    // drops out of this allow-list check
+    const written = new Set(
+      [
+        ...sources.matchAll(/onSettingChange\??\.\(\s*"([A-Za-z]+)"/g),
+        ...sources.matchAll(/\bchangeSetting\(\s*"([A-Za-z]+)"/g),
+      ].map((m) => m[1]),
+    );
+    expect(written.size).toBeGreaterThanOrEqual(9);
+    const writable = new Set(
+      [
+        ...RUST_COMMANDS
+          .slice(
+            RUST_COMMANDS.indexOf("const WRITABLE_SETTING_KEYS"),
+            RUST_COMMANDS.indexOf("];", RUST_COMMANDS.indexOf("const WRITABLE_SETTING_KEYS")),
+          )
+          .matchAll(/"([A-Za-z]+)"/g),
+      ].map((m) => m[1]),
+    );
+    expect(writable.size).toBeGreaterThanOrEqual(10);
+    // launchAtLogin takes its own branch (it writes the system login item, not
+    // shell-settings.json), so it is legitimately absent from the whitelist: that
+    // list only covers keys persisted to disk.
+    expect(RUST_COMMANDS).toContain('if key == "launchAtLogin"');
+    const rejected = [...written].filter(
+      (key) => key !== "launchAtLogin" && !writable.has(key),
+    );
+    expect(rejected, `壳层会拒绝这些键：${rejected.join(", ")}`).toEqual([]);
+  });
+});

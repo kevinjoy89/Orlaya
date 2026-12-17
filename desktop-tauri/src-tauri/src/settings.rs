@@ -52,6 +52,54 @@ pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
 pub const TRAY_USAGE_SOURCES: [&str; 2] = ["gateway", "local"];
 pub const DEFAULT_TRAY_USAGE_SOURCE: &str = "gateway";
 
+/// Menu bar metric: what the tray title shows on macOS. The first value is the
+/// icon-only mode, so an install that never chose a metric keeps the plain icon
+/// it had before this key existed.
+///   icon        - no title, the template icon alone (the historical default);
+///   tokens      - total token count for the period and source below;
+///   cost        - reference cost in the global display currency;
+///   requests    - request count for the period and source below;
+///   lowestQuota - lowest remaining quota percentage in the watch scope
+pub const TRAY_METRICS: [&str; 5] = ["icon", "tokens", "cost", "requests", "lowestQuota"];
+pub const DEFAULT_TRAY_METRIC: &str = "icon";
+
+/// Tray left-click action, the persisted key behind "restore single-click to
+/// the main window".
+///   quickPanel - toggle the quick panel (default, the existing behaviour);
+///   mainWindow - open the main window directly
+pub const TRAY_LEFT_CLICK_ACTIONS: [&str; 2] = ["quickPanel", "mainWindow"];
+pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
+
+/// Page the quick panel opens on; values match the panel's section keys.
+pub const QUICK_PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
+pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
+
+/// Quick panel auto-refresh interval steps; the page converts them to
+/// milliseconds itself.
+pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
+pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
+
+/// Quick panel preference defaults. Kept as constants so "auto-refresh on,
+/// page not remembered" is expressed once; both `Default` and `normalize`
+/// read them.
+pub const DEFAULT_QUICK_PANEL_REMEMBER_PAGE: bool = false;
+pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
+
+/// The global shortcut that toggles the quick panel. An empty string means
+/// "not bound", which is the default: a global shortcut owns its combination
+/// for the whole machine, so it must be an explicit user choice.
+pub const DEFAULT_QUICK_PANEL_SHORTCUT: &str = "";
+
+/// Quick panel anomaly notifications. Off by default: an OS notification is
+/// intrusive and survives outside the app, so it has to be an explicit choice.
+pub const DEFAULT_QUICK_PANEL_NOTIFICATIONS: bool = false;
+
+/// Whether the OS notification permission prompt has already been shown.
+///
+/// Recorded so a refusal is not re-prompted on every launch: macOS ignores the
+/// repeat prompt, so asking again would look like the switch does nothing.
+pub const DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED: bool = false;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
     #[serde(rename = "closeAction")]
@@ -79,10 +127,38 @@ pub struct ShellSettings {
     /// 托盘用量数据源：gateway/local（托盘数字显示哪一份统计）。
     #[serde(rename = "trayUsageSource")]
     pub tray_usage_source: String,
+    /// Menu bar metric: icon/tokens/cost/requests/lowestQuota (see `TRAY_METRICS`).
+    #[serde(rename = "trayMetric")]
+    pub tray_metric: String,
     /// 本机 Agent 用量采集开关（默认开，见 `shell::agent_usage`；只读本机日志，
     /// 上报网关聚合，ADR-0012）。
     #[serde(rename = "agentUsageEnabled")]
     pub agent_usage_enabled: bool,
+    /// Tray left-click action: quickPanel/mainWindow.
+    #[serde(rename = "trayLeftClickAction")]
+    pub tray_left_click_action: String,
+    /// Quick panel page to open on: overview/quota/usage/routing.
+    #[serde(rename = "quickPanelDefaultPage")]
+    pub quick_panel_default_page: String,
+    /// Whether to reopen the last quick panel page (default false).
+    #[serde(rename = "quickPanelRememberPage")]
+    pub quick_panel_remember_page: bool,
+    /// Whether the quick panel refreshes itself (default true).
+    #[serde(rename = "quickPanelAutoRefresh")]
+    pub quick_panel_auto_refresh: bool,
+    /// Quick panel auto-refresh interval: 15s/30s/60s.
+    #[serde(rename = "quickPanelRefreshInterval")]
+    pub quick_panel_refresh_interval: String,
+    /// Global shortcut that toggles the quick panel, in canonical form
+    /// (`Ctrl+Shift+O`); an empty string means unbound.
+    #[serde(rename = "quickPanelShortcut")]
+    pub quick_panel_shortcut: String,
+    /// Whether anomaly notifications are delivered by the OS (default false).
+    #[serde(rename = "quickPanelNotifications")]
+    pub quick_panel_notifications: bool,
+    /// Whether the OS notification permission prompt has already been shown.
+    #[serde(rename = "quickPanelNotifyPermissionAsked")]
+    pub quick_panel_notify_permission_asked: bool,
 }
 
 impl Default for ShellSettings {
@@ -98,8 +174,61 @@ impl Default for ShellSettings {
             tray_usage_period: DEFAULT_TRAY_USAGE_PERIOD.to_string(),
             tray_usage_interval: DEFAULT_TRAY_USAGE_INTERVAL.to_string(),
             tray_usage_source: DEFAULT_TRAY_USAGE_SOURCE.to_string(),
+            tray_metric: DEFAULT_TRAY_METRIC.to_string(),
             agent_usage_enabled: true,
+            tray_left_click_action: DEFAULT_TRAY_LEFT_CLICK_ACTION.to_string(),
+            quick_panel_default_page: DEFAULT_QUICK_PANEL_DEFAULT_PAGE.to_string(),
+            quick_panel_remember_page: DEFAULT_QUICK_PANEL_REMEMBER_PAGE,
+            quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
+            quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
+            quick_panel_shortcut: DEFAULT_QUICK_PANEL_SHORTCUT.to_string(),
+            quick_panel_notifications: DEFAULT_QUICK_PANEL_NOTIFICATIONS,
+            quick_panel_notify_permission_asked: DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED,
         }
+    }
+}
+
+/// Validate one enumerated setting: illegal or missing values fall back to
+/// `default`.
+///
+/// The helper exists so a new enum key needs one constant and one call instead
+/// of repeating read-string / filter-against-allow-list / fall-back / to_string
+/// every time.
+fn enum_value(map: &serde_json::Map<String, Value>, key: &str, allowed: &[&str], default: &str) -> String {
+    map.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| allowed.contains(s))
+        .unwrap_or(default)
+        .to_string()
+}
+
+/// Validate one boolean setting: illegal or missing values fall back to
+/// `default`.
+fn bool_value(map: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
+    map.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// Canonical form of the global quick panel shortcut, or unbound.
+///
+/// A stored value that does not parse (hand-edited file, a key this platform
+/// cannot register) reads back as unbound rather than as a binding the user
+/// would see in the panel but that never fires.
+fn canonical_shortcut(map: &serde_json::Map<String, Value>) -> String {
+    map.get("quickPanelShortcut")
+        .and_then(Value::as_str)
+        .and_then(|raw| crate::shortcut_spec::canonicalize(raw).ok().flatten())
+        .unwrap_or_else(|| DEFAULT_QUICK_PANEL_SHORTCUT.to_string())
+}
+
+/// Derive the metric from a file that predates `trayMetric`.
+///
+/// `trayUsageEnabled: true` used to mean "show the token count", so it maps to
+/// `tokens`; everything else (missing, false, wrong type) maps to `icon`, which
+/// is what those files actually displayed.
+fn legacy_tray_metric(map: &serde_json::Map<String, Value>) -> String {
+    match map.get("trayUsageEnabled").and_then(Value::as_bool) {
+        Some(true) => "tokens".to_string(),
+        _ => DEFAULT_TRAY_METRIC.to_string(),
     }
 }
 
@@ -121,7 +250,7 @@ pub fn normalize(raw: &Value) -> ShellSettings {
     let Value::Object(map) = raw else {
         return base;
     };
-    ShellSettings {
+    let mut next = ShellSettings {
         close_action: map
             .get("closeAction")
             .and_then(Value::as_str)
@@ -150,10 +279,10 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .map(str::trim)
             .filter(|s| SUPPORTED_LOCALES.contains(s))
             .map(str::to_string),
-        tray_usage_enabled: map
-            .get("trayUsageEnabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(base.tray_usage_enabled),
+        // Derived from `tray_metric` below rather than read directly: the
+        // metric is the single source of truth, and the legacy boolean is only
+        // an input when the metric key is missing.
+        tray_usage_enabled: false,
         tray_usage_period: map
             .get("trayUsagePeriod")
             .and_then(Value::as_str)
@@ -172,11 +301,67 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .filter(|s| TRAY_USAGE_SOURCES.contains(s))
             .unwrap_or(DEFAULT_TRAY_USAGE_SOURCE)
             .to_string(),
+        // A file written before `trayMetric` existed only has the boolean
+        // toggle, so the metric is derived from it: on means the token count it
+        // used to show, off means the plain icon. The toggle is then derived
+        // back from the metric so older readers (and the panel's existing
+        // switch) keep seeing the truth.
+        tray_metric: map
+            .get("trayMetric")
+            .and_then(Value::as_str)
+            .filter(|s| TRAY_METRICS.contains(s))
+            .map(str::to_string)
+            .unwrap_or_else(|| legacy_tray_metric(map)),
         agent_usage_enabled: map
             .get("agentUsageEnabled")
             .and_then(Value::as_bool)
             .unwrap_or(base.agent_usage_enabled),
-    }
+        tray_left_click_action: enum_value(
+            map,
+            "trayLeftClickAction",
+            &TRAY_LEFT_CLICK_ACTIONS,
+            DEFAULT_TRAY_LEFT_CLICK_ACTION,
+        ),
+        quick_panel_default_page: enum_value(
+            map,
+            "quickPanelDefaultPage",
+            &QUICK_PANEL_DEFAULT_PAGES,
+            DEFAULT_QUICK_PANEL_DEFAULT_PAGE,
+        ),
+        quick_panel_remember_page: bool_value(
+            map,
+            "quickPanelRememberPage",
+            base.quick_panel_remember_page,
+        ),
+        quick_panel_auto_refresh: bool_value(
+            map,
+            "quickPanelAutoRefresh",
+            base.quick_panel_auto_refresh,
+        ),
+        quick_panel_refresh_interval: enum_value(
+            map,
+            "quickPanelRefreshInterval",
+            &QUICK_PANEL_REFRESH_INTERVALS,
+            DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
+        ),
+        // Canonicalise instead of merely accepting the raw string: two
+        // spellings of the same combination must compare equal, otherwise
+        // "did the binding change?" answers wrong and the panel shows a stale
+        // value. Unparsable input falls back to unbound, never to a guess.
+        quick_panel_shortcut: canonical_shortcut(map),
+        quick_panel_notifications: bool_value(
+            map,
+            "quickPanelNotifications",
+            base.quick_panel_notifications,
+        ),
+        quick_panel_notify_permission_asked: bool_value(
+            map,
+            "quickPanelNotifyPermissionAsked",
+            base.quick_panel_notify_permission_asked,
+        ),
+    };
+    next.tray_usage_enabled = next.tray_metric != "icon";
+    next
 }
 
 /// 读设置。文件缺失（升级路径）或损坏 → 默认值，**永不抛**。
@@ -196,6 +381,26 @@ pub fn write(data_dir: &Path, patch: Value) -> ShellSettings {
     if let (Value::Object(dst), Value::Object(src)) = (&mut merged, &patch) {
         for (k, v) in src {
             dst.insert(k.clone(), v.clone());
+        }
+    }
+    // The legacy toggle and the metric are one decision stored twice, so a
+    // patch that moves the toggle has to move the metric with it. Without this
+    // the derived toggle would snap back on the next read and the existing
+    // switch would appear broken. An explicit `trayMetric` in the same patch
+    // always wins, which is why the check looks at the patch and not at the
+    // merged object (the merged object always carries the stored metric).
+    let patch_toggle = patch.get("trayUsageEnabled").and_then(Value::as_bool);
+    let patch_metric = patch.get("trayMetric").and_then(Value::as_str);
+    if patch_metric.is_none() {
+        if let (Value::Object(map), Some(toggle)) = (&mut merged, patch_toggle) {
+            // Only lift icon-only back to tokens; a specific metric the user
+            // picked must survive a redundant toggle write.
+            let current = map.get("trayMetric").and_then(Value::as_str).unwrap_or("");
+            if !toggle {
+                map.insert("trayMetric".into(), Value::String("icon".into()));
+            } else if current.is_empty() || current == "icon" {
+                map.insert("trayMetric".into(), Value::String("tokens".into()));
+            }
         }
     }
     let next = normalize(&merged);

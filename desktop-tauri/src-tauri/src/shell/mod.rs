@@ -39,13 +39,19 @@
 pub mod commands;
 mod dialogs;
 pub(crate) mod i18n;
+pub(crate) mod quick_panel;
+mod quick_panel_placement;
+mod quick_panel_state;
 mod menus;
+pub(crate) mod notify;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
 #[cfg(test)]
 mod settings_contract;
+mod shortcut;
 mod signals;
 mod tray;
+mod tray_click;
 mod tray_usage;
 pub mod agent_usage;
 mod window;
@@ -74,8 +80,9 @@ pub const TRAY_ID: &str = "orlaya-tray";
 pub struct ShellState {
     /// 是否正在退出（对齐 `main.js:41` 的 `quitting`）：为真时关窗不再 prevent。
     quitting: AtomicBool,
-    /// 托盘左键上次点击时刻（macOS/Linux 的双击判定用；Windows 走原生 DoubleClick）。
-    pub last_tray_left_click: Mutex<Option<Instant>>,
+    /// Tray click arbitration state: turns raw left-button events into at most
+    /// one resolved gesture per physical action.
+    pub tray_click: Mutex<tray_click::TrayClickArbiter>,
     /// webview 缩放倍率（webview 没有 zoom getter，只能自己记账）。
     pub zoom: Mutex<f64>,
     /// 面板尚未加载完时暂存的 `shell:open-settings` 载荷（对齐 Electron 的
@@ -102,7 +109,7 @@ impl ShellState {
         let explicit = explicit_locale(app);
         Self {
             quitting: AtomicBool::new(false),
-            last_tray_left_click: Mutex::new(None),
+            tray_click: Mutex::new(tray_click::TrayClickArbiter::default()),
             zoom: Mutex::new(1.0),
             pending_open: Mutex::new(None),
             locale: Mutex::new(resolve_app_locale(explicit, i18n::system_locale())),
@@ -148,6 +155,14 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // 先 `manage` 再读：反了的话 `try_state` 会失败，于是这里算一遍系统 locale、
     // `ShellState::new` 里再算一遍（值相同，但白跑一次）。
     app.manage(ShellState::new(app));
+    // The notification sink keeps the escalation memory across panel reloads,
+    // so a reload cannot replay a notification the user already saw.
+    app.manage(notify::NotificationState::new(app));
+    quick_panel::init(app);
+    // Global shortcut: registered from the settings file so a binding survives
+    // a restart. The plugin itself is registered in main.rs, which owns the
+    // builder; this only binds the stored combination.
+    shortcut::init(app);
     log::info!(
         "菜单语言检测：{:?}（{}）",
         locale(app),
@@ -297,7 +312,33 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
         } => {
             if label == MAIN_WINDOW {
                 on_close_requested(app, api);
+            } else if label == quick_panel::QUICK_PANEL_WINDOW {
+                // Closing the reused floating window hides it instead of
+                // destroying it, so the next open is instant.
+                quick_panel::on_close_requested(app, api);
             }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Focused(false),
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            // Focus loss collapses only an unpinned panel; a pinned panel stays.
+            quick_panel::on_focus_lost(app);
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Moved(position),
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            quick_panel::on_window_moved(app, *position);
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::ScaleFactorChanged { .. },
+            ..
+        } if label == quick_panel::QUICK_PANEL_WINDOW => {
+            quick_panel::on_scale_factor_changed(app);
         }
         // 用户主动退出（Cmd+Q / 系统终止）：对齐 Electron `before-quit`（`main.js:2148-2154`）——
         // 先置 quitting 让后续关窗不再拦，再回收 sidecar。

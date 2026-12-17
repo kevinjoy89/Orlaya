@@ -1,0 +1,90 @@
+/* Cost figures inside the quick panel: reference cost headline and the
+   channel cost, discount and comparable count of the usage page */
+
+.qp-usage-cost-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--qp-border);
+}
+
+.qp-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qp-cost-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qp-cost-figure {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--qp-text);
+  letter-spacing: -0.01em;
+}
+
+.qp-cost-figure[data-kind="unknown"],
+.qp-cost-figure[data-kind="free"] {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--qp-muted);
+}
+
+.qp-cost-label {
+  font-size: 11px;
+  color: var(--qp-muted);
+}
+
+.qp-cost-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.qp-cost-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.qp-cost-cell b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--qp-text);
+}
+
+.qp-cost-cell b[data-kind="unknown"],
+.qp-cost-cell b[data-kind="free"] {
+  font-weight: 500;
+  color: var(--qp-muted);
+}
+
+.qp-cost-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--qp-muted);
+}
+
+.qp-cost-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--qp-muted);
+}
+
+.qp-cost-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--qp-muted);
+}
+
+.qp-cost-notice h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}

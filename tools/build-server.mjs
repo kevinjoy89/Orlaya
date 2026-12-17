@@ -110,6 +110,7 @@ function main() {
     env: { ORLAYA_APP_VERSION: APP_VERSION },
   });
   assertDir(join(PANEL_DIST, "index.html"), "panel build output");
+  assertDir(join(PANEL_DIST, "quick-panel.html"), "quick panel build output");
 
   // 3. Gateway payload assembly (esbuild bundle + assets + runtime packages).
   //    The candidate assembler refuses unsafe output dirs and verifies the panel

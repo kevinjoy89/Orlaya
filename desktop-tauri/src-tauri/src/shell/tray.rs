@@ -9,7 +9,10 @@
 //!   - `TrayIconEvent::DoubleClick` **文档明确标 Windows Only**（`tray/mod.rs:87`），
 //!     所以 macOS/Linux 的双击要自己用两次 `Click` 的时间差判定。
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+#[cfg(debug_assertions)]
+use std::time::Duration;
 
 /// macOS 专用托盘模板图（纯黑 + alpha，44px @144dpi = 22pt @2x）。
 /// 见下方 `create` 里关于「为什么不能用应用图标」的说明。
@@ -35,17 +38,15 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Wry};
 
 use super::i18n;
-use super::{window, ShellState, TRAY_ID};
+use super::tray_click::TrayClickGesture;
+use super::{ShellState, TRAY_ID};
 
 /// 托盘菜单项 id（与 `menus.rs` 的应用菜单共用一套全局菜单事件处理器）。
 pub const ID_OPEN: &str = "tray:open-dashboard";
+pub const ID_QUICK_PANEL: &str = "tray:quick-panel";
 pub const ID_CHECK_UPDATE: &str = "menu:check-update";
 pub const ID_SETTINGS: &str = "menu:settings";
 pub const ID_QUIT: &str = "tray:quit";
-
-/// macOS/Linux 双击判定窗口。500 ms 是各平台双击阈值的常见取值（**属实现选择**，
-/// 不是 API 事实——Electron 版靠 OS 原生双击事件，没有这个常量）。
-const DOUBLE_CLICK_WINDOW: Duration = Duration::from_millis(500);
 
 /// 建托盘。由 `shell::init` 调用（setup 阶段，主线程；菜单构造走
 /// `run_main_thread!`，在主线程上是**内联执行**，不会死锁——见
@@ -59,8 +60,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         // 若左键被菜单接管，macOS 上 `Click` 事件根本不会送到回调，
         // 任务要求的「两次 Click 判时差」就成了死代码。
         // 差异明细见交付说明（Electron 版 macOS 左键=菜单，右击=菜单）。
-        .show_menu_on_left_click(false)
-        .on_tray_icon_event(|tray, event| on_tray_icon_event(tray.app_handle(), event));
+        .show_menu_on_left_click(false);
+    // Tray icon events go to the one global listener registered in shell::init.
+    // Do not attach a builder-level listener as well: Tauri invokes both
+    // listener lists for the same event, which would handle every click twice.
 
     // 图标：**统一轮廓、按平台取色**——
     //   · macOS：模板图（纯黑 + alpha）+ `icon_as_template(true)`，菜单栏按明暗自动反色；
@@ -130,6 +133,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     //     从托盘去掉**不失去能力**（cmd 事件处理器仍在 `menus.rs:177`）
     //
     // 顺序：设置… / 打开面板 / —— / 退出（设置排首位的原因见下面的 push 处）。
+    let quick_panel = MenuItem::with_id(app, ID_QUICK_PANEL, t.quick_panel, true, None::<&str>)?;
     let open = MenuItem::with_id(app, ID_OPEN, t.open_dashboard, true, None::<&str>)?;
     // macOS 已把「设置…」放进 App 菜单（Cmd+,），托盘不再重复（`main.js:1492-1495`）。
     let settings: Option<MenuItem<Wry>> = if cfg!(target_os = "macos") {
@@ -141,6 +145,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let sep2 = PredefinedMenuItem::separator(app)?;
 
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = Vec::new();
+    // The quick panel entry comes first: Linux tray icons have no click
+    // events, so this native menu item is the only way to open the panel there.
+    items.push(&quick_panel);
     // 「设置…」排第一位：Windows/Linux 上托盘左键事件**在 Linux 上根本不发**
     //（Tauri 上游限制，`show_menu_on_left_click` 同样不支持），用户只能右键找菜单。
     // 面板顶栏已另有齿轮入口，托盘这里是快捷方式——放首位把右键后的操作成本降到最低。
@@ -167,56 +174,401 @@ pub(super) fn tooltip(app: &AppHandle) -> String {
     }
 }
 
-/// 托盘点击事件。左键单击/双击都「唤出窗口」（Electron 版左键无处理器、双击唤出，
+/// Tray click entry point. A left click and a double click both summon a window
 /// 我们额外让单击也唤出——这是与 Electron 的一处**有意差异**，见交付说明）。
+///
+/// This is the only tray-click entry point. `shell::init` registers it as the
+/// single global tray icon listener; see `create` for why the builder-level
+/// listener must stay off.
 pub fn on_tray_icon_event(app: &AppHandle, event: TrayIconEvent) {
+    // Remember the icon rectangle for every tray event so the quick panel can
+    // locate the icon's monitor and bar edge before a click toggles it.
+    if let Some(rect) = tray_event_rect(&event) {
+        super::quick_panel::record_tray_anchor(app, rect);
+    }
     match event {
         TrayIconEvent::Click {
             button: MouseButton::Left,
             button_state: MouseButtonState::Up,
             ..
-        } => {
-            note_left_click_for_double_detect(app);
-            window::show_window(app);
-        }
-        // **Windows only**（tray/mod.rs:87 文档原文）。其它平台的等价物是上面那条时间差判定。
-        TrayIconEvent::DoubleClick { .. } => {
-            log::info!("托盘双击（原生事件，Windows only）→ 唤出窗口");
-            window::show_window(app);
-        }
+        } => dispatch_tray_click(app, TrayClickInput::LeftUp),
+        // **Windows only** (verbatim from tray/mod.rs:87). The equivalent on other
+        // platforms is the delta between two Click events.
+        TrayIconEvent::DoubleClick {
+            button: MouseButton::Left,
+            ..
+        } => dispatch_tray_click(app, TrayClickInput::NativeDoubleClick),
         _ => {}
     }
 }
 
-/// macOS/Linux：`DoubleClick` 不会来，用两次左键 `Click` 的时间差判定。
-/// Windows 走原生 `DoubleClick`，这里就不重复判定（否则一次双击会被两个路径都记一次）。
-#[cfg(target_os = "windows")]
-fn note_left_click_for_double_detect(_app: &AppHandle) {}
-
-#[cfg(not(target_os = "windows"))]
-fn note_left_click_for_double_detect(app: &AppHandle) {
-    let Some(state) = app.try_state::<ShellState>() else {
-        return;
-    };
-    let now = Instant::now();
-    let is_double = {
-        let mut last = state.last_tray_left_click.lock().expect("tray click lock poisoned");
-        let is_double = last
-            .map(|prev| now.duration_since(prev) < DOUBLE_CLICK_WINDOW)
-            .unwrap_or(false);
-        // 判到双击就清空，避免"三连击"被判成两次双击
-        *last = if is_double { None } else { Some(now) };
-        is_double
-    };
-    if is_double {
-        log::info!("托盘双击（两次 Click 判时差 <{}ms）", DOUBLE_CLICK_WINDOW.as_millis());
+fn tray_event_rect(event: &TrayIconEvent) -> Option<tauri::Rect> {
+    match event {
+        TrayIconEvent::Click { rect, .. }
+        | TrayIconEvent::DoubleClick { rect, .. }
+        | TrayIconEvent::Enter { rect, .. }
+        | TrayIconEvent::Move { rect, .. }
+        | TrayIconEvent::Leave { rect, .. } => Some(*rect),
+        _ => None,
     }
 }
 
+/// The normalised left-button signals the click arbiter understands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TrayClickInput {
+    LeftUp,
+    NativeDoubleClick,
+}
+
+/// What a single left click on the tray icon must do.
+///
+/// The default keeps the existing behaviour (toggle the quick panel); users who
+/// prefer the previous single-click-to-main-window behaviour opt in through the
+/// `trayLeftClickAction` shell setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TraySingleClickAction {
+    ToggleQuickPanel,
+    OpenMainWindow,
+}
+
+/// Map the persisted `trayLeftClickAction` value to the click action.
+///
+/// Pure so the mapping is testable without an app handle. Unknown values fall
+/// back to toggling the panel: `settings::normalize` already rejects them, but
+/// this function must stay total for hand-edited files and future callers.
+pub(super) fn single_click_action(value: &str) -> TraySingleClickAction {
+    match value {
+        "mainWindow" => TraySingleClickAction::OpenMainWindow,
+        _ => TraySingleClickAction::ToggleQuickPanel,
+    }
+}
+
+/// Read the current single-click action from the shell settings.
+///
+/// A missing data dir or unreadable settings file falls back to the default
+/// action instead of failing the click.
+pub(super) fn current_single_click_action(app: &AppHandle) -> TraySingleClickAction {
+    let settings = match crate::gateway::resolve_data_dir(app) {
+        Ok(data_dir) => crate::settings::read(&data_dir),
+        Err(_) => crate::settings::ShellSettings::default(),
+    };
+    single_click_action(&settings.tray_left_click_action)
+}
+
+/// Feed one normalised left-button signal through the shared arbiter and run
+/// whatever it resolves to. The Tauri listener and the debug selftest both
+/// enter here so they exercise the same path.
+pub(super) fn dispatch_tray_click(app: &AppHandle, input: TrayClickInput) {
+    let now = Instant::now();
+    let outcome = {
+        let Some(state) = app.try_state::<ShellState>() else {
+            return;
+        };
+        let mut arbiter = state.tray_click.lock().expect("tray click lock poisoned");
+        match input {
+            TrayClickInput::LeftUp => arbiter.on_left_up(now),
+            TrayClickInput::NativeDoubleClick => arbiter.on_native_double_click(now),
+        }
+    };
+
+    for gesture in outcome.gestures {
+        perform_tray_gesture(app, gesture);
+    }
+}
+
+/// Perform the single resolved action of one tray gesture. A single click
+/// toggles the quick panel immediately; a double click undoes that toggle and
+/// lands on the main window without leaving the floating panel behind.
+fn perform_tray_gesture(app: &AppHandle, gesture: TrayClickGesture) {
+    #[cfg(debug_assertions)]
+    TRAY_GESTURE_LOG
+        .lock()
+        .expect("tray gesture log lock poisoned")
+        .push(gesture);
+    match gesture {
+        TrayClickGesture::SingleClick => match current_single_click_action(app) {
+            TraySingleClickAction::ToggleQuickPanel => {
+                log::info!("托盘单击 → 切换快捷面板");
+                super::quick_panel::toggle(app);
+            }
+            TraySingleClickAction::OpenMainWindow => {
+                log::info!("托盘单击 → 打开主窗口（trayLeftClickAction=mainWindow）");
+                super::quick_panel::open_main_window(app);
+            }
+        },
+        TrayClickGesture::DoubleClick => {
+            log::info!("托盘双击 → 打开主窗口并收起快捷面板");
+            super::quick_panel::open_main_window(app);
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+static TRAY_GESTURE_LOG: std::sync::Mutex<Vec<TrayClickGesture>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(debug_assertions)]
+pub(super) fn take_tray_gesture_log() -> Vec<TrayClickGesture> {
+    std::mem::take(
+        &mut *TRAY_GESTURE_LOG
+            .lock()
+            .expect("tray gesture log lock poisoned"),
+    )
+}
+
+#[cfg(debug_assertions)]
+pub(super) fn reset_tray_gesture_log() {
+    TRAY_GESTURE_LOG
+        .lock()
+        .expect("tray gesture log lock poisoned")
+        .clear();
+}
+
+/// Debug selftest for the tray click pipeline. It drives the same dispatch
+/// path as the real listener and checks the observed main-window visibility.
+#[cfg(debug_assertions)]
+pub(super) fn run_tray_click_selftest(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut checks: Vec<(&'static str, bool, String)> = Vec::new();
+
+        let Some(main) = super::window::main_window(&app) else {
+            log::error!("[selftest][tray] FAIL main-window-missing");
+            log::info!("[selftest][tray] DONE passed=0 failed=1");
+            return;
+        };
+        let main_visible = || main.is_visible().unwrap_or(false);
+        let wait_main = |want: bool| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(2000);
+            while Instant::now() < deadline {
+                if main_visible() == want {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            main_visible() == want
+        };
+        let panel_visible = || {
+            super::quick_panel::window(&app)
+                .map(|w| w.is_visible().unwrap_or(false))
+                .unwrap_or(false)
+        };
+        let wait_panel = |want: bool| -> bool {
+            let deadline = Instant::now() + Duration::from_millis(2000);
+            while Instant::now() < deadline {
+                if panel_visible() == want {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panel_visible() == want
+        };
+
+        // Warm the window once on the main thread so the latency check below
+        // measures revealing a reused hidden window, not first-time creation.
+        if super::quick_panel::window(&app).is_none() {
+            super::quick_panel::toggle_on_main(&app);
+            let _ = wait_panel(true);
+        }
+        super::quick_panel::hide(&app);
+        let _ = wait_panel(false);
+        // The startup thread shows the main window right after navigating it;
+        // let that show land before hiding it so it cannot reappear mid-check.
+        let _ = wait_main(true);
+        std::thread::sleep(Duration::from_millis(80));
+        super::window::hide_main_window(&app);
+        let _ = wait_main(false);
+
+        // A single left-up reveals the reused panel right away; it must not
+        // wait for a double-click window and must not show the main window.
+        std::thread::sleep(Duration::from_millis(560));
+        reset_tray_gesture_log();
+        let started = Instant::now();
+        dispatch_tray_click(&app, TrayClickInput::LeftUp);
+        let deadline = started + Duration::from_millis(150);
+        while Instant::now() < deadline && !panel_visible() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let fast = panel_visible();
+        let elapsed = started.elapsed().as_millis();
+        let log = take_tray_gesture_log();
+        checks.push((
+            "single-click-shows-panel-fast",
+            fast && !main_visible() && log == vec![TrayClickGesture::SingleClick],
+            format!(
+                "elapsed_ms={elapsed} panel_visible={} main_visible={} gestures={log:?}",
+                panel_visible(),
+                main_visible()
+            ),
+        ));
+
+        // A later single click (outside the double-click window) hides it again.
+        std::thread::sleep(Duration::from_millis(560));
+        reset_tray_gesture_log();
+        dispatch_tray_click(&app, TrayClickInput::LeftUp);
+        let closed = wait_panel(false);
+        let log = take_tray_gesture_log();
+        checks.push((
+            "single-click-toggles-panel-closed",
+            closed && log == vec![TrayClickGesture::SingleClick],
+            format!(
+                "panel_visible={} gestures={log:?}",
+                panel_visible()
+            ),
+        ));
+
+        // Double click: the immediate single click is undone by opening the
+        // main window and collapsing the panel.
+        super::window::hide_main_window(&app);
+        let _ = wait_main(false);
+        std::thread::sleep(Duration::from_millis(560));
+        reset_tray_gesture_log();
+        dispatch_tray_click(&app, TrayClickInput::LeftUp);
+        let shown = wait_panel(true);
+        std::thread::sleep(Duration::from_millis(60));
+        dispatch_tray_click(&app, TrayClickInput::LeftUp);
+        let main_shown = wait_main(true);
+        let panel_gone = wait_panel(false);
+        let log = take_tray_gesture_log();
+        std::thread::sleep(Duration::from_millis(600));
+        let extra = take_tray_gesture_log();
+        checks.push((
+            "double-click-opens-main-without-panel",
+            shown
+                && main_shown
+                && panel_gone
+                && log == vec![TrayClickGesture::SingleClick, TrayClickGesture::DoubleClick]
+                && extra.is_empty(),
+            format!(
+                "panel_shown={} main_visible={} panel_visible={} gestures={log:?} extra={extra:?}",
+                shown,
+                main_visible(),
+                panel_visible()
+            ),
+        ));
+
+        // A rapid burst is one single + one double gesture at most: the main
+        // window ends up visible exactly once and the panel is not left behind.
+        super::window::hide_main_window(&app);
+        let _ = wait_main(false);
+        super::quick_panel::hide(&app);
+        let _ = wait_panel(false);
+        std::thread::sleep(Duration::from_millis(560));
+        reset_tray_gesture_log();
+        for _ in 0..5 {
+            dispatch_tray_click(&app, TrayClickInput::LeftUp);
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        let main_shown = wait_main(true);
+        let panel_gone = wait_panel(false);
+        let log = take_tray_gesture_log();
+        std::thread::sleep(Duration::from_millis(600));
+        let extra = take_tray_gesture_log();
+        checks.push((
+            "rapid-clicks-open-main-once",
+            main_shown
+                && panel_gone
+                && log == vec![TrayClickGesture::SingleClick, TrayClickGesture::DoubleClick]
+                && extra.is_empty(),
+            format!(
+                "main_visible={} panel_visible={} gestures={log:?} extra={extra:?}",
+                main_visible(),
+                panel_visible()
+            ),
+        ));
+
+        // Rebuilding the native menu (locale change) keeps the click pipeline.
+        super::window::hide_main_window(&app);
+        let _ = wait_main(false);
+        super::quick_panel::hide(&app);
+        let _ = wait_panel(false);
+        std::thread::sleep(Duration::from_millis(560));
+        super::set_app_locale(&app);
+        std::thread::sleep(Duration::from_millis(100));
+        let tray_alive = app.tray_by_id(TRAY_ID).is_some();
+        reset_tray_gesture_log();
+        dispatch_tray_click(&app, TrayClickInput::LeftUp);
+        let shown = wait_panel(true);
+        std::thread::sleep(Duration::from_millis(520));
+        let log = take_tray_gesture_log();
+        checks.push((
+            "menu-rebuild-keeps-click",
+            tray_alive && shown && log == vec![TrayClickGesture::SingleClick],
+            format!(
+                "tray_alive={tray_alive} panel_visible={} gestures={log:?}",
+                panel_visible()
+            ),
+        ));
+
+        for (name, ok, detail) in &checks {
+            if *ok {
+                log::info!("[selftest][tray] PASS {name} {detail}");
+            } else {
+                log::error!("[selftest][tray] FAIL {name} {detail}");
+            }
+        }
+        let passed = checks.iter().filter(|(_, ok, _)| *ok).count();
+        let failed = checks.len() - passed;
+        log::info!("[selftest][tray] DONE passed={passed} failed={failed}");
+    });
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The single-click action maps only the explicit opt-in to the main
+    /// window; every other value keeps the default panel toggle.
+    #[test]
+    fn single_click_action_maps_the_persisted_setting() {
+        assert_eq!(
+            single_click_action("quickPanel"),
+            TraySingleClickAction::ToggleQuickPanel
+        );
+        assert_eq!(
+            single_click_action("mainWindow"),
+            TraySingleClickAction::OpenMainWindow
+        );
+        for unknown in ["", "MAINWINDOW", "main-window", "nope"] {
+            assert_eq!(
+                single_click_action(unknown),
+                TraySingleClickAction::ToggleQuickPanel,
+                "{unknown:?} must keep the default panel toggle"
+            );
+        }
+    }
+
+    /// The default shell settings keep the existing single-click behaviour.
+    #[test]
+    fn default_settings_toggle_the_panel() {
+        let settings = crate::settings::ShellSettings::default();
+        assert_eq!(
+            single_click_action(&settings.tray_left_click_action),
+            TraySingleClickAction::ToggleQuickPanel
+        );
+    }
+
+    #[test]
+    fn tray_icon_event_listener_is_registered_in_one_place_only() {
+        let shell_mod = include_str!("mod.rs");
+        let tray_code = include_str!("tray.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+
+        assert_eq!(
+            shell_mod
+                .matches("app.on_tray_icon_event(tray::on_tray_icon_event)")
+                .count(),
+            1,
+            "the global tray icon listener must be registered exactly once in shell::init"
+        );
+        assert_eq!(
+            tray_code.matches(".on_tray_icon_event(").count(),
+            0,
+            "a TrayIconBuilder listener would be called in addition to the global listener for every event"
+        );
+    }
 
     /// **模板图必须是「形状由 alpha 表达」的图，不能是实心块。**
     ///

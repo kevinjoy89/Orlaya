@@ -1,0 +1,340 @@
+import { describe, it, expect, vi } from "vitest";
+import React, { isValidElement, type ReactElement, type ReactNode } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderToStaticMarkup } from "react-dom/server";
+import { OverviewPage, type OverviewPageProps } from "@/panel/pages/quick-panel/OverviewPage";
+import { SelectMenuView } from "@/panel/pages/quick-panel/SelectMenu";
+import { parseTraySummary } from "@/panel/pages/quick-panel/overview";
+import type { UsageOverviewState } from "@/panel/pages/quick-panel/overviewStore";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
+
+const summary = parseTraySummary({
+  day: { requests: 2, prompt: 100, completion: 50, cached: 20, errors: 0 },
+  week: { requests: 5, prompt: 200, completion: 100, cached: 100, errors: 3 },
+  month: { requests: 9, prompt: 900, completion: 100, cached: 100, errors: 1 },
+  year: { requests: 12, prompt: 1200, completion: 300, cached: 300, errors: 0 },
+  all: { requests: 20, prompt: 2000, completion: 500, cached: 500, errors: 4 },
+})!;
+
+function state(overrides: Partial<UsageOverviewState> = {}): UsageOverviewState {
+  return {
+    source: "gateway",
+    period: "day",
+    status: "ready",
+    summary,
+    summarySource: "gateway",
+    error: false,
+    ...overrides,
+  };
+}
+
+function props(overrides: Partial<OverviewPageProps> = {}): OverviewPageProps {
+  return {
+    locale: "en",
+    state: state(),
+    onSelectSource: () => {},
+    onSelectPeriod: () => {},
+    onRetry: () => {},
+    onOpenUsage: () => {},
+    ...overrides,
+  };
+}
+
+function render(overrides: Partial<OverviewPageProps> = {}) {
+  return renderToStaticMarkup(<OverviewPage {...props(overrides)} />);
+}
+
+function findAll(
+  node: ReactNode,
+  predicate: (element: ReactElement<Record<string, any>>) => boolean,
+): Array<ReactElement<Record<string, any>>> {
+  const out: Array<ReactElement<Record<string, any>>> = [];
+  const visit = (value: any) => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (isValidElement(value)) {
+      const element = value as ReactElement<Record<string, any>>;
+      if (predicate(element)) out.push(element);
+      visit(element.props.children);
+    }
+  };
+  visit(node);
+  return out;
+}
+
+describe("overview page gateway rendering", () => {
+  it("shows total tokens as input plus output with requests, zero failures and cache hit", () => {
+    const html = render();
+    expect(html).toContain('data-testid="qp-overview"');
+    expect(html).toContain('data-source="gateway"');
+    expect(html).toContain('data-period="day"');
+    expect(html).toContain(">150</div>");
+    expect(html).toContain("Total Tokens");
+    expect(html).toContain("2</b> requests");
+    expect(html).toContain("0 failed");
+    expect(html).toContain("20.0%");
+    expect(html).toContain("Cache hit");
+    expect(html).toContain("Input");
+    expect(html).toContain("Output");
+    expect(html).toContain("Cached");
+    expect(html).toMatch(/qp-failure-zero/);
+    expect(html).not.toContain("qp-failure-alert");
+    expect(html).not.toMatch(/records/);
+  });
+
+  it("uses the selected period bucket and highlights real failures", () => {
+    const html = render({ state: state({ period: "week" }) });
+    expect(html).toContain('data-period="week"');
+    expect(html).toContain(">300</div>");
+    expect(html).toContain("5</b> requests");
+    expect(html).toContain("3 failed");
+    expect(html).toContain("50.0%");
+    expect(html).toContain("qp-failure-alert");
+    expect(html).not.toContain("qp-failure-zero");
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-period="week"|data-period="week"[^>]*aria-pressed="true"/);
+  });
+
+  it("marks every period button with aria-pressed and selects exactly one", () => {
+    const html = render({ state: state({ period: "month" }) });
+    for (const label of ["Today", "This week", "This month", "This year", "All time"]) {
+      expect(html).toContain(label);
+    }
+    expect((html.match(/aria-pressed="true"/g) || []).length).toBe(1);
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-period="month"|data-period="month"[^>]*aria-pressed="true"/);
+  });
+
+  it("labels local sessions as records and never renders a failure metric", () => {
+    const html = render({
+      state: state({ source: "local", summarySource: "local", period: "week" }),
+    });
+    expect(html).toContain('data-source="local"');
+    expect(html).toContain("5</b> records");
+    expect(html).toContain("50.0%");
+    expect(html).not.toContain("requests");
+    expect(html).not.toContain("failed");
+    expect(html).not.toContain('data-testid="qp-overview-failures"');
+    expect(html).toContain('<span class="qp-sr-only">Data source: </span>');
+    expect(html).toContain('<span class="qp-pick-value">Local sessions</span>');
+    expect(html).not.toContain('aria-label="Data source:');
+  });
+
+  it("never shows another source's summary before the new source has loaded", () => {
+    const html = render({
+      state: state({ source: "local", summarySource: "gateway", status: "loading", summary }),
+    });
+    expect(html).toContain('data-testid="qp-overview-loading"');
+    expect(html).toContain("Loading usage…");
+    expect(html).not.toContain('data-testid="qp-overview-tokens"');
+    expect(html).toContain('data-source="local"');
+  });
+
+  it("renders a refresh failure note while keeping the last successful summary", () => {
+    const html = render({ state: state({ error: true }) });
+    expect(html).toContain('data-testid="qp-overview-refresh-failed"');
+    expect(html).toContain("Refresh failed");
+    expect(html).toContain(">150</div>");
+  });
+
+  it("renders the empty state with filters and a jump to usage analytics", () => {
+    const empty = parseTraySummary({ day: { requests: 0, prompt: 0, completion: 0, cached: 0 } })!;
+    const html = render({ state: state({ summary: empty }) });
+    expect(html).toContain('data-testid="qp-overview-empty"');
+    expect(html).toContain("No usage yet");
+    expect(html).toContain("Open Usage Analytics");
+    expect(html).toContain("Today");
+    expect(html).not.toContain('data-testid="qp-overview-tokens"');
+  });
+
+  it("renders a retry action when loading failed and keeps the filters visible", () => {
+    const html = render({ state: state({ status: "error", summary: null, summarySource: null, error: true }) });
+    expect(html).toContain('data-testid="qp-overview-error"');
+    expect(html).toContain("Couldn&#x27;t load usage");
+    expect(html).toContain("Retry");
+    expect(html).toContain("Today");
+    expect(html).not.toContain('data-testid="qp-overview-tokens"');
+  });
+
+  it("renders in Simplified Chinese and Traditional Chinese", () => {
+    const simplified = render({ locale: "zh-CN", state: state({ period: "week" }) });
+    for (const word of ["总 Token", "本周", "次请求", "次失败", "缓存命中", "输入", "输出", "缓存", "数据源"]) {
+      expect(simplified, word).toContain(word);
+    }
+    const traditional = render({
+      locale: "zh-TW",
+      state: state({ source: "local", summarySource: "local", period: "week" }),
+    });
+    for (const word of ["總 Token", "本週", "筆記錄", "快取命中", "本地工作階段".replace("本地", "本機"), "資料來源"]) {
+      expect(traditional, word).toContain(word);
+    }
+  });
+
+  it("reserves empty slots for cost, trend and ranking sections", () => {
+    const base = render();
+    expect(base).not.toContain('data-slot="cost"');
+    expect(base).not.toContain('data-slot="trend"');
+    expect(base).not.toContain('data-slot="ranking"');
+    const slotted = render({
+      slots: {
+        cost: <span data-testid="cost-slot">cost</span>,
+        trend: <span data-testid="trend-slot">trend</span>,
+        ranking: <span data-testid="ranking-slot">ranking</span>,
+      },
+    });
+    expect(slotted).toContain('data-slot="cost"');
+    expect(slotted).toContain('data-testid="cost-slot"');
+    expect(slotted).toContain('data-slot="trend"');
+    expect(slotted).toContain('data-slot="ranking"');
+  });
+
+  it("leaves the usage analytics entry to the ranking slot when one is supplied", () => {
+    // The ranking component carries its own analytics link, so rendering the page
+    // level one as well would put two identical entries on the same screen
+    const slotted = render({
+      slots: { ranking: <span data-testid="ranking-slot">ranking</span> },
+    });
+    expect(slotted).not.toContain('data-testid="qp-open-usage"');
+
+    // Without a ranking slot the page has to keep offering the entry
+    expect(render()).toContain('data-testid="qp-open-usage"');
+  });
+});
+
+describe("overview page callbacks", () => {
+  it("selects periods and opens usage analytics from both the data and empty states", () => {
+    const onSelectPeriod = vi.fn();
+    const onOpenUsage = vi.fn();
+    const tree = OverviewPage(props({ onSelectPeriod, onOpenUsage })) as ReactElement;
+    const week = findAll(tree, (el) => el.props["data-period"] === "week" && typeof el.props.onClick === "function")[0];
+    week.props.onClick();
+    expect(onSelectPeriod).toHaveBeenCalledWith("week");
+    findAll(tree, (el) => el.props["data-testid"] === "qp-open-usage")[0].props.onClick();
+    findAll(tree, (el) => el.props["data-testid"] === "qp-open-usage")[0].props.onClick();
+    expect(onOpenUsage).toHaveBeenCalled();
+
+    const empty = parseTraySummary({ day: { requests: 0, prompt: 0, completion: 0, cached: 0 } })!;
+    const emptyTree = OverviewPage(
+      props({ state: state({ summary: empty }), onOpenUsage }),
+    ) as ReactElement;
+    const emptyUsage = findAll(emptyTree, (el) => el.props["data-testid"] === "qp-overview-empty-usage")[0];
+    emptyUsage.props.onClick();
+    expect(onOpenUsage).toHaveBeenCalledTimes(3);
+  });
+
+  it("invokes retry from the error state", () => {
+    const onRetry = vi.fn();
+    const tree = OverviewPage(
+      props({ state: state({ status: "error", summary: null, summarySource: null, error: true }), onRetry }),
+    ) as ReactElement;
+    const retry = findAll(tree, (el) => el.type === "button" && el.props.children === "Retry")[0];
+    retry.props.onClick();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("themed select menu markup", () => {
+  const options = [
+    { value: "gateway", label: "Orlaya" },
+    { value: "local", label: "Local sessions" },
+  ];
+
+  it("shows a closed trigger with menu semantics", () => {
+    const html = renderToStaticMarkup(
+      <SelectMenuView
+        label="Data source"
+        value="gateway"
+        options={options}
+        open={false}
+        highlightedIndex={0}
+        triggerId="source-trigger"
+        menuId="source-menu"
+      />,
+    );
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('<span class="qp-sr-only">Data source: </span>');
+    expect(html).toContain('<span class="qp-pick-value">Orlaya</span>');
+    expect(html).not.toContain('aria-label="Data source:');
+    expect(html).not.toContain('role="menu"');
+    expect(html).not.toContain("qp-menu-check");
+  });
+
+  it("marks the current item with accent state and a check mark while open", () => {
+    const html = renderToStaticMarkup(
+      <SelectMenuView
+        label="Data source"
+        value="local"
+        options={options}
+        open
+        highlightedIndex={1}
+        triggerId="source-trigger"
+        menuId="source-menu"
+      />,
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('aria-controls="source-menu"');
+    expect(html).toContain('id="source-menu"');
+    expect(html).toContain('role="menu"');
+    expect(html).toContain('aria-label="Data source"');
+    expect((html.match(/role="menuitemradio"/g) || []).length).toBe(2);
+    expect(html).toMatch(
+      /<button[^>]*role="menuitemradio"[^>]*aria-checked="true"[^>]*data-value="local"[^>]*>.*?Local sessions.*?qp-menu-check.*?✓/,
+    );
+    expect(html).toMatch(
+      /<button[^>]*role="menuitemradio"[^>]*aria-checked="false"[^>]*data-value="gateway"/,
+    );
+    expect(html).toContain("qp-menu-item-checked");
+    expect(html).toContain("qp-menu-item-active");
+    expect((html.match(/qp-menu-check/g) || []).length).toBe(1);
+    expect(html).toContain("✓");
+  });
+});
+
+describe("overview wiring guards", () => {
+  it("routes Escape through the escape layer before collapsing the panel", () => {
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    const consume = page.indexOf("quickPanelEscapeLayer.consume()");
+    const collapse = page.indexOf("collapse();");
+    expect(consume).toBeGreaterThan(-1);
+    expect(collapse).toBeGreaterThan(consume);
+    expect(page).toContain("enabled: state.status === \"ready\"");
+    expect(page).toContain("shownEvent: QUICK_PANEL_SHOWN_EVENT");
+    expect(page).toContain("openMain(\"usage\")");
+    expect(page).toContain("<OverviewPage");
+
+    const menu = read("src/panel/pages/quick-panel/SelectMenu.tsx");
+    expect(menu).toContain("quickPanelEscapeLayer.push");
+    expect(menu).toContain("quickPanelEscapeLayer.push(() => closeMenu(true))");
+    expect(menu).toContain("selectMenuKeyDown(");
+    expect(menu).toContain("selectMenuTriggerKeyDown(");
+    expect(menu).toContain("event.stopPropagation()");
+  });
+
+  it("reloads tray defaults whenever the reused panel is shown and clears data when the session is lost", () => {
+    const hook = read("src/panel/pages/quick-panel/useUsageOverview.ts");
+    const session = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
+    expect(session).toContain("window.addEventListener(shownEvent, onShown)");
+    expect(hook).toContain("enabled && visible");
+    expect(hook).toContain("store.clear()");
+    expect(hook).toContain("store.activate()");
+    expect(hook).toContain("quickPanelBridge.trayDefaults()");
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    expect(page).toContain("void overview.refresh()");
+  });
+
+  it("styles the checked dropdown item with the accent background and weakens zero failures", () => {
+    const css = read("src/panel/pages/quick-panel/quick-panel.css");
+    expect(css).toMatch(/\.qp-menu-item\[aria-checked="true"\],[^{]*\{[^}]*background:\s*var\(--qp-soft\)/);
+    expect(css).toContain(".qp-menu-check");
+    expect(css).toMatch(/\.qp-failure-zero\s*\{[^}]*color:\s*var\(--qp-muted\)/);
+    expect(css).toMatch(/\.qp-failure-alert\s*\{[^}]*color:\s*var\(--qp-danger\)/);
+    expect(css).toContain("--qp-warn: #b45309");
+    expect(css).toContain("--qp-warn: #fbbf24");
+  });
+});

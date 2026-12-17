@@ -46,8 +46,30 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "trayUsagePeriod",
     "trayUsageInterval",
     "trayUsageSource",
+    "trayMetric",
     "agentUsageEnabled",
+    "trayLeftClickAction",
+    "quickPanelDefaultPage",
+    "quickPanelRememberPage",
+    "quickPanelAutoRefresh",
+    "quickPanelRefreshInterval",
+    "quickPanelShortcut",
+    // The notification switch is a user preference. The prompt record
+    // (`quickPanelNotifyPermissionAsked`) is deliberately absent: only the
+    // shell knows whether it has shown the OS permission prompt.
+    "quickPanelNotifications",
 ];
+
+/// Whether the panel may write this settings key.
+///
+/// Exposed so the contract tests can assert both directions of the allow-list
+/// without duplicating it.
+///
+/// @param key Settings key the panel wants to write
+/// @return True when the key is renderer-writable
+pub fn is_writable_setting_key(key: &str) -> bool {
+    WRITABLE_SETTING_KEYS.contains(&key)
+}
 
 /// 设置写入：`launchAtLogin` 写系统登录项，其余键写 `<dataDir>/shell-settings.json`，
 /// 返回写入后的完整设置（对齐 `main.js:686-698`）。
@@ -62,14 +84,26 @@ pub async fn shell_set_settings(
     let is_tray_usage = key == "trayUsageEnabled"
         || key == "trayUsagePeriod"
         || key == "trayUsageInterval"
-        || key == "trayUsageSource";
+        || key == "trayUsageSource"
+        || key == "trayMetric";
     let is_agent_usage = key == "agentUsageEnabled";
+    let is_shortcut = key == "quickPanelShortcut";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;
-    } else if !WRITABLE_SETTING_KEYS.contains(&key.as_str()) {
+    } else if !is_writable_setting_key(&key) {
         // Unknown keys are rejected: the updater cache (lastCheckAt /
         // lastCheckResult) and friends may only be written by the shell.
         return Err(format!("Unsupported settings key: {key}"));
+    } else if is_shortcut {
+        // The shortcut is applied to the system before it is persisted: a
+        // combination the OS refuses must not be written, otherwise the next
+        // launch reads a binding that never fires and the panel shows a lie.
+        let raw = value.as_str().unwrap_or_default().to_string();
+        let canonical = super::shortcut::apply_setting(&app, &raw).map_err(|e| e.to_json())?;
+        let data_dir = crate::gateway::resolve_data_dir(&app)?;
+        let mut patch = Map::new();
+        patch.insert(key, Value::String(canonical));
+        crate::settings::write(&data_dir, Value::Object(patch));
     } else {
         let data_dir = crate::gateway::resolve_data_dir(&app)?;
         let mut patch = Map::new();
@@ -84,6 +118,8 @@ pub async fn shell_set_settings(
     // `trayUsage*` 再走一条：立即拉一次用量（或清理显示），不等轮询兜底。
     if is_locale {
         super::set_app_locale(&app);
+    } else if is_shortcut {
+        // Nothing to refresh: the shortcut has no menu or tray representation.
     } else if is_tray_usage {
         super::tray_usage::reload(&app);
         super::tray::refresh(&app);
@@ -148,6 +184,27 @@ pub fn settings_payload(app: &AppHandle) -> Result<Value, String> {
         "platform".into(),
         Value::String(std::env::consts::OS.to_string()),
     );
+    // The binding the shell actually holds, not the one on disk. A launch that
+    // could not claim the stored combination (another application took it
+    // while Orlaya was closed) keeps the file untouched but must not show a
+    // shortcut that never fires - the panel would then report a feature that
+    // does not exist.
+    if let Some(manager) = app.try_state::<super::shortcut::ShortcutManager>() {
+        map.insert(
+            "quickPanelShortcut".into(),
+            Value::String(manager.canonical()),
+        );
+    }
+    // Live notification permission, so the settings section can show an honest
+    // "blocked" hint instead of a switch that looks on while the OS drops every
+    // notification. Payload-only: the value is the OS state, not a preference.
+    if let Some(state) = app.try_state::<super::notify::NotificationState>() {
+        let permission = state.0.permission();
+        map.insert(
+            "notifyPermission".into(),
+            serde_json::to_value(permission).unwrap_or(Value::Null),
+        );
+    }
     let app_version = app.package_info().version.to_string();
     map.insert("appVersion".into(), Value::String(app_version.clone()));
     // 陈旧「有更新」的第二道防线（第一道在 `updater::checker` 的缓存失效里）
@@ -306,6 +363,68 @@ pub fn request_update_check(app: &AppHandle) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Every persisted shell setting must be reachable from the panel except
+    /// the updater cache, which only the shell may write.
+    ///
+    /// This keeps `WRITABLE_SETTING_KEYS` in sync with `ShellSettings`: adding
+    /// a key to the struct without adding it here would silently make the new
+    /// setting read-only from the UI, and adding a key here that the struct
+    /// drops would be a setting the panel writes but never reads back.
+    #[test]
+    fn writable_keys_cover_every_persisted_setting_except_the_updater_cache() {
+        let value = serde_json::to_value(crate::settings::ShellSettings::default()).unwrap();
+        let persisted: Vec<&str> = value
+            .as_object()
+            .expect("settings serialize to an object")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        // The updater cache is shell-owned; the notification prompt record is
+        // shell state too, because only the shell knows whether it prompted
+        let shell_only = [
+            "lastCheckAt",
+            "lastCheckResult",
+            "quickPanelNotifyPermissionAsked",
+        ];
+        for key in &persisted {
+            if shell_only.contains(key) {
+                assert!(
+                    !WRITABLE_SETTING_KEYS.contains(key),
+                    "{key} is the updater cache and must stay shell-only"
+                );
+                continue;
+            }
+            assert!(
+                WRITABLE_SETTING_KEYS.contains(key),
+                "{key} is persisted but not writable from the panel"
+            );
+        }
+        for key in WRITABLE_SETTING_KEYS {
+            assert!(
+                persisted.contains(key),
+                "{key} is writable but not part of ShellSettings"
+            );
+        }
+    }
+
+    /// The quick panel and tray settings this change adds must all be writable,
+    /// otherwise the settings UI could display them but never save them.
+    #[test]
+    fn tray_and_quick_panel_keys_are_writable() {
+        for key in [
+            "trayLeftClickAction",
+            "quickPanelDefaultPage",
+            "quickPanelRememberPage",
+            "quickPanelAutoRefresh",
+            "quickPanelRefreshInterval",
+        ] {
+            assert!(
+                WRITABLE_SETTING_KEYS.contains(&key),
+                "{key} must be writable from the panel"
+            );
+        }
+    }
 
     /// ★ 显示层防线：关闭自动检查的用户也要能看到旧结论失效。
     #[test]

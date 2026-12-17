@@ -100,7 +100,7 @@ function buildHint(
       return {
         kind,
         tone: "warn",
-        title: t("routingTitle", { count: input.routing.failureCount }),
+        title: t("routingTitle", { count: input.routing.consecutiveFailures }),
         body: t("routingBody"),
         action: t("routingAction"),
         target: "main",

@@ -37,7 +37,7 @@ export interface AlertLevels {
 /** Routing counters the routing feed already publishes */
 export interface RoutingAlertInput {
   /** Current streak, independent of the period failure total */
-  failureCount: number;
+  consecutiveFailures: number;
   /** Final success ratio (0..1); null when the period has no requests */
   successRate: number | null;
   totalCount: number;
@@ -109,7 +109,7 @@ export function computeAlertLevels(inputs: AlertInputs): AlertLevels {
 function routingLevel(routing: RoutingAlertInput): RoutingLevel {
   // An idle gateway and a period without finalized requests are not failures
   if (!Number.isFinite(routing.totalCount) || routing.totalCount <= 0) return "healthy";
-  if (!Number.isFinite(routing.failureCount) || routing.failureCount < 2) return "healthy";
+  if (!Number.isFinite(routing.consecutiveFailures) || routing.consecutiveFailures < 2) return "healthy";
   const rate = routing.successRate;
   if (typeof rate !== "number" || !Number.isFinite(rate)) return "degraded";
   if (rate >= ROUTING_DEGRADED_RATE) return "degraded";

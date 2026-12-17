@@ -19,7 +19,7 @@ function inputs(overrides: Partial<AlertInputs> = {}): AlertInputs {
   return {
     sessionStatus: "ready",
     refreshError: false,
-    routing: { failureCount: 0, successRate: 1, totalCount: 10 },
+    routing: { consecutiveFailures: 0, successRate: 1, totalCount: 10 },
     quota: { worstLevel: "normal", watchedCount: 2 },
     ...overrides,
   };

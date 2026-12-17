@@ -16,7 +16,7 @@ function healthyInputs(overrides: Partial<AlertInputs> = {}): AlertInputs {
   return {
     sessionStatus: "ready",
     refreshError: false,
-    routing: { failureCount: 0, successRate: 1, totalCount: 10 },
+    routing: { consecutiveFailures: 0, successRate: 1, totalCount: 10 },
     quota: { worstLevel: "normal", watchedCount: 2 },
     ...overrides,
   };
@@ -48,23 +48,23 @@ describe("alert level ladders", () => {
   it("splits routing into healthy, degraded and failing from the failure ratio", () => {
     expect(
       computeAlertLevels(
-        healthyInputs({ routing: { failureCount: 0, successRate: 1, totalCount: 20 } }),
+        healthyInputs({ routing: { consecutiveFailures: 0, successRate: 1, totalCount: 20 } }),
       ).routing,
     ).toBe("healthy");
     expect(
       computeAlertLevels(
-        healthyInputs({ routing: { failureCount: 2, successRate: 0.8, totalCount: 10 } }),
+        healthyInputs({ routing: { consecutiveFailures: 2, successRate: 0.8, totalCount: 10 } }),
       ).routing,
     ).toBe("degraded");
     expect(
       computeAlertLevels(
-        healthyInputs({ routing: { failureCount: 6, successRate: 0.4, totalCount: 10 } }),
+        healthyInputs({ routing: { consecutiveFailures: 6, successRate: 0.4, totalCount: 10 } }),
       ).routing,
     ).toBe("failing");
     // No traffic at all is not a failure: an idle gateway must not alarm
     expect(
       computeAlertLevels(
-        healthyInputs({ routing: { failureCount: 0, successRate: null, totalCount: 0 } }),
+        healthyInputs({ routing: { consecutiveFailures: 0, successRate: null, totalCount: 0 } }),
       ).routing,
     ).toBe("healthy");
   });
@@ -128,7 +128,7 @@ describe("escalation rule", () => {
           healthyInputs({
             sessionStatus: status,
             refreshError: true,
-            routing: { failureCount: 10, successRate: 0, totalCount: 10 },
+            routing: { consecutiveFailures: 10, successRate: 0, totalCount: 10 },
             quota: { worstLevel: "depleted", watchedCount: 1 },
           }),
         ),
@@ -140,9 +140,9 @@ describe("escalation rule", () => {
 });
 
 it("alerts on two consecutive failures even with a high period success rate", () => {
-  const routing = { failureCount: 2, successRate: 0.98, totalCount: 100 };
+  const routing = { consecutiveFailures: 2, successRate: 0.98, totalCount: 100 };
   expect(computeAlertLevels(healthyInputs({ routing })).routing).toBe("degraded");
   expect(computeAlertLevels(healthyInputs({
-    routing: { failureCount: 1, successRate: 0, totalCount: 1 },
+    routing: { consecutiveFailures: 1, successRate: 0, totalCount: 1 },
   })).routing).toBe("healthy");
 });

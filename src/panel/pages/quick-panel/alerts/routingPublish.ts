@@ -12,7 +12,8 @@ export const ROUTING_ALERTS_EVENT = "orlaya:quick-panel-routing-alerts";
 
 /** The counters the anomaly hints need from the routing feed */
 export interface RoutingAlertsSnapshot {
-  failureCount: number;
+  /** Current streak, independent of the period failure total */
+  consecutiveFailures: number;
   /** Final success ratio (0..1); null when the period has no requests */
   successRate: number | null;
   totalCount: number;
@@ -36,7 +37,7 @@ export function publishRoutingAlerts(
   const period = snapshot.period;
   return publishRoutingCounters(
     {
-      failureCount: period.consecutiveFailures ?? 0,
+      consecutiveFailures: period.consecutiveFailures ?? 0,
       // An unknown ratio stays null: a period without requests is not a 0% rate
       successRate: typeof period.successRate === "number" ? period.successRate : null,
       totalCount: period.totalCount,
@@ -59,7 +60,7 @@ export function publishRoutingCounters(
   },
 ): RoutingAlertsSnapshot {
   latest = {
-    failureCount: counters.failureCount,
+    consecutiveFailures: counters.consecutiveFailures,
     successRate: typeof counters.successRate === "number" ? counters.successRate : null,
     totalCount: counters.totalCount,
   };

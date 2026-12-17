@@ -253,7 +253,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   const alertInputs = {
     sessionStatus: state.status,
     refreshError: freshness.retainedError,
-    routing: routingAlerts ?? { failureCount: 0, successRate: 1, totalCount: 0 },
+    routing: routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 },
     quota: {
       worstLevel: quotaWorstLevel,
       watchedCount: reminders.watchedCount,

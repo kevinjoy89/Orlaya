@@ -42,7 +42,7 @@ function snapshot(failureCount: number, successCount: number): QuickPanelRouting
 describe("routing alert snapshot", () => {
   it("reduces the routing snapshot to the three counters the hints need", () => {
     const reduced = publishRoutingAlerts(snapshot(3, 7), () => {});
-    expect(reduced).toEqual({ failureCount: 3, successRate: 0.7, totalCount: 10 });
+    expect(reduced).toEqual({ consecutiveFailures: 3, successRate: 0.7, totalCount: 10 });
   });
 
   it("keeps an unknown success rate unknown instead of inventing zero", () => {
@@ -62,7 +62,7 @@ describe("routing alert snapshot", () => {
   it("reads back what was published, and null before anything is published", () => {
     clearRoutingAlerts();
     expect(readRoutingAlerts()).toBeNull();
-    const value: RoutingAlertsSnapshot = { failureCount: 2, successRate: 0.8, totalCount: 10 };
+    const value: RoutingAlertsSnapshot = { consecutiveFailures: 2, successRate: 0.8, totalCount: 10 };
     publishRoutingCounters(value, () => {});
     expect(readRoutingAlerts()).toEqual(value);
     // Locking the session drops the summary so a signed-out panel shows nothing
@@ -74,7 +74,7 @@ describe("routing alert snapshot", () => {
 it("reports a current failure streak independently of the period total", () => {
   const data = snapshot(8, 92);
   data.period.consecutiveFailures = 2;
-  expect(publishRoutingAlerts(data, () => {}).failureCount).toBe(2);
+  expect(publishRoutingAlerts(data, () => {}).consecutiveFailures).toBe(2);
   data.period.consecutiveFailures = 0;
-  expect(publishRoutingAlerts(data, () => {}).failureCount).toBe(0);
+  expect(publishRoutingAlerts(data, () => {}).consecutiveFailures).toBe(0);
 });

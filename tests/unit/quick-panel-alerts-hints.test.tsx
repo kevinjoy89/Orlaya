@@ -18,7 +18,7 @@ function render(overrides: Partial<AlertHintsInput> = {}) {
       locale="en"
       sessionStatus="ready"
       refreshError={false}
-      routing={{ failureCount: 0, successRate: 1, totalCount: 10 }}
+      routing={{ consecutiveFailures: 0, successRate: 1, totalCount: 10 }}
       quota={{ worstLevel: "normal", watchedCount: 2, worstPercent: 80 }}
       onOpenMain={() => {}}
       onOpenQuota={() => {}}
@@ -58,7 +58,7 @@ describe("panel anomaly hints", () => {
 
   it("summarizes consecutive routing failures with a routing entry", () => {
     const html = render({
-      routing: { failureCount: 6, successRate: 0.4, totalCount: 10 },
+      routing: { consecutiveFailures: 6, successRate: 0.4, totalCount: 10 },
     });
     expect(html).toContain('data-alert-kind="routing"');
     // The summary names the count so the user can judge the severity
@@ -92,7 +92,7 @@ describe("panel anomaly hints", () => {
     const html = render({
       sessionStatus: "locked",
       refreshError: true,
-      routing: { failureCount: 6, successRate: 0.4, totalCount: 10 },
+      routing: { consecutiveFailures: 6, successRate: 0.4, totalCount: 10 },
       quota: { worstLevel: "depleted", watchedCount: 1, worstPercent: 0 },
     });
     const order = [...html.matchAll(/data-alert-kind="(\w+)"/g)].map((m) => m[1]);
@@ -109,7 +109,7 @@ describe("panel anomaly hints", () => {
         locale="zh-CN"
         sessionStatus="offline"
         refreshError={false}
-        routing={{ failureCount: 0, successRate: 1, totalCount: 0 }}
+        routing={{ consecutiveFailures: 0, successRate: 1, totalCount: 0 }}
         quota={{ worstLevel: "normal", watchedCount: 0, worstPercent: null }}
         onOpenMain={() => {}}
         onOpenQuota={() => {}}

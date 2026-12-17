@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reject a commit message that breaks the rules in AGENTS.md.
+#
+# Git passes the message file as $1. Autosquash markers (fixup!/squash!) pass so
+# that an interactive rebase can still fold work.
+set -e
+
+node tools/check-commit-msg.mjs "$1"

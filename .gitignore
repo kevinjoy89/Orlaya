@@ -89,6 +89,7 @@ ecosystem.config.*
 docs/*
 !docs/ARCHITECTURE.md
 !docs/adr
+!docs/agents
 !docs/plans
 !docs/release-notes
 

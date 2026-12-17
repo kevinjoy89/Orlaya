@@ -87,6 +87,44 @@ npm --prefix desktop-tauri run verify:updater-shim
 npm --prefix desktop-tauri run gateway:build
 ```
 
+### CI verification
+
+Run `node tools/ci-status.mjs [ref]` from the repository root with an authenticated GitHub CLI. It defaults to HEAD and reports the latest CI and Desktop runs for that exact commit, including attempts, unfinished jobs and available release artifacts. A missing run can mean path filters excluded the workflow. Artifact availability is separate from workflow success.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Both workflows succeeded |
+| 1 | A workflow finished unsuccessfully |
+| 2 | The commit or GitHub data could not be read |
+| 3 | A workflow is pending or has no matching run |
+
+From `tests/`, use `TZ=UTC npm run test:quota-time` to reproduce the targeted time checks. CI also runs them with `Asia/Shanghai` and `America/Los_Angeles`.
+
+The comment check compares the PR base or previous push with HEAD. Manual runs compare the latest commit with its first parent. Only a branch creation push with an all-zero previous SHA skips this step. A missing revision or failed Git command fails the check.
+
+### Local hooks
+
+CI runs the same typecheck, lint and comment-language check, so a red build is caught there too. Wiring the hooks locally just makes the feedback faster:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+| Hook | Runs | Bypass |
+| --- | --- | --- |
+| `pre-commit` | `tools/check-new-comments.mjs` over the staged diff | `SKIP_COMMENT_CHECK=1 git commit ...` |
+| `commit-msg` | `tools/check-commit-msg.mjs` over the message | `git commit --no-verify` |
+
+The hooks are plain shell scripts in `.githooks/`, so they need no install step beyond the one `git config` above. `git commit --no-verify` skips both.
+
+### Test fixtures and the wall clock
+
+A test that reads the clock is a test that fails on some other day for someone who did not change it. Three suites broke this way in a single feature build, each time reading as a regression from the change under review. Keep fixtures relative to the run, not to a calendar date:
+
+- Derive timestamps from the run (`Date.now() + delta`) and format the expectation with the same formatter the code uses.
+- Assert on an event, not on elapsed time. A budget check should prove that a slow dependency had not settled yet, which a pending promise shows exactly and a millisecond threshold only approximates.
+- When a query window is anchored to a fixture, pass the fixture's timestamp into the recorder too; mixing a fixed window with a real `now` fails once the run passes the anchor.
+
 ---
 
 ## Code & Commit Conventions

@@ -27,6 +27,10 @@ The five triage roles use their default label names. See `docs/agents/triage-lab
 
 Orlaya uses a single-context layout with `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
+### Parallel work
+
+One writer per worktree: read `docs/agents/parallel-work.md` before dispatching another agent or committing in a tree someone else may be editing.
+
 ## Commands
 
 ### Desktop development

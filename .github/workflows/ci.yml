@@ -3,7 +3,12 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags: ["v*"]
+    paths-ignore: &docs
+      - "docs/**"
+      - "*.md"
   pull_request:
+    paths-ignore: *docs
   workflow_dispatch:
 
 concurrency:
@@ -16,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -32,13 +39,41 @@ jobs:
         working-directory: tests
         run: npm install
 
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The limit only pins the warnings that predate this gate; lower it as
+      # they get cleaned up and never raise it to make a change pass
+      - name: Lint
+        run: npx eslint . --max-warnings 18
+
+      # A new branch has no previous revision, manual runs check the latest commit
+      - name: Comment language
+        if: github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && 'HEAD^' || github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/check-new-comments.mjs --range "${BASE_SHA}..HEAD"
+
       - name: Run test suite
+        id: suite
         working-directory: tests
         continue-on-error: true
         run: npx vitest run --reporter=json --outputFile=../test-results.json || true
 
       - name: Regression gate (no pass → fail outside known-fails)
         run: node tests/__baseline__/verify-no-regression.mjs test-results.json
+
+      - name: Check time-sensitive quota tests across time zones
+        if: "!cancelled() && steps.suite.outcome != 'skipped'"
+        working-directory: tests
+        shell: bash
+        run: |
+          result=0
+          for zone in UTC Asia/Shanghai America/Los_Angeles; do
+            echo "Running quota tests in $zone"
+            TZ="$zone" npm run test:quota-time || result=1
+          done
+          exit "$result"
 
       - name: Upload test results
         if: always()

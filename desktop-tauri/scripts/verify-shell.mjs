@@ -26,6 +26,16 @@
  *   ORLAYA_CARGO_ARGS='--config source.crates-io.replace-with="rsproxy" --config source.rsproxy.registry="sparse+https://rsproxy.cn/index/"' \
  *     node scripts/verify-shell.mjs
  *
+ * Two constraints that cost a wasted round when missed:
+ *   1. `--bin` must not point at a symlinked path such as `/tmp/...`, because on macOS
+ *      `/tmp` is a link to `/private/tmp`. Tauri's `StartingBinary` rejects it with
+ *      `current_exe() that contains a symlink`, which reads like a broken binary.
+ *      Put the binary and the sidecar together in a non-symlinked directory such as
+ *      `~/.cache/orlaya/<name>-verify/`.
+ *   2. The sidecar is always read from `<SHELL_ROOT>/src-tauri/target/debug/orlaya-node`
+ *      and ignores `--bin`. Swapping the `--bin` directory while copying only the shell
+ *      makes the gateway fail to start.
+ *
  * ⚠️ 会真的启动 GUI 窗口（需要可用的桌面会话），每个场景约 10–20 秒。
  */
 
@@ -139,7 +149,11 @@ if (!statSync(BIN, { throwIfNoEntry: false })) {
   }
 }
 if (!statSync(SIDECAR, { throwIfNoEntry: false })) {
-  console.error(`[shell] 找不到 sidecar ${SIDECAR}，先跑：node scripts/stage-sidecar.mjs`);
+  console.error(
+    `[shell] 找不到 sidecar ${SIDECAR}\n` +
+      "[shell] sidecar 路径固定为 <SHELL_ROOT>/src-tauri/target/debug/orlaya-node，与 --bin 无关；\n" +
+      "[shell] 先跑 node scripts/stage-sidecar.mjs，或把 orlaya-node 拷到该路径。",
+  );
   process.exit(2);
 }
 if (!existsSync(join(GATEWAY_DIR, "custom-server.js"))) {

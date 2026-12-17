@@ -292,8 +292,8 @@ export default function TraySettings({
         </Group>
 
         {/* Menu bar metric: the whole group is macOS only. Other platforms hide it
-        rather than disabling it, because a metric that can never render is noise. */}
-            其它平台没有菜单栏文字，留着五个永远不生效的选项只会误导 */}
+            rather than disabling it, because a metric that can never render is noise */}
+
         {trayUnsupported ? null : (
           <Group>
             <Row

@@ -1627,7 +1627,7 @@ mod tests {
     #[test]
     fn independent_codex_discovery_preserves_existing_cursor_keys() {
         let dir = std::env::temp_dir().join(format!("orlaya-discovery-{}", std::process::id()));
-        let nested = dir.join("2026/12/02");
+        let nested = dir.join("2026").join("12").join("02");
         std::fs::create_dir_all(&nested).unwrap();
         let path = nested.join("rollout.jsonl");
         std::fs::write(&path, b"{}\n").unwrap();

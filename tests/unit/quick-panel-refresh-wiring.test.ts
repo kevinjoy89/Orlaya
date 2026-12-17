@@ -27,6 +27,20 @@ describe("quick panel page refresh wiring", () => {
     expect(page).toContain('state.status === "locked"');
   });
 
+  it("keeps the footer stamp on an offline page and the alert off the tab switch", () => {
+    // A page whose details are not being fetched still shows the last success,
+    // so an empty details list must not erase the stamp
+    expect(page).toContain('state.status === "ready" ? details : [overview.state]');
+    expect(page).toContain("alertFreshness.retainedError");
+    expect(page).toContain("const alertFreshness = visibleUsageFreshness(");
+  });
+
+  it("keeps the routing page mounted while the panel is hidden", () => {
+    // The feed closes its stream on the hidden event and keeps the last
+    // snapshot, so unmounting the page would throw that snapshot away
+    expect(page).not.toContain('activeTab === "routing" && panelVisible');
+  });
+
   it("keeps the menu bar interval out of the panel refresh preference", () => {
     // The tray interval is a desktop shell setting; the panel must never read
     // or write it from the panel window

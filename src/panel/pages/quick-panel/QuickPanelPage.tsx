@@ -247,12 +247,20 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     return "unknown";
   }, [watchSnapshot, watchStars]);
   const details = [topModelsState, { ...cost.state, refreshing: cost.state.status === "loading" }];
+  // Offline or still-loading pages fall back to the overview stamp: the details
+  // the usage tab would show are not being fetched yet, and the footer must not
+  // forget the last successful update
   const freshness = visibleUsageFreshness(
-    activeTab, overview.state, state.status === "ready" ? details : [],
+    activeTab, overview.state, state.status === "ready" ? details : [overview.state],
+  );
+  // Notifications describe any usage failure, not only the page on screen, so a
+  // tab switch cannot read as a recovery and re-raise the same failure
+  const alertFreshness = visibleUsageFreshness(
+    "overview", overview.state, state.status === "ready" ? details : [],
   );
   const alertInputs = {
     sessionStatus: state.status,
-    refreshError: freshness.retainedError,
+    refreshError: alertFreshness.retainedError,
     routing: routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 },
     quota: {
       worstLevel: quotaWorstLevel,
@@ -370,7 +378,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
           sessionStatus={state.status}
           onOpenMain={openMain}
         />
-      ) : activeTab === "routing" && panelVisible ? (
+      ) : activeTab === "routing" ? (
         <RoutingPage
           locale={locale}
           onOpenDetails={() => openMain("routing")}

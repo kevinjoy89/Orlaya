@@ -65,32 +65,30 @@ function commentPart(text, ext) {
  */
 function readDiff(args) {
   try {
-    return execFileSync("git", ["diff", "--unified=0", "--no-color", ...args], {
+    return execFileSync("git", ["diff", "--no-ext-diff", "--unified=0", "--no-color", ...args, "--"], {
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
     });
-  } catch (error) {
-    // A missing base (shallow clone, first push, all-zero SHA) must not fail the build
-    process.stdout.write(`comment language: skipped (${error.message.split("\n")[0]})\n`);
-    process.exit(0);
+  } catch {
+    process.stderr.write("comment language: git diff failed, check the repository and revision history\n");
+    process.exit(2);
   }
 }
 
 const argv = process.argv.slice(2);
-const rangeIndex = argv.indexOf("--range");
-const range = rangeIndex !== -1 ? argv[rangeIndex + 1] : null;
-
 let diff;
-if (range) {
-  const [left, right] = range.split(/\.\.\.?/);
-  const allZero = !left || /^0+$/.test(left);
-  if (allZero || !right) {
-    process.stdout.write("comment language: skipped (no usable base revision)\n");
-    process.exit(0);
-  }
-  diff = readDiff([range.includes("...") ? `${left}...${right}` : `${left}..${right}`]);
-} else {
+if (!argv.length) {
   diff = readDiff(["--cached"]);
+} else {
+  const [flag, range] = argv;
+  const revisions = range?.split(/\.{2,3}/) ?? [];
+  const valid = revisions.length === 2 && revisions.every(ref => /^[^-\s.][^\s]*$/.test(ref));
+  if (argv.length !== 2 || flag !== "--range" || !valid) {
+    process.stderr.write("usage: check-new-comments.mjs [--range A..B|A...B]\n");
+    process.exit(2);
+  }
+  diff = readDiff([range]);
 }
 
 /** @type {{ file: string, line: number, text: string }[]} */

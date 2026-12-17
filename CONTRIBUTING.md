@@ -87,6 +87,10 @@ npm --prefix desktop-tauri run verify:updater-shim
 npm --prefix desktop-tauri run gateway:build
 ```
 
+### CI verification
+
+The comment check compares the PR base or previous push with HEAD. Manual runs compare the latest commit with its first parent. Only a branch creation push with an all-zero previous SHA skips this step. A missing revision or failed Git command fails the check.
+
 ### Local hooks
 
 CI runs the same typecheck, lint and comment-language check, so a red build is caught there too. Wiring the hooks locally just makes the feedback faster:

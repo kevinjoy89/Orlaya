@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -40,12 +42,11 @@ jobs:
       - name: Lint
         run: npx eslint . --max-warnings 18
 
-      # New and modified comments are English only, which no linter checks.
-      # A base SHA that is missing or all zeros makes the check skip rather than
-      # fail, so a shallow clone never blocks a merge for the wrong reason
+      # A new branch has no previous revision, manual runs check the latest commit
       - name: Comment language
+        if: github.event_name != 'push' || github.event.before != '0000000000000000000000000000000000000000'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && 'HEAD^' || github.event.pull_request.base.sha || github.event.before }}
         run: node tools/check-new-comments.mjs --range "${BASE_SHA}..HEAD"
 
       - name: Run test suite

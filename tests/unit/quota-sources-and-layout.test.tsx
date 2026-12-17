@@ -435,7 +435,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
             actualTotal: 500,
             actualRemaining: 500,
             actualUsed: 0,
-            resetAt: "2026-12-31T23:59:59+08:00",
+            resetAt: new Date("2026-12-31T23:59:59").toISOString(),
             isCreditBalance: false,
           },
           {
@@ -447,7 +447,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
             actualTotal: 3156,
             actualRemaining: 3156,
             actualUsed: 0,
-            resetAt: "2026-12-05T00:42:19+08:00",
+            resetAt: new Date("2026-12-05T00:42:19").toISOString(),
             isCreditBalance: false,
           },
         ]}
@@ -477,7 +477,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
             actualTotal: 3100,
             actualRemaining: 3100,
             packCount: 31,
-            resetAt: "2026-12-05T00:00:58+08:00",
+            resetAt: new Date("2026-12-05T00:00:58").toISOString(),
             isCreditBalance: false,
           },
           {
@@ -488,7 +488,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
             remainingPercentage: 100,
             actualTotal: 500,
             actualRemaining: 500,
-            resetAt: "2026-12-31T23:59:59+08:00",
+            resetAt: new Date("2026-12-31T23:59:59").toISOString(),
             isCreditBalance: false,
           },
         ]}
@@ -565,8 +565,8 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
         layout="row"
         timeKind="explicit-reset"
         quotas={[
-          { name: "Weekly", used: 39, total: 100, remaining: 61, remainingPercentage: 61, resetAt: "2026-12-10T15:38:00+08:00" },
-          { name: "5h", used: 100, total: 100, remaining: 0, remainingPercentage: 0, resetAt: "2026-12-05T03:37:00+08:00" },
+          { name: "Weekly", used: 39, total: 100, remaining: 61, remainingPercentage: 61, resetAt: new Date("2026-12-10T15:38:00").toISOString() },
+          { name: "5h", used: 100, total: 100, remaining: 0, remainingPercentage: 0, resetAt: new Date("2026-12-05T03:37:00").toISOString() },
           { name: "Review (5h)", used: 0, total: 100, remaining: 100, remainingPercentage: 100, resetAt: null },
         ]}
       />,
@@ -770,7 +770,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
 
     // The expiry label only says "most recent expiry" while the timestamp is
     // still in the future, so the fixture is anchored a few days ahead of the
-    // run instead of to a fixed calendar day that ages out.
+    // run instead of to a fixed calendar day that ages out
     const expiryDay = new Date();
     expiryDay.setDate(expiryDay.getDate() + 3);
     expiryDay.setHours(0, 0, 0, 0);

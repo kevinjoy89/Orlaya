@@ -26,11 +26,18 @@ const PROXY_ENV_VARS = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"
 const savedProxyEnv: Record<string, string | undefined> = {};
 for (const name of PROXY_ENV_VARS) savedProxyEnv[name] = process.env[name];
 
+// The transport captures fetch at import time, before it installs its own wrapper
+const networkError = new Error("Simulated transport failure");
+const directFetch = vi.fn().mockRejectedValue(networkError);
+vi.stubGlobal("fetch", directFetch);
+
 beforeEach(() => {
+  directFetch.mockClear();
   for (const name of PROXY_ENV_VARS) delete process.env[name];
 });
 
 afterAll(() => {
+  vi.unstubAllGlobals();
   for (const name of PROXY_ENV_VARS) {
     const value = savedProxyEnv[name];
     if (value === undefined) delete process.env[name];
@@ -78,12 +85,14 @@ describe("strictProxy refuses a direct connection (#4333)", () => {
     await expect(
       proxyAwareFetch("https://api.example.com/v1/chat", {}, { proxyPoolId: "p1", strictProxy: true }),
     ).rejects.toThrow(/strictProxy/);
+    expect(directFetch).not.toHaveBeenCalled();
   });
 
   it("throws when the pool is enabled but carries an empty url", async () => {
     await expect(
       proxyAwareFetch("https://api.example.com/v1/chat", {}, { enabled: true, url: "", strictProxy: true }),
     ).rejects.toThrow(/strictProxy/);
+    expect(directFetch).not.toHaveBeenCalled();
   });
 
   it("does not block a caller that sets strictProxy with no proxy configured", async () => {
@@ -92,15 +101,15 @@ describe("strictProxy refuses a direct connection (#4333)", () => {
     // 403. With nothing configured it must still reach the network.
     await expect(
       proxyAwareFetch("https://nonexistent.invalid/v1/chat", {}, { strictProxy: true }),
-    ).rejects.not.toThrow(/strictProxy/);
+    ).rejects.toBe(networkError);
+    expect(directFetch).toHaveBeenCalledTimes(1);
   });
 
   it("does not block a request when strictProxy is off", async () => {
     // No proxy, not strict: the call is allowed to reach the network layer.
-    // It fails on DNS here, which is fine — what matters is that the refusal
-    // is NOT the strictProxy guard.
     await expect(
       proxyAwareFetch("https://nonexistent.invalid/v1/chat", {}, { strictProxy: false }),
-    ).rejects.not.toThrow(/strictProxy/);
+    ).rejects.toBe(networkError);
+    expect(directFetch).toHaveBeenCalledTimes(1);
   });
 });

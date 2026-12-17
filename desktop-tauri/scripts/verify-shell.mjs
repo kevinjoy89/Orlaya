@@ -8,7 +8,7 @@
  * 事件**静默丢失**，只有"该出现的日志没出现"能发现它。此前那两条缝是临时加、跑完删，
  * 这里把 `ORLAYA_SHELL_SELFTEST`（`src/shell/selftest.rs`，**仅 debug 构建**）固化成可复跑门禁。
  *
- * 场景（每个都起一次真实二进制、真实 sidecar）：
+ * Each scenario launches the real shell binary and sidecar
  *   A1 update-dialog          就绪后触发 request_update_check → 断言「监听已注册 + 收到结果」
  *   A2 open-settings:updates  就绪后触发 open_settings(Some("updates")) → 断言分段进入日志
  *   A3 quit                   就绪后走 window::quit（等价托盘「退出」）→ 断言回收
@@ -32,6 +32,16 @@
  * 本机 crates.io 直连不可用时（首次需要编译），用镜像参数：
  *   ORLAYA_CARGO_ARGS='--config source.crates-io.replace-with="rsproxy" --config source.rsproxy.registry="sparse+https://rsproxy.cn/index/"' \
  *     node scripts/verify-shell.mjs
+ *
+ * Two constraints that cost a wasted round when missed:
+ *   1. `--bin` must not point at a symlinked path such as `/tmp/...`, because on macOS
+ *      `/tmp` is a link to `/private/tmp`. Tauri's `StartingBinary` rejects it with
+ *      `current_exe() that contains a symlink`, which reads like a broken binary.
+ *      Put the binary and the sidecar together in a non-symlinked directory such as
+ *      `~/.cache/orlaya/<name>-verify/`.
+ *   2. The sidecar is always read from `<SHELL_ROOT>/src-tauri/target/debug/orlaya-node`
+ *      and ignores `--bin`. Swapping the `--bin` directory while copying only the shell
+ *      makes the gateway fail to start.
  *
  * ⚠️ 会真的启动 GUI 窗口（需要可用的桌面会话），每个场景约 10–20 秒。
  */
@@ -146,7 +156,11 @@ if (!statSync(BIN, { throwIfNoEntry: false })) {
   }
 }
 if (!statSync(SIDECAR, { throwIfNoEntry: false })) {
-  console.error(`[shell] 找不到 sidecar ${SIDECAR}，先跑：node scripts/stage-sidecar.mjs`);
+  console.error(
+    `[shell] 找不到 sidecar ${SIDECAR}\n` +
+      "[shell] sidecar 路径固定为 <SHELL_ROOT>/src-tauri/target/debug/orlaya-node，与 --bin 无关；\n" +
+      "[shell] 先跑 node scripts/stage-sidecar.mjs，或把 orlaya-node 拷到该路径。",
+  );
   process.exit(2);
 }
 if (!existsSync(join(GATEWAY_DIR, "custom-server.js"))) {

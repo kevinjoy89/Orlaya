@@ -725,7 +725,17 @@ mod tests {
         let (events, rotated) = read_file(&path, &truncated).unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].usage.session_id.as_deref(), Some("s"));
+        assert_eq!(rotated.generation, truncated.generation + 1);
+        #[cfg(unix)]
         assert_ne!(rotated.identity, truncated.identity);
+
+        // Windows may reuse the creation timestamp, so also exercise rotation with equal identities
+        let mut same_identity = truncated;
+        same_identity.identity = rotated.identity.clone();
+        let (replayed, recovered) = read_file(&path, &same_identity).unwrap();
+        assert_eq!(replayed.len(), 1);
+        assert_eq!(replayed[0].usage.session_id.as_deref(), Some("s"));
+        assert_eq!(recovered, rotated);
     }
 
     #[test]

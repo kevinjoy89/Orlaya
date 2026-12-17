@@ -6,6 +6,7 @@
   "description": "Unit tests for Orlaya embeddings endpoint",
   "scripts": {
     "test": "vitest run --reporter=verbose",
+    "test:quota-time": "vitest run unit/quota-sources-and-layout.test.tsx unit/quota-dial-panel.test.tsx unit/quota-ping-schedule.test.ts unit/codex-reset-credits.test.ts unit/claude-reset-grants.test.ts",
     "test:watch": "vitest --reporter=verbose"
   },
   "devDependencies": {

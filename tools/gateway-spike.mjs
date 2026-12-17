@@ -171,7 +171,14 @@ mkdirSync(homeDir, { recursive: true });
 console.log(`[spike] 临时根     ${root}\n`);
 
 const logs = [];
-const child = spawn(RUNTIME_BIN, [join(STANDALONE, "custom-server.js"), "--port", String(PORT)], {
+// Windows kill forcibly terminates Node, so relay the event over a smoke-only IPC channel
+const useIpc = process.platform === "win32";
+const gatewayArgs = [join(STANDALONE, "custom-server.js"), "--port", String(PORT)];
+if (useIpc) {
+  const relay = 'process.once("message", msg => { if (msg === "SIGTERM") process.emit("SIGTERM") })';
+  gatewayArgs.unshift("--import", `data:text/javascript,${encodeURIComponent(relay)}`);
+}
+const child = spawn(RUNTIME_BIN, gatewayArgs, {
   cwd: STANDALONE,
   env: {
     ...process.env,
@@ -196,7 +203,7 @@ const child = spawn(RUNTIME_BIN, [join(STANDALONE, "custom-server.js"), "--port"
     ALL_PROXY: "",
     NO_PROXY: "",
   },
-  stdio: ["ignore", "pipe", "pipe"],
+  stdio: useIpc ? ["ignore", "pipe", "pipe", "ipc"] : ["ignore", "pipe", "pipe"],
 });
 child.stdout.on("data", (d) => logs.push(String(d)));
 child.stderr.on("data", (d) => logs.push(String(d)));
@@ -467,20 +474,22 @@ for (const d of REAL_DIRS) {
 // ---------------------------------------------------------------- 收尾
 
 const exitedCleanly = await new Promise((res) => {
-  if (exited) return res(exited.code === 0 && exited.signal === null);
-  child.kill("SIGTERM");
+  if (exited) return res(false);
   const t = setTimeout(() => {
     child.kill("SIGKILL");
     res(false);
   }, 8000);
-  child.on("exit", (code, signal) => {
+  child.once("exit", (code, signal) => {
     clearTimeout(t);
     res(code === 0 && signal === null);
   });
+  if (useIpc) child.send("SIGTERM");
+  else child.kill("SIGTERM");
 });
 await sleep(1200);
 const leaked = await portInUse(PORT);
-record("Z1", "SIGTERM 后干净退出且端口释放", exitedCleanly && !leaked, `clean=${exitedCleanly} port=${PORT} leaked=${leaked}`);
+record("Z1", "SIGTERM 后干净退出且端口释放", exitedCleanly && !leaked,
+  `clean=${exitedCleanly} port=${PORT} leaked=${leaked} via=${useIpc ? "ipc" : "signal"} exit=${JSON.stringify(exited)}`);
 
 if (!KEEP) rmSync(root, { recursive: true, force: true });
 else console.log(`[spike] 保留临时目录：${root}`);

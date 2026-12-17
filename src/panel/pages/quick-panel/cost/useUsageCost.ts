@@ -15,6 +15,7 @@ import type { UsageCostSummary } from "@/shared/utils/usageMoney";
 export interface UseUsageCostOptions {
   /** Only load while the gateway session is ready */
   enabled: boolean;
+  /** Only load while the panel is on screen; a hidden window keeps its last value */
   visible: boolean;
   source: OverviewSource;
   period: OverviewPeriod;
@@ -35,9 +36,10 @@ export interface UseUsageCostResult {
  * Bind the cost store to the active source and period.
  *
  * A selection change reloads the summary; losing the session drops the visible
- * amounts so a locked panel never shows a stale cost figure.
+ * amounts so a locked panel never shows a stale cost figure. A hidden panel
+ * keeps the last summary and does not start a load the user cannot see.
  *
- * @param options Session readiness, the active selection and an optional loader
+ * @param options Session readiness, panel visibility, the active selection and an optional loader
  * @return The cost state of the current selection
  */
 export function useUsageCost(options: UseUsageCostOptions): UseUsageCostResult {

@@ -72,6 +72,7 @@ export interface QuotaLocalSnapshot {
 }
 
 export interface QuotaRuntimeDeps {
+  /** Ask the parent session to lock after the gateway rejected a read */
   onUnauthorized?: () => void;
   fetchProviderConnections: (signal?: AbortSignal) => Promise<QuotaConnection[]>;
   fetchProviderQuota: (
@@ -667,8 +668,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     /**
      * Re-read the saved stars after the main window edits the same list
      *
-     * Runs only while no load holds the scope, so the re-read cannot race a
-     * refresh; a superseded session or a failed read leaves the scope as is.
+     * Runs only while the runtime is stopped and has loaded once, so the
+     * re-read cannot race the polling loop; a superseded session or a failed
+     * read leaves the scope as is.
      *
      * @return Resolves after the published scope reflects the saved selection
      */

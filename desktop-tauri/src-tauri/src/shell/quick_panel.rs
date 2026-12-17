@@ -1777,6 +1777,33 @@ pub(super) fn run_settings_selftest(app: &AppHandle) {
             ),
         ));
 
+        // 3) Main window hidden: the entry has to reveal it and still land on
+        //    the tray section, because the panel is meant to work while the
+        //    main window stays in the background.
+        set_pinned(&app, false);
+        super::window::hide_main_window(&app);
+        let hidden_first = wait_main_visible(false, 2500);
+        // The pinned case above leaves the panel on screen, so collapse it
+        // first and reopen it through the same toggle path the tray uses.
+        hide(&app);
+        let _ = wait_visible(false, 1500);
+        toggle_on_main(&app);
+        let shown_for_hidden_case = wait_visible(true, 2500);
+        clear_section_probe();
+        std::thread::sleep(Duration::from_millis(120));
+        click_settings_entry();
+        let revealed = wait_main_visible(true, 4000);
+        let section_from_hidden = wait_main_fragment("settings-section=tray", 4000);
+        let panel_gone_hidden = wait_visible(false, 2500);
+        checks.push((
+            "hidden-main-window-lands-on-the-tray-section",
+            hidden_first && shown_for_hidden_case && revealed && section_from_hidden && panel_gone_hidden,
+            format!(
+                "hidden_first={hidden_first} panel_shown={shown_for_hidden_case} revealed={revealed} panel_gone={panel_gone_hidden} fragment={:?}",
+                main_fragment()
+            ),
+        ));
+
         // Leave the shell in its normal session state for later scenarios.
         set_pinned(&app, false);
         SELFTEST_IGNORE_FOCUS_LOSS.store(false, std::sync::atomic::Ordering::SeqCst);

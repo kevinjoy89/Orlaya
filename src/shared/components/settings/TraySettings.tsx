@@ -21,10 +21,10 @@ import { QuickPanelRefreshSettingsRows } from "./QuickPanelRefreshSettings";
 import { QuickPanelNotifySettings, type NotifyPermissionState } from "./QuickPanelNotifySettings";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT } from "@/panel/pages/quick-panel/useQuickPanelRefresh";
 
-/** 壳层设置快照里本段关心的字段 */
+/** Fields of the shell settings snapshot this section reads */
 export interface TraySettingsShell {
   trayLeftClickAction?: string;
-  /** 菜单栏指标：icon/tokens/cost/requests/lowestQuota（仅 macOS 生效） */
+  /** Menu bar metric: icon/tokens/cost/requests/lowestQuota, macOS only */
   trayMetric?: string;
   trayUsageEnabled?: boolean;
   trayUsagePeriod?: string;
@@ -34,32 +34,32 @@ export interface TraySettingsShell {
   quickPanelRememberPage?: boolean;
   quickPanelAutoRefresh?: boolean;
   quickPanelRefreshInterval?: string;
-  /** 全局快捷键的规范形式（如 `Ctrl+Shift+O`）；空串表示未绑定 */
+  /** Canonical global shortcut chord such as `Ctrl+Shift+O`; empty means unbound */
   quickPanelShortcut?: string;
-  /** 运行平台（载荷字段，不落盘）：macos / windows / linux */
+  /** Running platform from the payload, not persisted: macos / windows / linux */
   platform?: string;
-  /** 本地会话采集开关（关闭时托盘本地数字恒为 0） */
+  /** Local session collection switch; the tray numbers stay zero while it is off */
   agentUsageEnabled?: boolean;
-  /** 系统通知开关（默认关闭，仅在状态升级时提醒） */
+  /** System notification switch, off by default and only raised on an escalation */
   quickPanelNotifications?: boolean;
   /** Live OS notification permission: granted / denied / unknown (payload field) */
   notifyPermission?: string;
 }
 
-/** 壳层拒绝绑定后回传的错误：码用于查文案，message 用于排障 */
+/** Error returned after the shell rejects a binding: code selects the copy, message aids diagnosis */
 export interface ShortcutErrorInfo {
   code: string;
   message?: string;
 }
 
 export interface TraySettingsProps {
-  /** 壳层设置快照（非壳环境为 undefined） */
+  /** Shell settings snapshot, undefined outside the shell */
   shell?: TraySettingsShell;
-  /** 壳层设置写回回调 */
+  /** Callback that writes a shell setting back */
   onSettingChange?: (key: string, value: unknown) => void | Promise<void>;
-  /** 最近一次快捷键写入失败（由宿主在 setSetting 抛错后传入） */
+  /** Last failed shortcut write, passed in by the host after setSetting throws */
   shortcutError?: ShortcutErrorInfo | null;
-  /** 进入主窗口的关注额度管理（额度页）；缺省时入口不跳转 */
+  /** Opens watched quota management in the main window; the entry is inert when absent */
   onManageQuota?: () => void;
 }
 
@@ -276,7 +276,7 @@ export default function TraySettings({
         description="Tray behavior and quick panel preferences"
       />
       <SectionBody>
-        {/* 左键行为：单击托盘图标的默认动作 */}
+        {/* Left click behaviour: what a single click on the tray icon does */}
         <Group>
           <Row
             label="Left-click action"
@@ -291,7 +291,8 @@ export default function TraySettings({
           </Row>
         </Group>
 
-        {/* 菜单栏指标：整组仅 macOS 呈现。非 macOS 不是禁用而是隐藏——
+        {/* Menu bar metric: the whole group is macOS only. Other platforms hide it
+        rather than disabling it, because a metric that can never render is noise. */}
             其它平台没有菜单栏文字，留着五个永远不生效的选项只会误导 */}
         {trayUnsupported ? null : (
           <Group>
@@ -306,7 +307,7 @@ export default function TraySettings({
                 group="tray-metric"
               />
             </Row>
-            {/* 最低剩余额度与关注范围强相关，入口放在同一分区里 */}
+            {/* Lowest remaining quota depends on the watch scope, so its entry sits in the same group */}
             <div className="px-4 py-3">
               <button
                 type="button"
@@ -320,7 +321,7 @@ export default function TraySettings({
           </Group>
         )}
 
-        {/* 托盘用量展示：沿用既有控件与平台禁用逻辑 */}
+        {/* Tray usage display: reuses the existing controls and platform gating */}
         <Group>
           <Row
             label="Tray Token Usage"
@@ -334,7 +335,7 @@ export default function TraySettings({
               onChange={(v: boolean) => onSettingChange?.("trayUsageEnabled", v)}
             />
           </Row>
-          {/* 非 macOS 开关本身被禁用，提示必须常显，否则用户永远看不到原因 */}
+          {/* Other platforms disable the switch itself, so the reason has to stay visible */}
           {trayUnsupported ? (
             <div className="px-4 py-3">
               <Notice tone="info">
@@ -385,7 +386,7 @@ export default function TraySettings({
           ) : null}
         </Group>
 
-        {/* 快捷面板偏好：默认页面与自动刷新 */}
+        {/* Quick panel preferences: landing page and auto refresh */}
         <Group>
           <Row
             label="Quick panel default page"
@@ -418,15 +419,16 @@ export default function TraySettings({
           />
         </Group>
 
-        {/* 系统通知：默认关闭，开启后仅在状态升级时提醒。权限被拒时如实提示，
-            不做「开关看起来开着、系统却全丢掉」这种假象 */}
+        {/* Notifications are off by default and only raise on an escalation. A
+            denied permission is reported as such rather than leaving a switch that
+            looks on while the system drops every alert */}
         <QuickPanelNotifySettings
           shell={{ quickPanelNotifications: shell?.quickPanelNotifications }}
           onSettingChange={changeSetting}
           permission={notifyPermission}
         />
 
-        {/* 全局快捷键：录制式输入。用户按下组合即写入，清除写空串 */}
+        {/* Global shortcut: a recording input, where a pressed chord is written and clear writes an empty string */}
         <Group>
           <Row
             label="Global shortcut"

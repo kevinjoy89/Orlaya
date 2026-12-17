@@ -181,8 +181,8 @@ async fn tick(app: &AppHandle) -> Duration {
         fetch_metric_title(app, metric, period, source).await
     } else {
         let Some(summary_all) = fetch_summary(app, source).await else {
-            // 网关未就绪/请求失败：保持纯图标，不摆占位符——数字只在真正取到
-            // 数据时出现（对齐竞品的初始态处理）；tooltip 恢复默认（网关标识）。
+            // Gateway not ready or request failed: keep the icon alone with no placeholder,
+            // because a number appears only once it is real, and restore the default tooltip
             clear(app);
             return IDLE_POLL;
         };
@@ -192,8 +192,8 @@ async fn tick(app: &AppHandle) -> Duration {
             return IDLE_POLL;
         };
         let title = summary_metric_title(metric, summary);
-        // tooltip 三行：源名·周期 / tokens 缩写与输入·输出·缓存拆分 / 请求数。
-        // 文案走 i18n（三语）；括号与分隔符统一半角（与 magpie 一致）。
+        // The tooltip has three lines: source and period, the abbreviated token total
+        // with the input/output/cached split, then the request count. The copy comes
         let locale = super::locale(app);
         let tooltip = build_tooltip(source, period, locale, summary);
         set_tooltip(app, &tooltip);

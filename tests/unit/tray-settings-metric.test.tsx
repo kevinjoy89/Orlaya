@@ -19,7 +19,7 @@ import TraySettings, {
 const REPO = path.join(process.cwd(), "..");
 const read = (rel: string) => fs.readFileSync(path.join(REPO, rel), "utf8");
 
-/** 展开函数组件，拿到宿主元素 */
+/** Walk the element tree down to the host element */
 function flatten(node: any, out: any[] = []): any[] {
   if (node === null || node === undefined || node === false || node === true) return out;
   if (Array.isArray(node)) {

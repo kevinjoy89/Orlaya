@@ -74,9 +74,10 @@ tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 # 托盘/菜单「检查更新…」的原生结果对话框（shell 模块用；Rust 侧调用不需要 capability）
 tauri-plugin-dialog = "2"
-# 全局快捷键（快捷面板呼出/收起）。官方插件：内部用 global-hotkey 在 macOS 上
-# 走 RegisterEventHotKey，注册/注销都在主线程同步完成——我们自己实现同一层只会
-# 复制它的平台差异，且拿不到「已被其他应用占用」这条错误。
+# Global shortcut for summoning and dismissing the quick panel. The official plugin
+# wraps global-hotkey, which uses RegisterEventHotKey on macOS and registers and
+# unregisters synchronously on the main thread; reimplementing that layer would copy
+# its platform quirks without its "combination already taken" error.
 tauri-plugin-global-shortcut = "2"
 # System notifications for the quick panel anomaly alerts. The plugin wraps the
 # per-platform APIs (UNUserNotificationCenter on macOS, WinRT toast on Windows,

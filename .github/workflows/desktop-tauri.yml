@@ -18,22 +18,46 @@ on:
         required: false
         default: ""
   workflow_dispatch:
+  # Package shell and build-chain changes before merge
   pull_request:
-    paths: &paths
+    paths:
       - "desktop-tauri/**"
-      - "tools/**" # 承重构建输入：网关负载构建、Node pin/校验/spike、产物命名真源
-      - "desktop-tauri/package.json" # 产品版本真源
-      - "src/**"
-      - "engine/**"
-      - "public/**"
+      - "!desktop-tauri/scripts/verify-*.mjs"
+      - "!desktop-tauri/scripts/dev.mjs"
+      - "!desktop-tauri/scripts/pack-local.mjs"
+      - "tools/build-server.mjs"
+      - "tools/build-candidate.mjs"
+      - "tools/node-pin.json"
+      - "tools/verify-node-pin.mjs"
+      - "tools/asset.js"
       - "vite.config.ts"
+      - "tsconfig.json"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/desktop-tauri.yml"
-      - ".github/workflows/release.yml" # 发版侧复用本文件的契约；改了它也该跑一遍矩阵
+      - ".github/workflows/release.yml"
+  # Include the bundled gateway and panel on the main branches
   push:
     branches: [main, master]
-    paths: *paths
+    paths:
+      - "desktop-tauri/**"
+      - "!desktop-tauri/scripts/verify-*.mjs"
+      - "!desktop-tauri/scripts/dev.mjs"
+      - "!desktop-tauri/scripts/pack-local.mjs"
+      - "tools/build-server.mjs"
+      - "tools/build-candidate.mjs"
+      - "tools/node-pin.json"
+      - "tools/verify-node-pin.mjs"
+      - "tools/asset.js"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/desktop-tauri.yml"
+      - ".github/workflows/release.yml"
+      - "src/**"
+      - "engine/**"
+      - "public/**"
 
 # ⚠️ 被复用时 `github.workflow` 是**调用方**的名字（官方文档：reusable workflow 的 `github` context
 # 始终关联 caller）。若继续用 `${{ github.workflow }}-${{ github.ref }}`，一旦调用方也用同一个值 +

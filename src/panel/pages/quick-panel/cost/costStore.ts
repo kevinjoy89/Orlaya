@@ -105,7 +105,7 @@ export function createUsageCostStore(deps: UsageCostDeps): UsageCostStore {
         status: "loading",
         updatedAt: sameSelection ? state.updatedAt : null,
         summary: sameSelection ? state.summary : null,
-        error: false,
+        error: sameSelection && state.error,
       });
       try {
         const summary = await deps.fetchSummary(source, period, current.signal);

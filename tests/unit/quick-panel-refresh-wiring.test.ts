@@ -85,3 +85,20 @@ it("reports the oldest visible success and a failed or incomplete refresh", asyn
   expect(pageFreshness([usage, { ...cost, updatedAt: null, refreshing: true }]))
     .toMatchObject({ updatedAt: null, refreshing: true });
 });
+
+it("alerts on stale visible costs and rankings but ignores a hidden overview failure", async () => {
+  const { visibleUsageFreshness } = await import("@/panel/pages/quick-panel/refresh/freshness");
+  const fresh = { updatedAt: 20, refreshing: false, error: false };
+  const failed = { updatedAt: 10, refreshing: false, error: true };
+  for (const tab of ["overview", "usage"] as const) {
+    for (const details of [[failed, fresh], [fresh, failed]]) {
+      expect(visibleUsageFreshness(tab, fresh, details))
+        .toMatchObject({ error: true, retainedError: true, updatedAt: 10 });
+    }
+  }
+  expect(visibleUsageFreshness("usage", failed, [fresh, fresh]))
+    .toMatchObject({ error: false, retainedError: false });
+  expect(visibleUsageFreshness("overview", failed, [fresh, fresh]).retainedError).toBe(true);
+  expect(visibleUsageFreshness("usage", fresh, [{ ...failed, updatedAt: null }]))
+    .toMatchObject({ error: true, retainedError: false });
+});

@@ -371,3 +371,20 @@ describe("usage page wiring", () => {
     expect(store).toContain("QUICK_PANEL_USAGE_PATH");
   });
 });
+
+it("refreshes the same selection on reopen without dropping the previous snapshot", async () => {
+  const next = deferred<QuickPanelUsageSnapshot>();
+  const fetchSummary = vi.fn().mockResolvedValueOnce(snapshot()).mockReturnValue(next.promise);
+  const store = createUsageStore({ storage: memoryStorage(), fetchSummary });
+  const selection = { source: "gateway", period: "day" } as const;
+  await store.activate(selection);
+  const last = store.getState().snapshot;
+  const reopening = store.activate(selection);
+  expect(store.getState().snapshot).toBe(last);
+  expect(store.getState().refreshing).toBe(true);
+  void store.refresh();
+  expect(fetchSummary).toHaveBeenCalledTimes(2);
+  next.resolve(snapshot({ totals: { ...last!.totals, tokens: 42 } }));
+  await reopening;
+  expect(store.getState().snapshot?.totals.tokens).toBe(42);
+});

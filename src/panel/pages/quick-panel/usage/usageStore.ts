@@ -175,6 +175,11 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
     },
     activate: async (selection) => {
       if (disposed) return;
+      // Reopening the same period can cross midnight even with polling disabled
+      if (active && selection.source === state.source && selection.period === state.period) {
+        if (!controller) await runFetch(state.source, state.period, flow);
+        return;
+      }
       const flowToken = ++flow;
       active = true;
       abortCurrent();

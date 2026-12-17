@@ -237,16 +237,20 @@ export function OverviewPage({
             </div>
           ) : null}
 
-          <div className="qp-overview-actions">
-            <button
-              type="button"
-              className="qp-link"
-              data-testid="qp-open-usage"
-              onClick={() => onOpenUsage?.()}
-            >
-              {t("openUsageAnalytics")} ↗
-            </button>
-          </div>
+          {/* The ranking component carries its own analytics link, so the page
+              level entry only renders when no ranking slot is supplied */}
+          {slots?.ranking ? null : (
+            <div className="qp-overview-actions">
+              <button
+                type="button"
+                className="qp-link"
+                data-testid="qp-open-usage"
+                onClick={() => onOpenUsage?.()}
+              >
+                {t("openUsageAnalytics")} ↗
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

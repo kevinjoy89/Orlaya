@@ -192,6 +192,18 @@ describe("overview page gateway rendering", () => {
     expect(slotted).toContain('data-slot="trend"');
     expect(slotted).toContain('data-slot="ranking"');
   });
+
+  it("leaves the usage analytics entry to the ranking slot when one is supplied", () => {
+    // The ranking component carries its own analytics link, so rendering the page
+    // level one as well would put two identical entries on the same screen
+    const slotted = render({
+      slots: { ranking: <span data-testid="ranking-slot">ranking</span> },
+    });
+    expect(slotted).not.toContain('data-testid="qp-open-usage"');
+
+    // Without a ranking slot the page has to keep offering the entry
+    expect(render()).toContain('data-testid="qp-open-usage"');
+  });
 });
 
 describe("overview page callbacks", () => {

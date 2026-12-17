@@ -331,12 +331,108 @@ impl NotifyTransport for TauriNotifyTransport {
     }
 }
 
+/// Whether the current process runs from a real macOS app bundle.
+///
+/// UserNotifications requires a bundle: `UNUserNotificationCenter`'s shared
+/// instance calls `bundleProxyForCurrentProcess`, and when the process is a
+/// bare executable (a debug binary started straight from a scratch directory)
+/// that lookup returns nil and the framework raises
+/// `NSInternalInconsistencyException`, aborting the whole process. A bundled
+/// install and a bare binary must therefore be told apart *before* the
+/// framework is touched, which is why this check is a pure function.
+///
+/// Two independent signals are accepted because either alone is sufficient:
+/// a resolved bundle identifier, or an executable path inside
+/// `*.app/Contents/MacOS`. A directory that merely ends in `.app` does not
+/// count - the executable has to be inside it.
+///
+/// @param bundle_id `NSBundle.mainBundle.bundleIdentifier`, if any
+/// @param executable Path of the running executable, if resolvable
+/// @return True when the process looks like a bundled app
+#[cfg(target_os = "macos")]
+pub fn has_app_bundle(bundle_id: Option<&str>, executable: Option<&std::path::Path>) -> bool {
+    if bundle_id.is_some_and(|id| !id.trim().is_empty()) {
+        return true;
+    }
+    let Some(path) = executable else {
+        return false;
+    };
+    // Walk the components so a sibling directory such as /tmp/NotAn.app/Orlaya
+    // cannot pass: the shape has to be <bundle>.app/Contents/MacOS/<exe>
+    let components: Vec<&str> = path
+        .components()
+        .filter_map(|part| part.as_os_str().to_str())
+        .collect();
+    let Some(app_index) = components.iter().position(|part| part.ends_with(".app")) else {
+        return false;
+    };
+    let tail = &components[app_index + 1..];
+    tail.len() >= 3 && tail[0] == "Contents" && tail[1] == "MacOS"
+}
+
+/// Resolve the permission for a process that may or may not be bundled.
+///
+/// Split out from the platform call and taking it as a callback so the "no
+/// bundle" branch is testable on any host - and, importantly, so a test never
+/// reaches the real framework, which would abort the test binary itself (it is
+/// also unbundled). When the process is not bundled the answer is Unknown and
+/// the callback is not invoked at all.
+///
+/// @param bundled Whether `has_app_bundle` accepted the process
+/// @param request_prompt True to prompt when the state is still undetermined
+/// @param platform Callback that asks the real platform
+/// @return The permission the caller should report
+#[cfg(target_os = "macos")]
+fn permission_for_bundle<P>(bundled: bool, request_prompt: bool, platform: P) -> NotifyPermission
+where
+    P: FnOnce(bool) -> NotifyPermission,
+{
+    if !bundled {
+        // A bare binary cannot answer and must not ask: touching
+        // UNUserNotificationCenter here aborts the process
+        return NotifyPermission::Unknown;
+    }
+    platform(request_prompt)
+}
+
 /// Ask the platform whether it will deliver Orlaya notifications.
+///
+/// Only reached for a bundled process, see `permission_for_bundle`.
 ///
 /// @param request_prompt True to prompt when the state is still undetermined
 /// @return The resolved permission state
 #[cfg(target_os = "macos")]
 fn platform_permission(request_prompt: bool) -> NotifyPermission {
+    let (bundle_id, executable) = current_bundle_identity();
+    permission_for_bundle(
+        has_app_bundle(bundle_id.as_deref(), executable.as_deref()),
+        request_prompt,
+        platform_permission_bundled,
+    )
+}
+
+/// Read the two signals `has_app_bundle` needs from the running process.
+///
+/// NSBundle is safe to query without a bundle (it simply reports nothing),
+/// which is what makes this the only framework call allowed before the check.
+///
+/// @return The bundle identifier and the executable path, each if resolvable
+#[cfg(target_os = "macos")]
+fn current_bundle_identity() -> (Option<String>, Option<std::path::PathBuf>) {
+    use objc2_foundation::NSBundle;
+
+    let bundle = NSBundle::mainBundle();
+    let bundle_id = bundle.bundleIdentifier().map(|id| id.to_string());
+    let executable = std::env::current_exe().ok();
+    (bundle_id, executable)
+}
+
+/// Ask the platform whether it will deliver Orlaya notifications.
+///
+/// @param request_prompt True to prompt when the state is still undetermined
+/// @return The resolved permission state
+#[cfg(target_os = "macos")]
+fn platform_permission_bundled(request_prompt: bool) -> NotifyPermission {
     use block2::RcBlock;
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNAuthorizationStatus, UNUserNotificationCenter,
@@ -813,6 +909,7 @@ impl NotifyTransport for RecordingTransportProxy {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     struct FakeTransport {
         permission: NotifyPermission,
         requested: Mutex<bool>,
@@ -889,6 +986,64 @@ mod tests {
                 (kind.to_string(), escalation_rank(kind, level))
             })
             .collect()
+    }
+
+    #[test]
+    fn a_bundled_process_is_detected_from_its_bundle_metadata() {
+        // A real app bundle: the identifier resolves and the executable lives
+        // under Contents/MacOS
+        assert!(has_app_bundle(
+            Some("com.orlaya.desktop"),
+            Some(Path::new("/Applications/Orlaya.app/Contents/MacOS/Orlaya")),
+        ));
+        // Either signal alone is enough: an unpackaged build can still carry an
+        // identifier, and a bundle whose identifier is missing is still a bundle
+        assert!(has_app_bundle(Some("com.orlaya.desktop"), None));
+        assert!(has_app_bundle(
+            None,
+            Some(Path::new("/Applications/Orlaya.app/Contents/MacOS/Orlaya")),
+        ));
+    }
+
+    #[test]
+    fn a_bare_debug_binary_is_not_a_bundle() {
+        // The verify-shell case: a plain executable in a scratch directory. This
+        // is the shape that makes UNUserNotificationCenter abort the process.
+        assert!(!has_app_bundle(
+            None,
+            Some(Path::new("/Users/wei/.cache/orlaya/t13-verify/Orlaya")),
+        ));
+        assert!(!has_app_bundle(None, None));
+        // A directory that merely ends in .app is not enough: the executable has
+        // to be inside it, otherwise a sibling folder would pass the check
+        assert!(!has_app_bundle(
+            None,
+            Some(Path::new("/tmp/NotAn.app/Orlaya")),
+        ));
+        // An empty identifier is not an identifier
+        assert!(!has_app_bundle(Some(""), Some(Path::new("/tmp/Orlaya"))));
+    }
+
+    #[test]
+    fn an_unbundled_process_reports_an_unknown_permission_instead_of_crashing() {
+        // The regression this guards: reading the permission from a bare binary
+        // called into UserNotifications and aborted the whole process. With no
+        // bundle the answer must be Unknown and the platform must not be asked.
+        let mut asked = 0usize;
+        for prompt in [false, true] {
+            let answer = permission_for_bundle(false, prompt, |_| {
+                asked += 1;
+                NotifyPermission::Granted
+            });
+            assert_eq!(answer, NotifyPermission::Unknown);
+        }
+        assert_eq!(asked, 0, "the platform must not be consulted without a bundle");
+
+        // A bundled process still consults the platform, and its answer wins
+        let answer = permission_for_bundle(true, true, |_| NotifyPermission::Granted);
+        assert_eq!(answer, NotifyPermission::Granted);
+        let denied = permission_for_bundle(true, false, |_| NotifyPermission::Denied);
+        assert_eq!(denied, NotifyPermission::Denied);
     }
 
     #[test]

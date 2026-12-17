@@ -988,6 +988,7 @@ mod tests {
             .collect()
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_bundled_process_is_detected_from_its_bundle_metadata() {
         // A real app bundle: the identifier resolves and the executable lives
@@ -1005,6 +1006,7 @@ mod tests {
         ));
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_bare_debug_binary_is_not_a_bundle() {
         // The verify-shell case: a plain executable in a scratch directory. This
@@ -1024,6 +1026,7 @@ mod tests {
         assert!(!has_app_bundle(Some(""), Some(Path::new("/tmp/Orlaya"))));
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn an_unbundled_process_reports_an_unknown_permission_instead_of_crashing() {
         // The regression this guards: reading the permission from a bare binary

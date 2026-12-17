@@ -268,6 +268,10 @@ pub(crate) fn metric_path() -> &'static str {
     "/api/quick-panel/tray/metric"
 }
 
+/// Release and non-macOS builds have no menu bar title to drive
+#[cfg(not(all(target_os = "macos", debug_assertions)))]
+pub fn run_metric_selftest(_app: &AppHandle) {}
+
 /// Drive one menu bar metric through the real settings file and the real tray.
 ///
 /// The check has to observe the value that reached the tray, not a recomputed

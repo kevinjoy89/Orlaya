@@ -89,6 +89,15 @@ npm --prefix desktop-tauri run gateway:build
 
 ### CI verification
 
+Run `node tools/ci-status.mjs [ref]` from the repository root with an authenticated GitHub CLI. It defaults to HEAD and reports the latest CI and Desktop runs for that exact commit, including attempts, unfinished jobs and available release artifacts. A missing run can mean path filters excluded the workflow. Artifact availability is separate from workflow success.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Both workflows succeeded |
+| 1 | A workflow finished unsuccessfully |
+| 2 | The commit or GitHub data could not be read |
+| 3 | A workflow is pending or has no matching run |
+
 From `tests/`, use `TZ=UTC npm run test:quota-time` to reproduce the targeted time checks. CI also runs them with `Asia/Shanghai` and `America/Los_Angeles`.
 
 The comment check compares the PR base or previous push with HEAD. Manual runs compare the latest commit with its first parent. Only a branch creation push with an all-zero previous SHA skips this step. A missing revision or failed Git command fails the check.

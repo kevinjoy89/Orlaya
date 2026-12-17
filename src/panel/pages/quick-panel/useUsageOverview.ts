@@ -86,7 +86,6 @@ export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOver
   }
   const store = storeRef.current;
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const opened = useRef(false);
 
   useEffect(() => {
     store.setIdentity(identity);
@@ -98,12 +97,13 @@ export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOver
 
   useEffect(() => {
     if (enabled && visible) {
-      if (opened.current) void store.reopen();
-      else void store.activate();
-      opened.current = true;
+      void store.activate();
       store.start();
       return;
     }
+    // An offline gateway keeps the visible value; a locked session must not
+    // leave any account data behind. Hiding follows the same path: a hidden
+    // window stops polling and keeps the value it will show again.
     store.stop();
     if (sessionStatus === "locked") store.clear();
   }, [enabled, visible, sessionStatus, store]);

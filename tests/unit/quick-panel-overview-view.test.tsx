@@ -321,7 +321,6 @@ describe("overview wiring guards", () => {
     const session = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
     expect(session).toContain("window.addEventListener(shownEvent, onShown)");
     expect(hook).toContain("enabled && visible");
-    expect(hook).toContain("store.reopen()");
     expect(hook).toContain("store.clear()");
     expect(hook).toContain("store.activate()");
     expect(hook).toContain("quickPanelBridge.trayDefaults()");

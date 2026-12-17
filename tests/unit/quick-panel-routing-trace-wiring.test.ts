@@ -240,6 +240,18 @@ describe("routing trace wiring — model fallback and concurrency", () => {
 });
 
 describe("routing trace wiring — sanitized payload", () => {
+  it("finalizes the trace as an error when the routing core throws", async () => {
+    credentialsMock.mockResolvedValueOnce(credentials("conn-1", "work@example.org"));
+    chatCoreMock.mockRejectedValue(new Error("BOOM"));
+
+    await expect(handleChat(makeRequest({ model: "openai/gpt-5.5", messages: [] }))).rejects.toThrow("BOOM");
+
+    const traces = traceStore.getRoutingTraces(traceStore.__test__.requestIds());
+    expect(traces).toHaveLength(1);
+    expect(traces[0].finalStatus).toBe("error");
+    expect(traces[0].attempts).toHaveLength(1);
+  });
+
   it("stores no credential, body or raw error text", async () => {
     credentialsMock
       .mockResolvedValueOnce(credentials("conn-1", "work@example.org"))

@@ -32,6 +32,22 @@ jobs:
         working-directory: tests
         run: npm install
 
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The limit only pins the warnings that predate this gate; lower it as
+      # they get cleaned up and never raise it to make a change pass
+      - name: Lint
+        run: npx eslint . --max-warnings 18
+
+      # New and modified comments are English only, which no linter checks.
+      # A base SHA that is missing or all zeros makes the check skip rather than
+      # fail, so a shallow clone never blocks a merge for the wrong reason
+      - name: Comment language
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node tools/check-new-comments.mjs --range "${BASE_SHA}..HEAD"
+
       - name: Run test suite
         working-directory: tests
         continue-on-error: true

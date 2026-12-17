@@ -1,0 +1,14 @@
+#!/bin/sh
+# Reject a staged change that adds a comment not written in English.
+#
+# Only the diff is inspected, so existing non-English comments stay untouched.
+# Skip with SKIP_COMMENT_CHECK=1 when the change genuinely needs a Chinese comment
+# that the checker cannot classify, such as a data literal it misreads.
+set -e
+
+if [ "${SKIP_COMMENT_CHECK:-0}" = "1" ]; then
+  echo "pre-commit: comment language check skipped"
+  exit 0
+fi
+
+node tools/check-new-comments.mjs

@@ -664,6 +664,14 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     start,
     stop,
     refresh,
+    /**
+     * Re-read the saved stars after the main window edits the same list
+     *
+     * Runs only while no load holds the scope, so the re-read cannot race a
+     * refresh; a superseded session or a failed read leaves the scope as is.
+     *
+     * @return Resolves after the published scope reflects the saved selection
+     */
     refreshWatchlist: async () => {
       const owner = session;
       if (active || !state.loaded || !(await syncStars()) || owner !== session) return;

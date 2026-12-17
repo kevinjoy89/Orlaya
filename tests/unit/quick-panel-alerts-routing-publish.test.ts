@@ -31,6 +31,7 @@ function snapshot(failureCount: number, successCount: number): QuickPanelRouting
       endMs: null,
       successCount,
       failureCount,
+      consecutiveFailures: failureCount,
       totalCount,
       successRate: totalCount === 0 ? null : successCount / totalCount,
     },
@@ -68,4 +69,12 @@ describe("routing alert snapshot", () => {
     clearRoutingAlerts();
     expect(readRoutingAlerts()).toBeNull();
   });
+});
+
+it("reports a current failure streak independently of the period total", () => {
+  const data = snapshot(8, 92);
+  data.period.consecutiveFailures = 2;
+  expect(publishRoutingAlerts(data, () => {}).failureCount).toBe(2);
+  data.period.consecutiveFailures = 0;
+  expect(publishRoutingAlerts(data, () => {}).failureCount).toBe(0);
 });

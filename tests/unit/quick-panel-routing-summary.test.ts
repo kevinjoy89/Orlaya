@@ -246,6 +246,7 @@ describe("quick panel routing summary — recent requests and masking", () => {
     expect(Object.keys(snapshot).sort()).toEqual(["gateway", "inFlight", "observedAt", "period", "recent"]);
     expect(Object.keys(snapshot.gateway).sort()).toEqual(["apiBaseUrl", "port"]);
     expect(Object.keys(snapshot.period).sort()).toEqual([
+      "consecutiveFailures",
       "endMs",
       "failureCount",
       "mode",

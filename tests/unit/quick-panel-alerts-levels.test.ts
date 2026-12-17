@@ -138,3 +138,11 @@ describe("escalation rule", () => {
     expect(escalated.sort()).toEqual([...ALERT_KINDS].sort());
   });
 });
+
+it("alerts on two consecutive failures even with a high period success rate", () => {
+  const routing = { failureCount: 2, successRate: 0.98, totalCount: 100 };
+  expect(computeAlertLevels(healthyInputs({ routing })).routing).toBe("degraded");
+  expect(computeAlertLevels(healthyInputs({
+    routing: { failureCount: 1, successRate: 0, totalCount: 1 },
+  })).routing).toBe("healthy");
+});

@@ -58,13 +58,22 @@ export async function getRoutingOutcomeSummary(
   const range = resolvePeriod(key, mode, now);
   const db = await getAdapter();
 
-  const select = `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN ok = 1 THEN 1 ELSE 0 END), 0) AS success FROM routingOutcomes`;
-  const row = range
-    ? db.get(`${select} WHERE timestamp >= ? AND timestamp <= ?`, [
-        new Date(range.startMs).toISOString(),
-        new Date(range.endMs).toISOString(),
-      ])
-    : db.get(select);
+  // Resolve equal timestamps by insertion order and count only errors newer
+  // than the last finalized success, independent of the recent request limit
+  const filter = range ? "WHERE timestamp >= ? AND timestamp <= ?" : "";
+  const bounds = range ? [new Date(range.startMs).toISOString(), new Date(range.endMs).toISOString()] : [];
+  const row = db.get(`
+    WITH lastSuccess AS (
+      SELECT timestamp AS endedAt, id AS endedId FROM routingOutcomes
+      ${filter} ${range ? "AND" : "WHERE"} ok = 1
+      ORDER BY timestamp DESC, id DESC LIMIT 1
+    )
+    SELECT COUNT(*) AS total, SUM(ok) AS success,
+      SUM(CASE WHEN ok = 0 AND (endedId IS NULL OR (timestamp, id) > (endedAt, endedId))
+        THEN 1 ELSE 0 END) AS streak
+    FROM routingOutcomes LEFT JOIN lastSuccess ON 1 = 1
+    ${filter}
+  `, [...bounds, ...bounds]);
 
   const successCount = Number(row?.success || 0);
   const totalCount = Number(row?.total || 0);
@@ -77,6 +86,7 @@ export async function getRoutingOutcomeSummary(
     endMs: range ? range.endMs : null,
     successCount,
     failureCount,
+    consecutiveFailures: Number(row?.streak || 0),
     totalCount,
     successRate: totalCount > 0 ? successCount / totalCount : null,
   };

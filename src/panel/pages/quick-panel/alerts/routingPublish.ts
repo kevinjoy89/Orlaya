@@ -36,7 +36,7 @@ export function publishRoutingAlerts(
   const period = snapshot.period;
   return publishRoutingCounters(
     {
-      failureCount: period.failureCount,
+      failureCount: period.consecutiveFailures ?? 0,
       // An unknown ratio stays null: a period without requests is not a 0% rate
       successRate: typeof period.successRate === "number" ? period.successRate : null,
       totalCount: period.totalCount,

@@ -21,6 +21,8 @@ export interface RoutingPeriodStats {
   endMs: number | null;
   successCount: number;
   failureCount: number;
+  /** Current finalized error streak, absent on older gateways */
+  consecutiveFailures?: number;
   totalCount: number;
   /** Final success ratio (0..1); null when the period has no requests yet. */
   successRate: number | null;

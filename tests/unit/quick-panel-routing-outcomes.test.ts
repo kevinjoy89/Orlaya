@@ -123,3 +123,16 @@ describe("quick panel routing outcome statistics", () => {
     }
   });
 });
+
+it("counts only finalized errors after the last success, including equal timestamps", async () => {
+  const time = MIDDAY + 86_400_000;
+  await recordRoutingOutcome("error", time - 1);
+  await recordRoutingOutcome("success", time);
+  await recordRoutingOutcome("error", time);
+  await recordRoutingOutcome("error", time);
+  expect(await getRoutingOutcomeSummary("day", time)).toMatchObject({
+    failureCount: 3, consecutiveFailures: 2,
+  });
+  await recordRoutingOutcome("success", time);
+  expect((await getRoutingOutcomeSummary("day", time)).consecutiveFailures).toBe(0);
+});

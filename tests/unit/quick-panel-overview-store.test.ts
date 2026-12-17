@@ -310,3 +310,15 @@ it("ticks the detail loaders on the overview clock only while visible and enable
     vi.useRealTimers();
   }
 });
+
+it("does not resume loading when tray defaults arrive after collapse", async () => {
+  const defaults = deferred<unknown>();
+  const fetchSummary = vi.fn(async () => makeSummary(1));
+  const store = createUsageOverviewStore({ loadDefaults: () => defaults.promise, fetchSummary });
+  const activation = store.activate();
+  store.stop();
+  defaults.resolve({ source: "local", period: "day" });
+  await activation;
+  expect(fetchSummary).not.toHaveBeenCalled();
+  store.dispose();
+});

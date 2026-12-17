@@ -22,10 +22,8 @@ export interface UseUsageOverviewOptions {
    * keeps the last successful value and timestamp so the failure is visible
    */
   sessionStatus?: "loading" | "ready" | "offline" | "locked";
-  /** Event name the shell dispatches on every reopen */
-  shownEvent?: string;
-  /** Event name the shell dispatches when the panel is collapsed */
-  hiddenEvent?: string;
+  /** Visibility belongs to the persistent window, even across identity changes */
+  visible: boolean;
   /** Injectable tray defaults loader for tests and embedding */
   loadDefaults?: () => Promise<unknown>;
   /** Injectable per-source summary fetcher for tests and embedding */
@@ -39,8 +37,6 @@ export interface UseUsageOverviewOptions {
   onInterval?: () => void;
   /** Injectable timer for deterministic polling in tests */
   timer?: RefreshTimer;
-  /** Injectable document target for tests */
-  documentTarget?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
 }
 
 export interface UseUsageOverviewResult {
@@ -64,8 +60,7 @@ export interface UseUsageOverviewResult {
 export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOverviewResult {
   const {
     enabled,
-    shownEvent = "orlaya:quick-panel-shown",
-    hiddenEvent = "orlaya:quick-panel-hidden",
+    visible,
     identity = "user:1",
     intervalMs = 30000,
     sessionStatus,
@@ -91,7 +86,7 @@ export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOver
   }
   const store = storeRef.current;
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const enabledRef = useRef(enabled);
+  const opened = useRef(false);
 
   useEffect(() => {
     store.setIdentity(identity);
@@ -102,49 +97,16 @@ export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOver
   }, [intervalMs, store]);
 
   useEffect(() => {
-    enabledRef.current = enabled;
-    if (enabled) {
-      void store.activate();
+    if (enabled && visible) {
+      if (opened.current) void store.reopen();
+      else void store.activate();
+      opened.current = true;
       store.start();
       return;
     }
-    // An offline gateway keeps the visible value; a locked session must not
-    // leave any account data behind
     store.stop();
     if (sessionStatus === "locked") store.clear();
-  }, [enabled, sessionStatus, store]);
-
-  useEffect(() => {
-    const doc =
-      options.documentTarget ?? (typeof document !== "undefined" ? document : undefined);
-    if (!doc) return;
-    const onVisibility = () => {
-      if (!enabledRef.current) return;
-      if (doc.visibilityState === "visible") {
-        store.start();
-        void store.refresh();
-      } else {
-        store.stop();
-      }
-    };
-    doc.addEventListener("visibilitychange", onVisibility);
-    return () => doc.removeEventListener("visibilitychange", onVisibility);
-  }, [store, options.documentTarget]);
-
-  useEffect(() => {
-    const onShown = () => {
-      if (!enabledRef.current) return;
-      void store.reopen();
-      store.start();
-    };
-    const onHidden = () => store.stop();
-    window.addEventListener(shownEvent, onShown);
-    window.addEventListener(hiddenEvent, onHidden);
-    return () => {
-      window.removeEventListener(shownEvent, onShown);
-      window.removeEventListener(hiddenEvent, onHidden);
-    };
-  }, [store, shownEvent, hiddenEvent]);
+  }, [enabled, visible, sessionStatus, store]);
 
   useEffect(() => () => store.dispose(), [store]);
 

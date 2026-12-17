@@ -204,7 +204,7 @@ describe("quick panel quota view", () => {
     const shellPage = readFileSync(join(REPO, "src/panel/pages/quick-panel/QuickPanelPage.tsx"), "utf8");
     expect(shellPage).toContain("QuotaSection");
     expect(shellPage).toContain('activeTab === "quota"');
-    expect(shellPage).toContain("QUICK_PANEL_HIDDEN_EVENT");
+    expect(shellPage).toContain("visible={panelVisible}");
     expect(shellPage).toContain("QUICK_PANEL_REFRESH_EVENT");
     const runtimeSource = readFileSync(join(REPO, "src/panel/pages/quick-panel/quota/runtime.ts"), "utf8");
     expect(runtimeSource).not.toContain("/api/usage/stats");

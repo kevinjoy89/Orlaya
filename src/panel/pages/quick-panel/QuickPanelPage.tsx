@@ -14,7 +14,7 @@ import {
 } from "./alerts/routingPublish";
 import { QuickPanelView } from "./QuickPanelView";
 import { QuotaSection } from "./quota/QuotaSection";
-import { QUICK_PANEL_HIDDEN_EVENT, QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
+import { QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import { clearQuickPanelQuotaCache, createQuotaRuntime } from "./quota/runtime";
 import { RoutingPage } from "./RoutingPage";
 import { QuotaReminders } from "./watchlist/QuotaReminders";
@@ -28,7 +28,7 @@ import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
 import type { QuickPanelPanelPreferences } from "./refresh/refreshSettings";
-import { pageFreshness } from "./refresh/freshness";
+import { visibleUsageFreshness } from "./refresh/freshness";
 import { useUsageOverview } from "./useUsageOverview";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
@@ -47,12 +47,13 @@ export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
  * @return The quick panel connected to the current gateway session
  */
 export function QuickPanelPage() {
-  const { state, identity, refresh } = useQuickPanelSession();
+  const session = useQuickPanelSession({ shownEvent: QUICK_PANEL_SHOWN_EVENT });
+  const { identity } = session;
   useEffect(() => {
     clearQuickPanelQuotaCache();
     return () => clearRoutingAlerts();
   }, [identity]);
-  return <SessionPanel key={identity} state={state} identity={identity} refresh={refresh} />;
+  return <SessionPanel key={identity} {...session} />;
 }
 
 /**
@@ -60,7 +61,7 @@ export function QuickPanelPage() {
  * @param props Current session and probe
  * @return Panel whose stores are discarded when the identity changes
  */
-function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPanelSession>) {
+function SessionPanel({ state, identity, refresh, visible: panelVisible, expire }: ReturnType<typeof useQuickPanelSession>) {
   const locale = useQuickPanelLocale();
   const lastTabRef = useRef<QuickPanelTab | null>(null);
   const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
@@ -75,12 +76,12 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     lastTabRef.current = next;
     setActiveTab(next);
   }, []);
-  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready", onOpenPreferences });
+  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" && panelVisible, onOpenPreferences });
   const refreshDetails = useRef<() => void>(() => {});
   const overview = useUsageOverview({
     enabled: state.status === "ready",
     sessionStatus: state.status,
-    shownEvent: QUICK_PANEL_SHOWN_EVENT,
+    visible: panelVisible,
     intervalMs: refreshSettings.intervalMs,
     onInterval: () => refreshDetails.current(),
     identity,
@@ -88,6 +89,7 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
   // The cost summary follows the overview selection so the reference cost
   // headline always describes the records the token totals describe
   const cost = useUsageCost({
+    visible: panelVisible,
     enabled: state.status === "ready",
     source: overview.state.source,
     period: overview.state.period,
@@ -100,13 +102,10 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     topModelsStore.getState,
     topModelsStore.getState,
   );
-  const [panelVisible, setPanelVisible] = useState(
-    () => typeof document === "undefined" || document.visibilityState !== "hidden",
-  );
   // The overview reads the quota snapshot the quota tab publishes, so showing
   // reminders never adds a provider query of its own
   const [watchSnapshot, setWatchSnapshot] = useState<WatchSnapshotEntry[]>([]);
-  const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot }));
+  const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot, onUnauthorized: expire }));
   useEffect(() => () => quotaRuntime.dispose(), [quotaRuntime]);
   const { stars: watchStars } = useSyncExternalStore(
     quotaRuntime.subscribe, quotaRuntime.getState, quotaRuntime.getState,
@@ -143,13 +142,9 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       // Reopening starts at the top of the page the preferences ask for: the
       // remembered page in remember mode, the configured default otherwise
       if (main) main.scrollTop = 0;
-      setPanelVisible(true);
       // Pick up a locale changed from the main window while this window was hidden.
       void reloadTranslations();
-      void refresh();
     };
-    const onHidden = () => setPanelVisible(false);
-    const onVisibility = () => setPanelVisible(document.visibilityState === "visible");
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
@@ -158,16 +153,12 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       collapse();
     };
     window.addEventListener(QUICK_PANEL_SHOWN_EVENT, onShown);
-    window.addEventListener(QUICK_PANEL_HIDDEN_EVENT, onHidden);
-    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, onShown);
-      window.removeEventListener(QUICK_PANEL_HIDDEN_EVENT, onHidden);
-      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [refresh, collapse]);
+  }, [collapse]);
 
   useEffect(() => {
     if (state.status === "locked") quotaRuntime.clear();
@@ -199,8 +190,8 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       topModelsStore.clear();
       return;
     }
-    void topModelsStore.activate({ source: overview.state.source, period: overview.state.period });
-  }, [state.status, topModelsStore, overview.state.source, overview.state.period]);
+    if (panelVisible) void topModelsStore.activate({ source: overview.state.source, period: overview.state.period });
+  }, [state.status, panelVisible, topModelsStore, overview.state.source, overview.state.period]);
 
   useEffect(() => () => topModelsStore.dispose(), [topModelsStore]);
 
@@ -256,13 +247,12 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     return "unknown";
   }, [watchSnapshot, watchStars]);
   const details = [topModelsState, { ...cost.state, refreshing: cost.state.status === "loading" }];
-  const freshness = state.status !== "ready" ? overview.state
-    : activeTab === "usage" ? pageFreshness(details)
-    : activeTab === "overview" ? pageFreshness([overview.state, ...details])
-    : overview.state;
+  const freshness = visibleUsageFreshness(
+    activeTab, overview.state, state.status === "ready" ? details : [],
+  );
   const alertInputs = {
     sessionStatus: state.status,
-    refreshError: overview.state.error && overview.state.summary !== null,
+    refreshError: freshness.retainedError,
     routing: routingAlerts ?? { failureCount: 0, successRate: 1, totalCount: 0 },
     quota: {
       worstLevel: quotaWorstLevel,
@@ -380,7 +370,7 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
           sessionStatus={state.status}
           onOpenMain={openMain}
         />
-      ) : activeTab === "routing" ? (
+      ) : activeTab === "routing" && panelVisible ? (
         <RoutingPage
           locale={locale}
           onOpenDetails={() => openMain("routing")}

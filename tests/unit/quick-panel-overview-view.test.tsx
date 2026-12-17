@@ -318,8 +318,9 @@ describe("overview wiring guards", () => {
 
   it("reloads tray defaults whenever the reused panel is shown and clears data when the session is lost", () => {
     const hook = read("src/panel/pages/quick-panel/useUsageOverview.ts");
-    expect(hook).toContain("shownEvent");
-    expect(hook).toContain("window.addEventListener(shownEvent, onShown)");
+    const session = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
+    expect(session).toContain("window.addEventListener(shownEvent, onShown)");
+    expect(hook).toContain("enabled && visible");
     expect(hook).toContain("store.reopen()");
     expect(hook).toContain("store.clear()");
     expect(hook).toContain("store.activate()");

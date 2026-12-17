@@ -15,6 +15,7 @@ import type { UsageCostSummary } from "@/shared/utils/usageMoney";
 export interface UseUsageCostOptions {
   /** Only load while the gateway session is ready */
   enabled: boolean;
+  visible: boolean;
   source: OverviewSource;
   period: OverviewPeriod;
   /** Injectable summary loader for tests and embedding */
@@ -40,7 +41,7 @@ export interface UseUsageCostResult {
  * @return The cost state of the current selection
  */
 export function useUsageCost(options: UseUsageCostOptions): UseUsageCostResult {
-  const { enabled, source, period } = options;
+  const { enabled, visible, source, period } = options;
   const storeRef = useRef<ReturnType<typeof createUsageCostStore> | null>(null);
   if (!storeRef.current) {
     storeRef.current = createUsageCostStore({
@@ -63,13 +64,13 @@ export function useUsageCost(options: UseUsageCostOptions): UseUsageCostResult {
       store.clear();
       return;
     }
-    void store.load(source, period);
-  }, [enabled, source, period, store]);
+    if (visible) void store.load(source, period);
+  }, [enabled, visible, source, period, store]);
 
   useEffect(() => () => store.dispose(), [store]);
 
   return useMemo(() => ({
     state,
-    refresh: () => enabled ? store.load(source, period) : Promise.resolve(),
-  }), [enabled, source, period, state, store]);
+    refresh: () => enabled && visible ? store.load(source, period) : Promise.resolve(),
+  }), [enabled, visible, source, period, state, store]);
 }

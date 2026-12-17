@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { QUICK_PANEL_HIDDEN_EVENT } from "./quota/events";
 import { CACHE_IDENTITY_LOCKED } from "./refresh/cache";
 import {
   QUICK_PANEL_REFRESH_MS,
@@ -13,6 +14,7 @@ interface SessionOptions {
   probe?: typeof probeQuickPanel;
   report?: typeof reportQuickPanelState;
   intervalMs?: number;
+  shownEvent?: string;
 }
 
 /**
@@ -28,8 +30,12 @@ export function useQuickPanelSession(options: SessionOptions = {}): {
   /** Cache identity of the account the last successful probe observed */
   identity: string;
   refresh: () => Promise<void>;
+  visible: boolean;
+  expire: () => void;
 } {
   const { probe = probeQuickPanel, report = reportQuickPanelState, intervalMs = QUICK_PANEL_REFRESH_MS } = options;
+  const shownEvent = options.shownEvent ?? "orlaya:quick-panel-shown";
+  const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
   const [state, setState] = useState<QuickPanelSessionState>({ status: "loading", data: null });
   // Identity of the account the latest successful probe observed; the panel
   // cache key includes it so one account never reuses another account's data
@@ -47,42 +53,49 @@ export function useQuickPanelSession(options: SessionOptions = {}): {
     report(result.status);
   }, [probe, report]);
 
-  useEffect(() => {
-    void refresh();
-    return () => inFlight.current?.abort();
-  }, [refresh]);
+  const expire = useCallback(() => {
+    inFlight.current?.abort();
+    setState({ status: "locked", data: null });
+    setIdentity(CACHE_IDENTITY_LOCKED);
+    report("locked");
+  }, [report]);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const stop = () => {
-      if (timer !== undefined) {
-        clearInterval(timer);
-        timer = undefined;
-      }
+    // Keep shell visibility outside the identity-keyed subtree so a new
+    // session cannot miss a collapse that happened during an auth probe
+    let collapsed = false;
+    const onHidden = () => {
+      collapsed = true;
+      setVisible(false);
     };
-    const start = () => {
-      stop();
-      const visible = document.visibilityState === "visible";
-      if (nextRefreshDelay(visible, intervalMs) === null) return;
-      timer = setInterval(() => {
-        if (document.visibilityState === "visible") void refresh();
-      }, intervalMs);
+    const onShown = () => {
+      collapsed = false;
+      setVisible(true);
+      void refresh();
     };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refresh();
-        start();
-      } else {
-        stop();
-      }
+      const next = !collapsed && document.visibilityState === "visible";
+      setVisible(next);
+      if (next) void refresh();
     };
-    start();
+    window.addEventListener(shownEvent, onShown);
+    window.addEventListener(QUICK_PANEL_HIDDEN_EVENT, onHidden);
     document.addEventListener("visibilitychange", onVisibility);
+    if (document.visibilityState !== "hidden") void refresh();
     return () => {
-      stop();
+      inFlight.current?.abort();
+      window.removeEventListener(shownEvent, onShown);
+      window.removeEventListener(QUICK_PANEL_HIDDEN_EVENT, onHidden);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [refresh, intervalMs]);
+  }, [refresh, shownEvent]);
 
-  return { state, identity, refresh };
+  useEffect(() => {
+    const delay = nextRefreshDelay(visible, intervalMs);
+    if (delay === null) return;
+    const timer = setInterval(() => void refresh(), delay);
+    return () => clearInterval(timer);
+  }, [visible, intervalMs, refresh]);
+
+  return { state, identity, refresh, visible, expire };
 }

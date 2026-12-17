@@ -39,10 +39,11 @@ describe("quick panel page refresh wiring", () => {
 
   it("stops the overview polling on collapse and restarts it on every reopen", () => {
     const hook = read("src/panel/pages/quick-panel/useUsageOverview.ts");
-    expect(hook).toContain("hiddenEvent");
+    const session = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
+    expect(session).toContain("QUICK_PANEL_HIDDEN_EVENT");
     expect(hook).toContain("store.stop()");
     expect(hook).toContain("store.start()");
-    expect(hook).toContain("visibilitychange");
+    expect(session).toContain("visibilitychange");
   });
 });
 
@@ -51,9 +52,10 @@ describe("quick panel account identity reaches the cache", () => {
     const hook = read("src/panel/pages/quick-panel/useQuickPanelSession.ts");
     expect(hook).toContain("CACHE_IDENTITY_LOCKED");
     expect(hook).toContain("setIdentity(result.identity");
-    expect(hook).toContain("return { state, identity, refresh }");
+    expect(hook).toContain("return { state, identity, refresh, visible, expire }");
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
-    expect(page).toContain("const { state, identity, refresh } = useQuickPanelSession()");
+    expect(page).toContain("<SessionPanel key={identity} {...session}");
+    expect(page).toContain("onUnauthorized: expire");
   });
 });
 

@@ -222,7 +222,11 @@ export function createUsageOverviewStore(deps: UsageOverviewDeps): UsageOverview
       if (disposed) return;
       controller.start();
     },
-    stop: () => controller.stop(),
+    stop: () => {
+      // A pending defaults read must not restart collection after collapse
+      flow += 1;
+      controller.stop();
+    },
     setAutoRefresh: (enabled, intervalSeconds) => {
       if (!enabled) {
         controller.setIntervalMs(null);

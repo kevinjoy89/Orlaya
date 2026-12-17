@@ -103,6 +103,14 @@ const INITIAL_STATE: UsageState = {
   error: false,
 };
 
+/** Fields every selection change clears before the next snapshot arrives */
+const EMPTY_LOAD: Partial<UsageState> = {
+  status: "loading",
+  updatedAt: null,
+  snapshot: null,
+  error: false,
+};
+
 /**
  * Create a usage store with injectable storage and summary loader.
  *
@@ -185,14 +193,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       abortCurrent();
       const resolved = resolveUsageSelection(selection.source, state);
       state = { ...state, ...resolved };
-      setState({
-        source: selection.source,
-        period: selection.period,
-        status: "loading",
-        updatedAt: null,
-        snapshot: null,
-        error: false,
-      });
+      setState({ ...EMPTY_LOAD, source: selection.source, period: selection.period });
       persist();
       await runFetch(selection.source, selection.period, flowToken);
     },
@@ -202,7 +203,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       request += 1;
       abortCurrent();
       active = false;
-      setState({ status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
+      setState({ ...EMPTY_LOAD, refreshing: false });
     },
     selectSource: (source) => {
       if (disposed || !active || source === state.source) return;
@@ -211,13 +212,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       // The new source decides which dimension is still available.
       const resolved = resolveUsageSelection(source, state);
       state = { ...state, ...resolved };
-      setState({
-        source,
-        status: "loading",
-        updatedAt: null,
-        snapshot: null,
-        error: false,
-      });
+      setState({ ...EMPTY_LOAD, source });
       persist();
       void runFetch(source, state.period, flowToken);
     },
@@ -225,7 +220,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       if (disposed || !active || period === state.period) return;
       const flowToken = ++flow;
       abortCurrent();
-      setState({ period, status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
+      setState({ ...EMPTY_LOAD, period, refreshing: false });
       void runFetch(state.source, period, flowToken);
     },
     selectMetric: (metric) => {
@@ -248,7 +243,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       if (disposed || !active || controller) return;
       const flowToken = flow;
       if (state.snapshot) setState({ error: false });
-      else setState({ status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
+      else setState({ ...EMPTY_LOAD, refreshing: false });
       await runFetch(state.source, state.period, flowToken);
     },
     dispose: () => {

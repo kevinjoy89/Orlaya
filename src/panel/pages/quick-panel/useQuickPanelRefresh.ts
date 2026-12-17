@@ -6,12 +6,13 @@
 // of the full shell settings command or a gateway settings round trip. The menu
 // bar keeps its own tray interval and is never driven by this preference.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { quickPanelBridge } from "./bridge";
 import {
   DEFAULT_QUICK_PANEL_REFRESH,
   parsePanelPreferences,
   quickPanelRefreshIntervalMs,
+  type QuickPanelPanelPreferences,
   type QuickPanelDefaultPage,
   type QuickPanelRefreshSettings,
 } from "./refresh/refreshSettings";
@@ -25,6 +26,8 @@ const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
 export interface QuickPanelRefreshOptions {
   /** Only read while the gateway session is ready */
   enabled: boolean;
+  /** Apply preferences only when opening a panel the user has not navigated yet */
+  onOpenPreferences?: (preferences: QuickPanelPanelPreferences) => void;
   /** Injectable tray-defaults loader for tests and embedding */
   loadDefaults?: () => Promise<unknown>;
   /** Injectable window event target for tests */
@@ -32,6 +35,8 @@ export interface QuickPanelRefreshOptions {
 }
 
 export interface QuickPanelRefreshResult {
+  /** Preserve an explicit user selection during a pending shell read */
+  cancelOpening: () => void;
   settings: QuickPanelRefreshSettings;
   /** Polling interval in milliseconds, or null when auto refresh is off */
   intervalMs: number | null;
@@ -52,45 +57,48 @@ export interface QuickPanelRefreshResult {
  * @return The active preference, its polling interval and the page preferences
  */
 export function useQuickPanelRefresh(options: QuickPanelRefreshOptions): QuickPanelRefreshResult {
-  const { enabled, loadDefaults, eventTarget } = options;
+  const { enabled, loadDefaults, eventTarget, onOpenPreferences } = options;
+  const opening = useRef(false);
   const [settings, setSettings] = useState<QuickPanelRefreshSettings>(DEFAULT_QUICK_PANEL_REFRESH);
   const [defaultPage, setDefaultPage] = useState<QuickPanelDefaultPage>("overview");
   const [rememberPage, setRememberPage] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
-    let active = true;
+    let revision = 0;
     const load = loadDefaults ?? (() => quickPanelBridge.trayDefaults());
-    const adopt = (payload: unknown) => {
-      if (!active) return;
-      const parsed = parsePanelPreferences(payload);
-      setSettings(parsed.refresh);
-      setDefaultPage(parsed.defaultPage);
-      setRememberPage(parsed.rememberPage);
+    const reload = async () => {
+      const request = ++revision;
+      try {
+        const parsed = parsePanelPreferences(await load());
+        if (request !== revision) return;
+        setSettings(parsed.refresh);
+        setDefaultPage(parsed.defaultPage);
+        setRememberPage(parsed.rememberPage);
+        if (opening.current) onOpenPreferences?.(parsed);
+      } catch {
+        // Keep the current selection and interval if the shell is unavailable
+      } finally {
+        if (request === revision) opening.current = false;
+      }
     };
-    load()
-      .then(adopt)
-      .catch(() => {
-        // Keep the current preference; a failed read must not change polling
-      });
+    const open = () => {
+      opening.current = true;
+      void reload();
+    };
+    open();
     const target = eventTarget ?? (typeof window !== "undefined" ? window : undefined);
-    const reload = () => {
-      load()
-        .then(adopt)
-        .catch(() => {});
-    };
-    // A save in the main window must reach the already open panel, and a
-    // reopen must pick up a preference changed while the panel was hidden
     target?.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
-    target?.addEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+    target?.addEventListener(QUICK_PANEL_SHOWN_EVENT, open);
     return () => {
-      active = false;
+      revision += 1;
       target?.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
-      target?.removeEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
+      target?.removeEventListener(QUICK_PANEL_SHOWN_EVENT, open);
     };
-  }, [enabled, loadDefaults, eventTarget]);
+  }, [enabled, loadDefaults, eventTarget, onOpenPreferences]);
 
   return {
+    cancelOpening: () => { opening.current = false; },
     settings,
     intervalMs: quickPanelRefreshIntervalMs(settings),
     defaultPage,

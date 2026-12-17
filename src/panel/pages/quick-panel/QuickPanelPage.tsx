@@ -27,6 +27,7 @@ import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
+import type { QuickPanelPanelPreferences } from "./refresh/refreshSettings";
 import { pageFreshness } from "./refresh/freshness";
 import { useUsageOverview } from "./useUsageOverview";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
@@ -61,9 +62,20 @@ export function QuickPanelPage() {
  */
 function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPanelSession>) {
   const locale = useQuickPanelLocale();
-  // The refresh preference lives in the gateway settings row; the menu bar keeps
-  // its own tray interval in the desktop shell settings
-  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
+  const lastTabRef = useRef<QuickPanelTab | null>(null);
+  const [activeTab, setActiveTab] = useState<QuickPanelTab>("overview");
+  const onOpenPreferences = useCallback((refreshSettings: QuickPanelPanelPreferences) => {
+    const selection = {
+      defaultPage: refreshSettings.defaultPage,
+      rememberPage: refreshSettings.rememberPage,
+    };
+    const next = lastTabRef.current === null
+      ? resolveInitialTab({ ...selection, lastTab: null })
+      : resolveReopenTab({ ...selection, currentTab: lastTabRef.current });
+    lastTabRef.current = next;
+    setActiveTab(next);
+  }, []);
+  const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready", onOpenPreferences });
   const refreshDetails = useRef<() => void>(() => {});
   const overview = useUsageOverview({
     enabled: state.status === "ready",
@@ -80,16 +92,6 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     source: overview.state.source,
     period: overview.state.period,
   });
-  // The last page the user viewed in this run; remember mode restores it while
-  // default mode always returns to the configured page
-  const lastTabRef = useRef<QuickPanelTab | null>(null);
-  const [activeTab, setActiveTab] = useState<QuickPanelTab>(() =>
-    resolveInitialTab({
-      defaultPage: refreshSettings.defaultPage,
-      rememberPage: refreshSettings.rememberPage,
-      lastTab: null,
-    }),
-  );
   // The overview ranks the same sanitized aggregate the usage page renders, so
   // the top three models always agree with the usage ranking
   const [topModelsStore] = useState(() => createUsageStore({ fetchSummary: fetchUsageSnapshot }));
@@ -129,28 +131,11 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
   }, []);
 
   const changeTab = useCallback((tab: QuickPanelTab) => {
+    refreshSettings.cancelOpening();
     lastTabRef.current = tab;
     setActiveTab(tab);
     if (mainRef.current) mainRef.current.scrollTop = 0;
-  }, []);
-
-  // The shell preference may arrive after the first paint (the read-only
-  // command is async), so adopt it once it is known instead of staying on the
-  // overview page. Only an untouched panel follows it; a tab the user already
-  // picked stays selected.
-  const initialPreferenceApplied = useRef(false);
-  useEffect(() => {
-    if (initialPreferenceApplied.current) return;
-    if (lastTabRef.current !== null) return;
-    initialPreferenceApplied.current = true;
-    setActiveTab(
-      resolveInitialTab({
-        defaultPage: refreshSettings.defaultPage,
-        rememberPage: refreshSettings.rememberPage,
-        lastTab: null,
-      }),
-    );
-  }, [refreshSettings.defaultPage, refreshSettings.rememberPage]);
+  }, [refreshSettings]);
 
   useEffect(() => {
     const onShown = () => {
@@ -158,12 +143,6 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       // Reopening starts at the top of the page the preferences ask for: the
       // remembered page in remember mode, the configured default otherwise
       if (main) main.scrollTop = 0;
-      const nextTab = resolveReopenTab({
-        defaultPage: refreshSettings.defaultPage,
-        rememberPage: refreshSettings.rememberPage,
-        currentTab: lastTabRef.current ?? activeTab,
-      });
-      setActiveTab(nextTab);
       setPanelVisible(true);
       // Pick up a locale changed from the main window while this window was hidden.
       void reloadTranslations();
@@ -188,7 +167,7 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [refresh, collapse, refreshSettings.defaultPage, refreshSettings.rememberPage, activeTab]);
+  }, [refresh, collapse]);
 
   useEffect(() => {
     if (state.status === "locked") quotaRuntime.clear();

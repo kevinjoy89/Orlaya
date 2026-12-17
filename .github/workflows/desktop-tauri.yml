@@ -387,8 +387,8 @@ jobs:
           if [ "$DESKTOP_NAME" != "Orlaya" ]; then
             fail ".desktop 的 Name 应为 Orlaya，实际「$DESKTOP_NAME」" "$(cat "$DESKTOP_PATH")"
           fi
-          if [ "$DESKTOP_COMMENT" != "Orlaya 本地智能网关" ]; then
-            fail ".desktop 的 Comment 应为「Orlaya 本地智能网关」（来自 tauri.conf.json 的 bundle.shortDescription；回落成 Cargo.toml 的 crate 描述就是那个 bug），实际「$DESKTOP_COMMENT」" "$(cat "$DESKTOP_PATH")"
+          if [ "$DESKTOP_COMMENT" != "Orlaya local-first AI gateway" ]; then
+            fail ".desktop 的 Comment 应为「Orlaya local-first AI gateway」（来自 tauri.conf.json 的 bundle.shortDescription；回落成 Cargo.toml 的 crate 描述就是那个 bug），实际「$DESKTOP_COMMENT」" "$(cat "$DESKTOP_PATH")"
           fi
           # Categories 取自 bundle.category（AppCategory::Utility → "Utility;"，见 tauri-bundler
           # `bundle/category.rs:188`）。不设时 `Categories=` 是**空串**——freedesktop 规范要求

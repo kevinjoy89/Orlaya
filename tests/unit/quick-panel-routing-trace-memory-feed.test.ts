@@ -245,8 +245,11 @@ describe("routing recent rows from the in-memory summaries", () => {
     });
     traceStore.finishRoutingTrace("req-recovered", "success", MIDDAY);
 
-    // The gateway records the outcome once, from the final response only.
-    await routingOutcome.recordRoutedResponse(new Response("{}", { status: 200 }));
+    // The gateway records the outcome once, from the final response only. The
+    // period window above ends at the fixture's MIDDAY anchor, so the row has
+    // to carry that timestamp too: a real "now" past noon would land outside
+    // the window and make this assertion depend on the wall clock.
+    await routingOutcome.recordRoutedResponse(new Response("{}", { status: 200 }), new Date(MIDDAY));
 
     const after = await db.getRoutingOutcomeSummary("day", MIDDAY);
     expect(after.successCount).toBe(before.successCount + 1);

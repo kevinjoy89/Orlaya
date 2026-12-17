@@ -1826,6 +1826,12 @@ mod tests {
     use crate::shell::i18n::Locale;
     use crate::shell::window::PanelOrigin;
 
+    /// Source text with normalized line endings, so assertions over the shipped
+    /// code behave the same on a CRLF checkout
+    fn source_text(text: &'static str) -> String {
+        text.replace("\r\n", "\n")
+    }
+
     fn url(raw: &str) -> tauri::Url {
         tauri::Url::parse(raw).expect("test url")
     }
@@ -1838,7 +1844,7 @@ mod tests {
     /// selftest must ask the page for `location.href` instead.
     #[test]
     fn selftests_never_read_the_native_url_getter() {
-        let source = include_str!("quick_panel.rs");
+        let source = source_text(include_str!("quick_panel.rs"));
         for entry in [
             "fn run_selftest",
             "fn run_pin_selftest",
@@ -1959,7 +1965,7 @@ mod tests {
 
     #[test]
     fn quick_panel_capability_is_minimal() {
-        let main = include_str!("../../src/main.rs");
+        let main = source_text(include_str!("../../src/main.rs"));
         let start = main
             .find("fn add_quick_panel_capability")
             .expect("quick panel capability builder");
@@ -2154,10 +2160,8 @@ mod tests {
     /// `ShellSettingsModal::SECTIONS`, so it is guarded here as source text.
     #[test]
     fn quick_panel_settings_entry_targets_the_tray_section() {
-        let code = include_str!("quick_panel.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap();
+        let full = source_text(include_str!("quick_panel.rs"));
+        let code = full.split("#[cfg(test)]").next().unwrap();
         let start = code.find("pub(super) fn open_main(").expect("open_main definition");
         let block = &code[start..];
         let end = block.find("\n}\n").expect("end of open_main");

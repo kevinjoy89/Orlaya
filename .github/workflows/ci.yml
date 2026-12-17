@@ -54,6 +54,11 @@ jobs:
           BASE_SHA: ${{ github.event_name == 'workflow_dispatch' && 'HEAD^' || github.event.pull_request.base.sha || github.event.before }}
         run: node tools/check-new-comments.mjs --range "${BASE_SHA}..HEAD"
 
+      # Windows checks the repository out as CRLF, so a source assertion that
+      # searches for a raw newline only holds on one platform
+      - name: Source assertion line endings
+        run: node tools/check-source-assertions.mjs
+
       - name: Run test suite
         id: suite
         working-directory: tests

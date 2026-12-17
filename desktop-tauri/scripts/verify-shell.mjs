@@ -26,6 +26,14 @@
  *   ORLAYA_CARGO_ARGS='--config source.crates-io.replace-with="rsproxy" --config source.rsproxy.registry="sparse+https://rsproxy.cn/index/"' \
  *     node scripts/verify-shell.mjs
  *
+ * 两条会让人白跑一轮的约束：
+ *   1. `--bin` 不能指向符号链接路径（如 `/tmp/...`，在 macOS 上 `/tmp` 是 `/private/tmp`
+ *      的软链）。Tauri 的 `StartingBinary` 会拒绝这样的路径并报
+ *      `current_exe() that contains a symlink`，症状看起来像二进制坏了。
+ *      把二进制与 sidecar 一起放到非软链目录（如 `~/.cache/orlaya/<name>-verify/`）。
+ *   2. sidecar 固定从 `<SHELL_ROOT>/src-tauri/target/debug/orlaya-node` 读取，**不受
+ *      `--bin` 影响**。换了 `--bin` 目录却只拷了壳、没拷 sidecar，就会在拉起网关时失败。
+ *
  * ⚠️ 会真的启动 GUI 窗口（需要可用的桌面会话），每个场景约 10–20 秒。
  */
 
@@ -139,7 +147,11 @@ if (!statSync(BIN, { throwIfNoEntry: false })) {
   }
 }
 if (!statSync(SIDECAR, { throwIfNoEntry: false })) {
-  console.error(`[shell] 找不到 sidecar ${SIDECAR}，先跑：node scripts/stage-sidecar.mjs`);
+  console.error(
+    `[shell] 找不到 sidecar ${SIDECAR}\n` +
+      "[shell] sidecar 路径固定为 <SHELL_ROOT>/src-tauri/target/debug/orlaya-node，与 --bin 无关；\n" +
+      "[shell] 先跑 node scripts/stage-sidecar.mjs，或把 orlaya-node 拷到该路径。",
+  );
   process.exit(2);
 }
 if (!existsSync(join(GATEWAY_DIR, "custom-server.js"))) {

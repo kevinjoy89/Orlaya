@@ -21,6 +21,7 @@ export interface UsageCostState {
   status: CostStatus;
   /** Summary of the current selection; null while another selection loads */
   summary: UsageCostSummary | null;
+  updatedAt: number | null;
   /** True when the latest refresh failed; a previous summary may still be shown */
   error: boolean;
 }
@@ -47,6 +48,7 @@ const INITIAL_STATE: UsageCostState = {
   source: "gateway",
   period: "day",
   status: "loading",
+  updatedAt: null,
   summary: null,
   error: false,
 };
@@ -89,6 +91,7 @@ export function createUsageCostStore(deps: UsageCostDeps): UsageCostStore {
     },
     load: async (source, period) => {
       if (disposed) return;
+      if (controller && state.source === source && state.period === period) return;
       const requestId = ++request;
       abortCurrent();
       const current = new AbortController();
@@ -100,6 +103,7 @@ export function createUsageCostStore(deps: UsageCostDeps): UsageCostStore {
         source,
         period,
         status: "loading",
+        updatedAt: sameSelection ? state.updatedAt : null,
         summary: sameSelection ? state.summary : null,
         error: false,
       });
@@ -107,7 +111,7 @@ export function createUsageCostStore(deps: UsageCostDeps): UsageCostStore {
         const summary = await deps.fetchSummary(source, period, current.signal);
         if (disposed || requestId !== request) return;
         controller = null;
-        setState({ status: "ready", summary, error: false });
+        setState({ status: "ready", updatedAt: Date.now(), summary, error: false });
       } catch {
         if (disposed || requestId !== request || current.signal.aborted) return;
         controller = null;
@@ -119,7 +123,7 @@ export function createUsageCostStore(deps: UsageCostDeps): UsageCostStore {
       if (disposed) return;
       request += 1;
       abortCurrent();
-      setState({ status: "loading", summary: null, error: false });
+      setState({ status: "loading", updatedAt: null, summary: null, error: false });
     },
     dispose: () => {
       if (disposed) return;

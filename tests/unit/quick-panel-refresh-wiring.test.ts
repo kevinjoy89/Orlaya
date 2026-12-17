@@ -17,9 +17,9 @@ describe("quick panel page refresh wiring", () => {
   });
 
   it("shows the last successful update, the failure note and the manual refresh in the footer", () => {
-    expect(page).toContain("updatedAt={overview.state.updatedAt}");
-    expect(page).toContain("refreshing={overview.state.refreshing}");
-    expect(page).toContain("refreshError={overview.state.error");
+    expect(page).toContain("updatedAt={freshness.updatedAt}");
+    expect(page).toContain("refreshing={freshness.refreshing}");
+    expect(page).toContain("refreshError={freshness.error");
   });
 
   it("clears panel data as soon as the session locks", () => {
@@ -75,4 +75,13 @@ describe("quick panel refresh settings live in the desktop shell", () => {
     // still listed as forbidden in the same module's capability assertion
     expect(rust).toContain("allow-shell-get-settings");
   });
+});
+
+it("reports the oldest visible success and a failed or incomplete refresh", async () => {
+  const { pageFreshness } = await import("@/panel/pages/quick-panel/refresh/freshness");
+  const usage = { updatedAt: 20, refreshing: false, error: false };
+  const cost = { updatedAt: 10, refreshing: false, error: true };
+  expect(pageFreshness([usage, cost])).toEqual(cost);
+  expect(pageFreshness([usage, { ...cost, updatedAt: null, refreshing: true }]))
+    .toMatchObject({ updatedAt: null, refreshing: true });
 });

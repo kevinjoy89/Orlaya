@@ -138,3 +138,20 @@ describe("quick panel cost store", () => {
     expect(states.map((state) => state.status)).toEqual(["loading", "ready"]);
   });
 });
+
+it("coalesces concurrent refreshes and retains the previous success time on failure", async () => {
+  const pending = deferred<UsageCostSummary>();
+  const fetchSummary = vi.fn().mockResolvedValueOnce(summary(2)).mockReturnValue(pending.promise);
+  const store = createUsageCostStore({ fetchSummary });
+  await store.load("gateway", "week");
+  const first = store.getState().updatedAt;
+  expect(first).toBeTypeOf("number");
+  const refresh = store.load("gateway", "week");
+  void store.load("gateway", "week");
+  expect(fetchSummary).toHaveBeenCalledTimes(2);
+  pending.reject(new Error("offline"));
+  await refresh;
+  expect(store.getState()).toMatchObject({ updatedAt: first, error: true, summary: summary(2) });
+  await store.load("local", "day");
+  expect(store.getState().updatedAt).toBeNull();
+});

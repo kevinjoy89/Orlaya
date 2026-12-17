@@ -36,6 +36,7 @@ export interface UseUsageOverviewOptions {
   intervalMs?: number | null;
   /** Injectable clock for deterministic timestamps in tests */
   now?: () => number;
+  onInterval?: () => void;
   /** Injectable timer for deterministic polling in tests */
   timer?: RefreshTimer;
   /** Injectable document target for tests */
@@ -84,6 +85,7 @@ export function useUsageOverview(options: UseUsageOverviewOptions): UseUsageOver
       identity,
       now: options.now,
       timer: options.timer,
+      onInterval: options.onInterval,
       intervalMs,
     });
   }

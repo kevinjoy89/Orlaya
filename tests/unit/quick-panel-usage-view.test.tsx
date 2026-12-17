@@ -129,8 +129,14 @@ describe("usage store selection and fallback", () => {
     });
     const store = createUsageStore({ storage: memoryStorage(), fetchSummary });
     await store.activate({ source: "gateway", period: "day" });
+    const updatedAt = store.getState().updatedAt;
+    expect(updatedAt).toBeTypeOf("number");
     fail = true;
-    await store.refresh();
+    const refresh = store.refresh();
+    expect(store.getState().refreshing).toBe(true);
+    await Promise.all([refresh, store.refresh(), store.retry()]);
+    expect(fetchSummary).toHaveBeenCalledTimes(2);
+    expect(store.getState()).toMatchObject({ refreshing: false, updatedAt });
     expect(store.getState()).toMatchObject({ status: "ready", error: true });
     expect(store.getState().snapshot?.totals.tokens).toBe(300);
   });
@@ -181,9 +187,14 @@ describe("usage page selection ownership", () => {
   it("follows the shared source and period instead of keeping a private copy", async () => {
     const source = read("src/panel/pages/quick-panel/usage/UsagePage.tsx");
     // The overview store stays the single source of truth for source and period.
-    expect(source).toMatch(/onSelectSource/);
-    expect(source).toMatch(/onSelectPeriod/);
-    expect(source).toMatch(/\[enabled, source, period, store\]|\[enabled, store, source, period\]/);
+    expect(source).toContain("onSelectSource={onSelectSource}");
+    expect(source).toContain("onSelectPeriod={onSelectPeriod}");
+    expect(source).not.toContain("createUsageStore(");
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    const usage = page.slice(page.indexOf("<UsagePage"), page.indexOf("<UsageCostPanel"));
+    expect(usage).toContain("store={topModelsStore}");
+    expect(usage).toContain("onSelectSource={overview.selectSource}");
+    expect(usage).toContain("onSelectPeriod={overview.selectPeriod}");
   });
 });
 

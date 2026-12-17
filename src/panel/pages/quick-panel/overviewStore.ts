@@ -52,6 +52,7 @@ export interface UsageOverviewDeps {
   /** Account identity used as part of the cache key */
   identity?: string;
   now?: () => number;
+  onInterval?: () => void;
   timer?: OverviewTimer;
   /** Visible refresh interval; null disables the polling loop */
   intervalMs?: number | null;
@@ -125,6 +126,7 @@ export function createUsageOverviewStore(deps: UsageOverviewDeps): UsageOverview
     },
     now: deps.now,
     timer: deps.timer,
+    onInterval: deps.onInterval,
   });
   if (deps.intervalMs !== undefined) controller.setIntervalMs(deps.intervalMs);
 

@@ -33,6 +33,8 @@ export interface UsageState {
   snapshot: QuickPanelUsageSnapshot | null;
   /** True when the latest refresh failed; a previous snapshot may still be shown */
   error: boolean;
+  updatedAt: number | null;
+  refreshing: boolean;
 }
 
 export interface UsageStoreDeps {
@@ -96,6 +98,8 @@ const INITIAL_STATE: UsageState = {
   dimension: "model",
   status: "loading",
   snapshot: null,
+  updatedAt: null,
+  refreshing: false,
   error: false,
 };
 
@@ -143,18 +147,19 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
     abortCurrent();
     const current = new AbortController();
     controller = current;
+    setState({ refreshing: true });
     try {
       const snapshot = await deps.fetchSummary(source, period, current.signal);
       if (disposed || requestId !== request || flowToken !== flow) return;
       controller = null;
-      setState({ status: "ready", snapshot, error: false });
+      setState({ status: "ready", refreshing: false, updatedAt: Date.now(), snapshot, error: false });
     } catch {
       if (disposed || requestId !== request || flowToken !== flow || current.signal.aborted) return;
       controller = null;
       if (state.snapshot && state.source === source && state.period === period) {
-        setState({ status: "ready", error: true });
+        setState({ status: "ready", error: true, refreshing: false });
       } else {
-        setState({ status: "error", snapshot: null, error: true });
+        setState({ status: "error", snapshot: null, error: true, refreshing: false });
       }
     }
   };
@@ -179,6 +184,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
         source: selection.source,
         period: selection.period,
         status: "loading",
+        updatedAt: null,
         snapshot: null,
         error: false,
       });
@@ -191,7 +197,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       request += 1;
       abortCurrent();
       active = false;
-      setState({ status: "loading", snapshot: null, error: false });
+      setState({ status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
     },
     selectSource: (source) => {
       if (disposed || !active || source === state.source) return;
@@ -203,6 +209,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       setState({
         source,
         status: "loading",
+        updatedAt: null,
         snapshot: null,
         error: false,
       });
@@ -213,7 +220,7 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       if (disposed || !active || period === state.period) return;
       const flowToken = ++flow;
       abortCurrent();
-      setState({ period, status: "loading", snapshot: null, error: false });
+      setState({ period, status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
       void runFetch(state.source, period, flowToken);
     },
     selectMetric: (metric) => {
@@ -229,14 +236,14 @@ export function createUsageStore(deps: UsageStoreDeps): UsageStore {
       setState({ dimension });
     },
     refresh: async () => {
-      if (disposed || !active || state.status === "loading") return;
+      if (disposed || !active || controller || state.status === "loading") return;
       await runFetch(state.source, state.period, flow);
     },
     retry: async () => {
-      if (disposed || !active) return;
+      if (disposed || !active || controller) return;
       const flowToken = flow;
       if (state.snapshot) setState({ error: false });
-      else setState({ status: "loading", snapshot: null, error: false });
+      else setState({ status: "loading", updatedAt: null, refreshing: false, snapshot: null, error: false });
       await runFetch(state.source, state.period, flowToken);
     },
     dispose: () => {

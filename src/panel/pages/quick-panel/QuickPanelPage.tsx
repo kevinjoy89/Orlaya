@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { CostSection } from "./cost/CostSection";
 import { UsageCostPanel } from "./cost/UsageCostPanel";
@@ -28,6 +28,7 @@ import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
 import { useQuickPanelLocale } from "./useQuickPanelLocale";
 import { useQuickPanelSession } from "./useQuickPanelSession";
+import { pageFreshness } from "./refresh/freshness";
 import { useUsageOverview } from "./useUsageOverview";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
@@ -64,11 +65,13 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
   // The refresh preference lives in the gateway settings row; the menu bar keeps
   // its own tray interval in the desktop shell settings
   const refreshSettings = useQuickPanelRefresh({ enabled: state.status === "ready" });
+  const refreshDetails = useRef<() => void>(() => {});
   const overview = useUsageOverview({
     enabled: state.status === "ready",
     sessionStatus: state.status,
     shownEvent: QUICK_PANEL_SHOWN_EVENT,
     intervalMs: refreshSettings.intervalMs,
+    onInterval: () => refreshDetails.current(),
     identity,
   });
   // The cost summary follows the overview selection so the reference cost
@@ -211,7 +214,7 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     setRoutingAlerts(null);
   }, [state.status]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state.status !== "ready") {
       topModelsStore.clear();
       return;
@@ -252,15 +255,23 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     [watchSnapshot, watchStars],
   );
 
+  useLayoutEffect(() => {
+    refreshDetails.current = () => {
+      if (!panelVisible || state.status !== "ready") return;
+      void topModelsStore.refresh();
+      void cost.refresh();
+    };
+  }, [cost, topModelsStore, panelVisible, state.status]);
+
   // One refresh gesture reloads the session, the overview store and the quota
   // section so the whole panel reflects the same moment. Every tab merges the
   // gesture into its own in-flight request instead of stacking a second one
   const handleRefresh = useCallback(() => {
     void refresh();
     void overview.refresh();
-    void topModelsStore.refresh();
+    refreshDetails.current();
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
-  }, [refresh, overview, topModelsStore]);
+  }, [refresh, overview]);
 
   // Fold each observation into the notifier once per render of the inputs; the
   // notifier itself is idempotent, so a repeated render cannot repeat a send
@@ -275,6 +286,11 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
     }
     return "unknown";
   }, [watchSnapshot, watchStars]);
+  const details = [topModelsState, { ...cost.state, refreshing: cost.state.status === "loading" }];
+  const freshness = state.status !== "ready" ? overview.state
+    : activeTab === "usage" ? pageFreshness(details)
+    : activeTab === "overview" ? pageFreshness([overview.state, ...details])
+    : overview.state;
   const alertInputs = {
     sessionStatus: state.status,
     refreshError: overview.state.error && overview.state.summary !== null,
@@ -317,9 +333,9 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
       onTogglePin={togglePin}
       onHeaderPointerDown={onHeaderPointerDown}
       panelRef={panelRef}
-      updatedAt={overview.state.updatedAt}
-      refreshing={overview.state.refreshing}
-      refreshError={overview.state.error && overview.state.summary !== null}
+      updatedAt={freshness.updatedAt}
+      refreshing={freshness.refreshing}
+      refreshError={freshness.error}
     >
       {/* The anomaly hints sit above the page content so a problem is visible
           without scrolling, and each one carries its own recovery entry */}
@@ -374,8 +390,9 @@ function SessionPanel({ state, identity, refresh }: ReturnType<typeof useQuickPa
             active={activeTab === "usage"}
             visible={panelVisible}
             sessionStatus={state.status}
-            source={overview.state.source}
-            period={overview.state.period}
+            store={topModelsStore}
+            onSelectSource={overview.selectSource}
+            onSelectPeriod={overview.selectPeriod}
             onOpenMain={openMain}
           />
           <UsageCostPanel

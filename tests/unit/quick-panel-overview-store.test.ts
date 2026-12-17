@@ -284,3 +284,29 @@ describe("usage overview store async safety", () => {
     expect(store.getState().summary).toBeNull();
   });
 });
+
+it("ticks the detail loaders on the overview clock only while visible and enabled", async () => {
+  vi.useFakeTimers();
+  const onInterval = vi.fn();
+  const store = createUsageOverviewStore({
+    loadDefaults: async () => ({ source: "gateway", period: "day" }),
+    fetchSummary: async () => makeSummary(1),
+    intervalMs: 30000,
+    onInterval,
+  });
+  try {
+    await store.activate();
+    store.start();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(onInterval).toHaveBeenCalledTimes(1);
+    store.stop();
+    await vi.advanceTimersByTimeAsync(30000);
+    store.setAutoRefresh(false);
+    store.start();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(onInterval).toHaveBeenCalledTimes(1);
+  } finally {
+    store.dispose();
+    vi.useRealTimers();
+  }
+});

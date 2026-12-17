@@ -3,7 +3,7 @@
 // The overview and the usage page share one selection: both read the source
 // and period of the overview store and load the matching cost summary, so
 // switching either filter keeps the cost figures of the two pages in sync.
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   createUsageCostStore,
   fetchUsageCostSummary,
@@ -27,6 +27,7 @@ export interface UseUsageCostOptions {
 
 export interface UseUsageCostResult {
   state: UsageCostState;
+  refresh: () => Promise<void>;
 }
 
 /**
@@ -57,7 +58,7 @@ export function useUsageCost(options: UseUsageCostOptions): UseUsageCostResult {
   const store = storeRef.current;
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) {
       store.clear();
       return;
@@ -67,5 +68,8 @@ export function useUsageCost(options: UseUsageCostOptions): UseUsageCostResult {
 
   useEffect(() => () => store.dispose(), [store]);
 
-  return useMemo(() => ({ state }), [state]);
+  return useMemo(() => ({
+    state,
+    refresh: () => enabled ? store.load(source, period) : Promise.resolve(),
+  }), [enabled, source, period, state, store]);
 }

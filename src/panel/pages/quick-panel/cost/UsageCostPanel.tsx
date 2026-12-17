@@ -26,7 +26,7 @@ export function UsageCostPanel({ locale, source, period, state }: UsageCostPanel
   const matches = state.source === source && state.period === period;
   const scoped: UsageCostState = matches
     ? state
-    : { source, period, status: "loading", summary: null, error: false };
+    : { source, period, status: "loading", summary: null, updatedAt: null, error: false };
 
   return (
     <div

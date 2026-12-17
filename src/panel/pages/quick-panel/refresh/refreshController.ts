@@ -36,6 +36,7 @@ export interface RefreshControllerDeps<T> {
   identity: string;
   fetchData: (filters: Record<string, string>, signal?: AbortSignal) => Promise<T>;
   now?: () => number;
+  onInterval?: () => void;
   /** Injectable timer so tests can drive polling deterministically */
   timer?: RefreshTimer;
 }
@@ -174,6 +175,7 @@ export function createRefreshController<T>(deps: RefreshControllerDeps<T>): Refr
     handle = timer.setInterval(() => {
       if (!active) return;
       void load("auto");
+      deps.onInterval?.();
     }, intervalMs);
   };
 

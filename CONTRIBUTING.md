@@ -87,6 +87,29 @@ npm --prefix desktop-tauri run verify:updater-shim
 npm --prefix desktop-tauri run gateway:build
 ```
 
+### Local hooks
+
+CI runs the same typecheck, lint and comment-language check, so a red build is caught there too. Wiring the hooks locally just makes the feedback faster:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+| Hook | Runs | Bypass |
+| --- | --- | --- |
+| `pre-commit` | `tools/check-new-comments.mjs` over the staged diff | `SKIP_COMMENT_CHECK=1 git commit ...` |
+| `commit-msg` | `tools/check-commit-msg.mjs` over the message | `git commit --no-verify` |
+
+The hooks are plain shell scripts in `.githooks/`, so they need no install step beyond the one `git config` above. `git commit --no-verify` skips both.
+
+### Test fixtures and the wall clock
+
+A test that reads the clock is a test that fails on some other day for someone who did not change it. Three suites broke this way in a single feature build, each time reading as a regression from the change under review. Keep fixtures relative to the run, not to a calendar date:
+
+- Derive timestamps from the run (`Date.now() + delta`) and format the expectation with the same formatter the code uses.
+- Assert on an event, not on elapsed time. A budget check should prove that a slow dependency had not settled yet, which a pending promise shows exactly and a millisecond threshold only approximates.
+- When a query window is anchored to a fixture, pass the fixture's timestamp into the recorder too; mixing a fixed window with a real `now` fails once the run passes the anchor.
+
 ---
 
 ## Code & Commit Conventions

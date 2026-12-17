@@ -904,9 +904,12 @@ pub(super) fn run_selftest(app: &AppHandle) {
 
         // 1) Created on demand, bound to the actual gateway port and its page.
         let absent_before = panel().is_none();
+        let cold_start = Instant::now();
         toggle_on_main(&app);
         let shown = wait_visible(true, 2000);
+        let cold_visible_ms = cold_start.elapsed().as_millis();
         let on_page = wait_panel_path(QUICK_PANEL_PAGE, 10000);
+        let cold_page_ms = cold_start.elapsed().as_millis();
         let windows = app.webview_windows();
         let panel_windows = windows.keys().filter(|k| k.starts_with(QUICK_PANEL_WINDOW)).count();
         let created_detail = format!(
@@ -923,8 +926,16 @@ pub(super) fn run_selftest(app: &AppHandle) {
         // 2) Hidden and reused: same single label, no second window is created.
         toggle_on_main(&app);
         let hidden = wait_visible(false, 1500);
+        let warm_start = Instant::now();
         toggle_on_main(&app);
         let shown_again = wait_visible(true, 1500);
+        let warm_visible_ms = warm_start.elapsed().as_millis();
+        // The acceptance budget covers "visible and able to take input", so the
+        // cold path is measured up to the page URL and the warm path up to the
+        // window becoming visible again.
+        log::info!(
+            "[selftest][quick-panel] TIMING cold_visible={cold_visible_ms}ms cold_page={cold_page_ms}ms warm_visible={warm_visible_ms}ms"
+        );
         let windows_after = app.webview_windows();
         let total_after = windows_after.len();
         let labels: Vec<String> = windows_after.keys().cloned().collect();

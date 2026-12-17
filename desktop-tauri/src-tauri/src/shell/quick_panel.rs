@@ -542,6 +542,58 @@ pub(super) fn open_main_window(app: &AppHandle) {
 pub(super) static SELFTEST_IGNORE_FOCUS_LOSS: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// How long a selftest waits for the page to answer a `location.href` probe.
+///
+/// The probe runs through `eval_with_callback`, which the runtime executes on
+/// the main thread. A page that never answers must not stall a selftest
+/// thread forever, so every read is bounded.
+#[cfg(debug_assertions)]
+const URL_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// Extract the fragment from a page-reported href.
+///
+/// The selftests observe page state through the URL fragment the page writes
+/// with `history.replaceState`, but they cannot ask the native webview for its
+/// URL: wry 0.57's `url_from_webview` unwraps a nil `WKWebView.URL()` and the
+/// resulting panic happens on the main thread, where tao stops the event loop
+/// and takes the whole process down. Parsing the href the page reports keeps
+/// the observation inside the page.
+#[cfg(debug_assertions)]
+fn fragment_from_href(href: &str) -> String {
+    match tauri::Url::parse(href) {
+        Ok(url) => url.fragment().map(str::to_string).unwrap_or_default(),
+        Err(_) => String::new(),
+    }
+}
+
+/// Read the page's own `location.href` without touching the native URL getter.
+///
+/// Returns `None` when the window is gone, the evaluation fails, or the page
+/// does not answer within [`URL_PROBE_TIMEOUT`].
+#[cfg(debug_assertions)]
+fn page_href(window: &tauri::WebviewWindow) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let script = "location.href";
+    window
+        .eval_with_callback(script, move |value| {
+            let _ = tx.send(value);
+        })
+        .ok()?;
+    let raw = rx.recv_timeout(URL_PROBE_TIMEOUT).ok()?;
+    // The callback receives the JSON-serialized result, so a string answer
+    // arrives quoted and an empty result arrives as an empty string
+    let parsed: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    parsed.as_str().map(str::to_string)
+}
+
+/// Fragment the page currently publishes, read from the page itself.
+#[cfg(debug_assertions)]
+fn page_fragment(window: &tauri::WebviewWindow) -> String {
+    page_href(window)
+        .map(|href| fragment_from_href(&href))
+        .unwrap_or_default()
+}
+
 /// Focus loss of the floating window: a pinned window stays visible so the
 /// user can keep watching it while working elsewhere; an unpinned one collapses.
 pub(super) fn on_focus_lost(app: &AppHandle) {
@@ -792,18 +844,8 @@ pub(super) fn run_selftest(app: &AppHandle) {
                 std::thread::sleep(Duration::from_millis(20));
             }
         };
-        let panel_fragment = || {
-            panel()
-                .and_then(|w| w.url().ok())
-                .and_then(|u| u.fragment().map(str::to_string))
-                .unwrap_or_default()
-        };
-        let main_fragment = || {
-            main.url()
-                .ok()
-                .and_then(|u| u.fragment().map(str::to_string))
-                .unwrap_or_default()
-        };
+        let panel_fragment = || panel().map(|w| page_fragment(&w)).unwrap_or_default();
+        let main_fragment = || page_fragment(&main);
         let wait_panel_fragment = |needle: &str, ms: u64| -> bool {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
@@ -832,7 +874,8 @@ pub(super) fn run_selftest(app: &AppHandle) {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
                 let ok = panel()
-                    .and_then(|w| w.url().ok())
+                    .and_then(|w| page_href(&w))
+                    .and_then(|href| tauri::Url::parse(&href).ok())
                     .map(|u| {
                         u.host_str() == Some("127.0.0.1")
                             && u.port() == Some(port)
@@ -848,9 +891,8 @@ pub(super) fn run_selftest(app: &AppHandle) {
         let wait_main_path = |path: &str, ms: u64| -> bool {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
-                let ok = main
-                    .url()
-                    .ok()
+                let ok = page_href(&main)
+                    .and_then(|href| tauri::Url::parse(&href).ok())
                     .map(|u| u.host_str() == Some("127.0.0.1") && u.path() == path)
                     .unwrap_or(false);
                 if ok || Instant::now() >= deadline {
@@ -864,17 +906,13 @@ pub(super) fn run_selftest(app: &AppHandle) {
         let absent_before = panel().is_none();
         toggle_on_main(&app);
         let shown = wait_visible(true, 2000);
-        // wry unwraps the WKWebView URL while the first load / navigation is
-        // still attaching and has no URL yet, so let the window settle on the
-        // gateway page before the selftest starts reading its URL.
-        std::thread::sleep(Duration::from_millis(2200));
         let on_page = wait_panel_path(QUICK_PANEL_PAGE, 10000);
         let windows = app.webview_windows();
         let panel_windows = windows.keys().filter(|k| k.starts_with(QUICK_PANEL_WINDOW)).count();
         let created_detail = format!(
-            "absent_before={absent_before} visible={} on_page={on_page} panel_windows={panel_windows} url={:?} port={port}",
+            "absent_before={absent_before} visible={} on_page={on_page} panel_windows={panel_windows} href={:?} port={port}",
             visible_now(),
-            panel().and_then(|w| w.url().ok()).map(|u| u.to_string())
+            panel().and_then(|w| page_href(&w))
         );
         checks.push((
             "cold-window-created-on-demand",
@@ -1017,7 +1055,7 @@ pub(super) fn run_selftest(app: &AppHandle) {
 
         // 9) External and other-port navigations are rejected; the window
         //    stays on the actual gateway's quick panel page.
-        let before = panel().and_then(|w| w.url().ok()).map(|u| u.to_string()).unwrap_or_default();
+        let before = panel().and_then(|w| page_href(&w)).unwrap_or_default();
         if let Some(w) = panel() {
             let _ = w.navigate(tauri::Url::parse("https://example.invalid/quick-panel").unwrap());
             let _ = w.navigate(
@@ -1026,7 +1064,7 @@ pub(super) fn run_selftest(app: &AppHandle) {
             );
         }
         std::thread::sleep(Duration::from_millis(400));
-        let after = panel().and_then(|w| w.url().ok()).map(|u| u.to_string()).unwrap_or_default();
+        let after = panel().and_then(|w| page_href(&w)).unwrap_or_default();
         let stayed = before.starts_with(&format!("http://127.0.0.1:{port}/quick-panel")) && after == before;
         checks.push((
             "external-navigation-rejected",
@@ -1105,12 +1143,7 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
                 std::thread::sleep(Duration::from_millis(20));
             }
         };
-        let fragment = || {
-            panel()
-                .and_then(|w| w.url().ok())
-                .and_then(|u| u.fragment().map(str::to_string))
-                .unwrap_or_default()
-        };
+        let fragment = || panel().map(|w| page_fragment(&w)).unwrap_or_default();
         let wait_fragment = |needle: &str, ms: u64| -> bool {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
@@ -1148,7 +1181,8 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
             let deadline = Instant::now() + Duration::from_millis(10000);
             loop {
                 let ok = panel()
-                    .and_then(|w| w.url().ok())
+                    .and_then(|w| page_href(&w))
+                    .and_then(|href| tauri::Url::parse(&href).ok())
                     .map(|u| {
                         u.host_str() == Some("127.0.0.1")
                             && u.port() == Some(port)
@@ -1595,12 +1629,7 @@ pub(super) fn run_settings_selftest(app: &AppHandle) {
                 std::thread::sleep(Duration::from_millis(20));
             }
         };
-        let main_fragment = || {
-            main.url()
-                .ok()
-                .and_then(|u| u.fragment().map(str::to_string))
-                .unwrap_or_default()
-        };
+        let main_fragment = || page_fragment(&main);
         let wait_main_fragment = |needle: &str, ms: u64| -> bool {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
@@ -1617,7 +1646,8 @@ pub(super) fn run_settings_selftest(app: &AppHandle) {
             let deadline = Instant::now() + Duration::from_millis(10000);
             loop {
                 let ok = panel()
-                    .and_then(|w| w.url().ok())
+                    .and_then(|w| page_href(&w))
+                    .and_then(|href| tauri::Url::parse(&href).ok())
                     .map(|u| {
                         u.host_str() == Some("127.0.0.1")
                             && u.port() == Some(port)
@@ -1630,12 +1660,7 @@ pub(super) fn run_settings_selftest(app: &AppHandle) {
                 std::thread::sleep(Duration::from_millis(25));
             }
         };
-        let panel_fragment = || {
-            panel()
-                .and_then(|w| w.url().ok())
-                .and_then(|u| u.fragment().map(str::to_string))
-                .unwrap_or_default()
-        };
+        let panel_fragment = || panel().map(|w| page_fragment(&w)).unwrap_or_default();
         let wait_panel_fragment = |needle: &str, ms: u64| -> bool {
             let deadline = Instant::now() + Duration::from_millis(ms);
             loop {
@@ -1765,6 +1790,59 @@ mod tests {
 
     fn url(raw: &str) -> tauri::Url {
         tauri::Url::parse(raw).expect("test url")
+    }
+
+    /// Selftest observations read page state from the URL fragment, but wry
+    /// 0.57's URL getter unwraps a nil `WKWebView.URL()` on the main thread and
+    /// tao stops the event loop on any main-thread panic. A window that has not
+    /// attached a URL yet would therefore kill the process instead of failing
+    /// one check, which is exactly what made the settings scenario flaky. Every
+    /// selftest must ask the page for `location.href` instead.
+    #[test]
+    fn selftests_never_read_the_native_url_getter() {
+        let source = include_str!("quick_panel.rs");
+        for entry in [
+            "fn run_selftest",
+            "fn run_pin_selftest",
+            "fn run_settings_selftest",
+        ] {
+            let start = source
+                .find(entry)
+                .unwrap_or_else(|| panic!("{entry} must exist in quick_panel.rs"));
+            let rest = &source[start..];
+            let end = rest.find("\n}\n").unwrap_or(rest.len());
+            let body = &rest[..end];
+            assert!(
+                !body.contains(".url()"),
+                "{entry} must not call the native URL getter"
+            );
+        }
+    }
+
+    /// The page reports its own URL, so the fragment has to be parsed from the
+    /// reported href rather than from a native URL object.
+    #[test]
+    fn page_fragment_comes_from_the_reported_href() {
+        assert_eq!(
+            fragment_from_href("http://127.0.0.1:20128/quick-panel#state=ready"),
+            "state=ready"
+        );
+        assert_eq!(
+            fragment_from_href("http://127.0.0.1:20128/quick-panel#settings-section=tray"),
+            "settings-section=tray"
+        );
+        assert_eq!(fragment_from_href("http://127.0.0.1:20128/login"), "");
+        assert_eq!(fragment_from_href("http://127.0.0.1:20128/quick-panel#"), "");
+        assert_eq!(fragment_from_href(""), "");
+        assert_eq!(fragment_from_href("not a url"), "");
+    }
+
+    /// Reading the page URL has a hard deadline so a hung renderer cannot stall
+    /// a selftest thread forever.
+    #[test]
+    fn page_url_probe_has_a_bounded_timeout() {
+        assert!(URL_PROBE_TIMEOUT >= std::time::Duration::from_millis(50));
+        assert!(URL_PROBE_TIMEOUT <= std::time::Duration::from_millis(1000));
     }
 
     #[test]

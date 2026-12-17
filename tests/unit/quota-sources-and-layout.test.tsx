@@ -768,6 +768,15 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
     expect(switchedToBrowser.raw?.minimaxAuth?.mode).toBe("browser");
     expect(switchedToBrowser.raw?.checkin).toBeUndefined();
 
+    // The expiry label only says "most recent expiry" while the timestamp is
+    // still in the future, so the fixture is anchored a few days ahead of the
+    // run instead of to a fixed calendar day that ages out.
+    const expiryDay = new Date();
+    expiryDay.setDate(expiryDay.getDate() + 3);
+    expiryDay.setHours(0, 0, 0, 0);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    const expiryLabel = `${pad(expiryDay.getMonth() + 1)}-${pad(expiryDay.getDate())} 00:00`;
+
     const creditsHtml = renderToStaticMarkup(
       <QuotaDialPanel
         layout="row"
@@ -785,7 +794,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
             actualTotal: 16800,
             actualRemaining: 12015.29,
             actualUsed: 4784.71,
-            resetAt: "2026-12-16T00:00:00+08:00",
+            resetAt: expiryDay.toISOString(),
             expiringRemaining: 15.29,
             isCreditBalance: false,
           },
@@ -795,7 +804,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
     expect(creditsHtml).toContain("12015.29 / 16800 积分");
     expect(creditsHtml).not.toContain("12K / 16.8K");
     expect(creditsHtml).toContain("账户积分");
-    expect(creditsHtml).toContain("最近过期 12-16 00:00 · 约 15.29 积分");
+    expect(creditsHtml).toContain(`最近过期 ${expiryLabel} · 约 15.29 积分`);
 
     const modalHtml = renderToStaticMarkup(
       <MiniMaxAuthModal

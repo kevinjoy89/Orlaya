@@ -76,30 +76,39 @@ describe("/v1/models dynamic catalog resilience", () => {
       { providerAlias: "slow1", id: "custom-slow-model", type: "llm" },
     ]);
 
+    // A stalled upstream is modelled as a promise that stays pending until the
+    // test releases it. Asserting on that flag instead of on wall-clock time
+    // keeps the check meaningful when the suite runs under heavy load.
+    let releaseStalled: (() => void) | null = null;
+    let stalledSettled = false;
+    const stalledResponse = new Promise<Response>((resolve) => {
+      releaseStalled = () => {
+        stalledSettled = true;
+        resolve(Response.json({ data: [{ id: "too-late-model" }] }));
+      };
+    });
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("fast-1.example.com")) {
         return Response.json({ data: [{ id: "fast-model" }] });
       }
-      // Simulate stalled upstream that exceeds the request budget
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      return Response.json({ data: [{ id: "too-late-model" }] });
+      return stalledResponse;
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const startedAt = Date.now();
     const list = await buildModelsList(["llm"], {
       request: new Request("http://127.0.0.1:20128/v1/models"),
       dynamicFetchBudgetMs: 60,
     });
-    const elapsedMs = Date.now() - startedAt;
 
-    expect(elapsedMs).toBeLessThan(200);
+    // The budget returned while every stalled upstream was still pending.
+    expect(stalledSettled).toBe(false);
     expect(list.map((m) => m.id)).toContain("fast1/fast-model");
     expect(list.map((m) => m.id)).toContain("slow1/custom-slow-model");
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     // Wait for background fetches to finish populating the cache, then verify instant cache hit
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    releaseStalled?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     fetchMock.mockClear();
 
     const cachedList = await buildModelsList(["llm"], {

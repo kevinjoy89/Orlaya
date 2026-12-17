@@ -26,13 +26,15 @@
  *   ORLAYA_CARGO_ARGS='--config source.crates-io.replace-with="rsproxy" --config source.rsproxy.registry="sparse+https://rsproxy.cn/index/"' \
  *     node scripts/verify-shell.mjs
  *
- * 两条会让人白跑一轮的约束：
- *   1. `--bin` 不能指向符号链接路径（如 `/tmp/...`，在 macOS 上 `/tmp` 是 `/private/tmp`
- *      的软链）。Tauri 的 `StartingBinary` 会拒绝这样的路径并报
- *      `current_exe() that contains a symlink`，症状看起来像二进制坏了。
- *      把二进制与 sidecar 一起放到非软链目录（如 `~/.cache/orlaya/<name>-verify/`）。
- *   2. sidecar 固定从 `<SHELL_ROOT>/src-tauri/target/debug/orlaya-node` 读取，**不受
- *      `--bin` 影响**。换了 `--bin` 目录却只拷了壳、没拷 sidecar，就会在拉起网关时失败。
+ * Two constraints that cost a wasted round when missed:
+ *   1. `--bin` must not point at a symlinked path such as `/tmp/...`, because on macOS
+ *      `/tmp` is a link to `/private/tmp`. Tauri's `StartingBinary` rejects it with
+ *      `current_exe() that contains a symlink`, which reads like a broken binary.
+ *      Put the binary and the sidecar together in a non-symlinked directory such as
+ *      `~/.cache/orlaya/<name>-verify/`.
+ *   2. The sidecar is always read from `<SHELL_ROOT>/src-tauri/target/debug/orlaya-node`
+ *      and ignores `--bin`. Swapping the `--bin` directory while copying only the shell
+ *      makes the gateway fail to start.
  *
  * ⚠️ 会真的启动 GUI 窗口（需要可用的桌面会话），每个场景约 10–20 秒。
  */

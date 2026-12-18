@@ -27,6 +27,29 @@ export function formatBucketLabel(key: string): string {
   return parts.length === 3 ? `${parts[1]}-${parts[2]}` : day;
 }
 
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/**
+ * Key of the bucket that contains the given instant.
+ *
+ * Hour grids use hourly keys in local time and every other grid uses local
+ * day keys, matching the labels the gateway builds its buckets from.
+ *
+ * @param bucketKind Grid granularity of the snapshot
+ * @param now Timestamp in milliseconds since the epoch
+ * @return Bucket key for the current local hour or local day
+ */
+export function currentBucketKey(
+  bucketKind: QuickPanelUsageSnapshot["bucketKind"],
+  now: number,
+): string {
+  const date = new Date(now);
+  const day = `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  return bucketKind === "hour" ? `${day} ${pad2(date.getHours())}:00` : day;
+}
+
 function bucketValue(bucket: UsageBucket, metric: UsageMetric): number | null {
   if (metric === "cost") return bucket.cost ? bucket.cost.amount : null;
   if (metric === "requests") return bucket.requests;

@@ -238,6 +238,12 @@ describe("usage view", () => {
     expect(html).toContain('data-bucket="2026-12-17 00:00"');
     expect(html).toContain('data-bucket="2026-12-17 08:00"');
     expect(html).toMatch(/data-bucket="2026-12-17 00:00"[^>]*data-empty="true"/);
+    // The usage page keeps its in-bar labels and native title tooltip.
+    expect(html).toMatch(/data-bucket="2026-12-17 08:00"[^>]*title="08:00 · 100"/);
+    expect(html).toContain('<span class="qp-bar-label">08:00</span>');
+    expect(html).not.toContain("qp-bar-current");
+    expect(html).not.toContain("data-tip");
+    expect(html).not.toContain('aria-label="08:00');
   });
 
   it("renders the ranking with shares and marks an unknown cost row", () => {
@@ -337,6 +343,12 @@ describe("usage panel styles", () => {
     expect(css).toContain("var(--qp-ink)");
     expect(css).toContain("var(--qp-muted)");
     expect(css).not.toMatch(/#0d9488/);
+  });
+
+  it("keeps the taller usage trend grid with its bottom rule", () => {
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    expect(css).toMatch(/\.qp-trend\s*\{[^}]*height:\s*92px/);
+    expect(css).toMatch(/\.qp-trend\s*\{[^}]*border-bottom:\s*1px solid var\(--qp-border\)/);
   });
 });
 

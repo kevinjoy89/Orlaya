@@ -36,7 +36,7 @@ import { OverviewTrend } from "./usage/OverviewTrend";
 import { UsagePage } from "./usage/UsagePage";
 import { UsageTopModels } from "./usage/UsageTopModels";
 import { createUsageStore, fetchUsageSnapshot } from "./usage/usageStore";
-import { useQuickPanelContentHeight, useQuickPanelWindow } from "./useQuickPanelWindow";
+import { useQuickPanelContentHeight } from "./useQuickPanelContentHeight";
 
 /** Event dispatched by the shell whenever the reused window is shown again. */
 export const QUICK_PANEL_SHOWN_EVENT = "orlaya:quick-panel-shown";
@@ -119,7 +119,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   const [routingAlerts, setRoutingAlerts] = useState<RoutingAlertsSnapshot | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
-  const { pinned, togglePin, onHeaderPointerDown } = useQuickPanelWindow();
   useQuickPanelContentHeight(panelRef);
 
   const collapse = useCallback(() => {
@@ -302,9 +301,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       onRefresh={handleRefresh}
       onOpenMain={openMain}
       mainRef={mainRef}
-      pinned={pinned}
-      onTogglePin={togglePin}
-      onHeaderPointerDown={onHeaderPointerDown}
       panelRef={panelRef}
       updatedAt={freshness.updatedAt}
       refreshing={freshness.refreshing}

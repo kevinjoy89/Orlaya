@@ -682,17 +682,6 @@ html.dark .fill-\[\#3b8d6f\] {
   gap: 1px;
 }
 
-/* Session pin, native header dragging and natural-height measurement. */
-.qp-header-pinned {
-  cursor: move;
-  user-select: none;
-}
-
-.qp-icon-button-active {
-  background: var(--qp-soft);
-  color: var(--qp-ink);
-}
-
 /* While measuring, let the panel grid grow to its natural content height so
    the page can report the target window height without changing the fill
    layout used for the visible window. */

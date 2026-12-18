@@ -116,19 +116,6 @@ describe("QuickPanelView foundation", () => {
     expect(render({ activeTab: "routing" })).toContain('data-open-target="routing"');
   });
 
-  it("reflects the pinned state and renders the pin control", () => {
-    const plain = render();
-    expect(plain).toContain('data-pinned="false"');
-    expect(plain).toContain('class="qp-header"');
-    expect(plain).toContain('data-testid="qp-pin"');
-    expect(plain).toContain('aria-label="Pin panel"');
-    const pinned = render({ pinned: true, onTogglePin: () => {} });
-    expect(pinned).toContain('data-pinned="true"');
-    expect(pinned).toContain('class="qp-header qp-header-pinned"');
-    expect(pinned).toContain('aria-label="Unpin panel"');
-    expect(pinned).toContain('aria-pressed="true"');
-  });
-
   it("labels the header actions in the active locale", () => {
     const html = render({ locale: "zh-TW" });
     expect(html).toContain('aria-label="重新整理"');

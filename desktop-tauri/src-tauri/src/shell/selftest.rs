@@ -31,8 +31,8 @@
 //! ORLAYA_SHELL_SELFTEST=open-settings          # 同上，不带分段
 //! ORLAYA_SHELL_SELFTEST=tray-click             # tray click arbitration selftest (single / double / rapid / menu rebuild)
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
-//! ORLAYA_SHELL_SELFTEST=quick-panel-pin        # multi-monitor work-area placement, pin, drag and content-height selftest
-//! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry: collapse/hold, main window section=tray
+//! ORLAYA_SHELL_SELFTEST=quick-panel-placement  # multi-monitor work-area placement and content-height selftest
+//! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry collapses, main window section=tray
 //! ORLAYA_SHELL_SELFTEST=quick-panel-shortcut   # global shortcut: register, trigger, rebind, unbind, conflict rollback
 //! ORLAYA_SHELL_SELFTEST=tray-metric            # menu bar metric titles: icon clears, each metric keeps its own shape
 //! ORLAYA_SHELL_SELFTEST=quick-panel-notify    # anomaly notifications: default off, denied permission, repeat suppression, escalation, recovery
@@ -93,7 +93,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-pin / quick-panel-settings / quick-panel-notify）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-placement / quick-panel-settings / quick-panel-notify）");
         return;
     };
 
@@ -117,8 +117,8 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::QuickPanel => {
             super::quick_panel::run_selftest(app);
         }
-        Scenario::QuickPanelPin => {
-            super::quick_panel::run_pin_selftest(app);
+        Scenario::QuickPanelPlacement => {
+            super::quick_panel::run_placement_selftest(app);
         }
         Scenario::QuickPanelSettings => {
             super::quick_panel::run_settings_selftest(app);
@@ -144,7 +144,7 @@ pub enum Scenario {
     OpenSettings(Option<String>),
     TrayClick,
     QuickPanel,
-    QuickPanelPin,
+    QuickPanelPlacement,
     QuickPanelSettings,
     QuickPanelShortcut,
     TrayMetric,
@@ -160,7 +160,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "open-settings" => Some(Scenario::OpenSettings(None)),
         "tray-click" => Some(Scenario::TrayClick),
         "quick-panel" => Some(Scenario::QuickPanel),
-        "quick-panel-pin" => Some(Scenario::QuickPanelPin),
+        "quick-panel-placement" => Some(Scenario::QuickPanelPlacement),
         "quick-panel-settings" => Some(Scenario::QuickPanelSettings),
         "quick-panel-shortcut" => Some(Scenario::QuickPanelShortcut),
         "tray-metric" => Some(Scenario::TrayMetric),
@@ -191,7 +191,10 @@ mod tests {
         assert_eq!(parse("open-settings"), Some(Scenario::OpenSettings(None)));
         assert_eq!(parse("tray-click"), Some(Scenario::TrayClick));
         assert_eq!(parse("quick-panel"), Some(Scenario::QuickPanel));
-        assert_eq!(parse("quick-panel-pin"), Some(Scenario::QuickPanelPin));
+        assert_eq!(
+            parse("quick-panel-placement"),
+            Some(Scenario::QuickPanelPlacement)
+        );
         assert_eq!(parse("tray-metric"), Some(Scenario::TrayMetric));
         // 前后空白容错（环境变量里常有人带空格）
         assert_eq!(parse("  quit  "), Some(Scenario::Quit));
@@ -207,9 +210,9 @@ mod tests {
     }
 
     /// The quick panel settings scenario is its own entry so the verify script
-    /// can assert the hand-off without the pin/multi-monitor prerequisites.
-    /// The global shortcut scenario is its own entry: it needs no pin or
-    /// multi-monitor prerequisite, only a gateway so the panel can be opened.
+    /// can assert the hand-off without the multi-monitor prerequisites. The
+    /// global shortcut scenario is its own entry: it needs no multi-monitor
+    /// prerequisite, only a gateway so the panel can be opened
     #[test]
     fn parses_the_quick_panel_shortcut_scenario() {
         assert_eq!(

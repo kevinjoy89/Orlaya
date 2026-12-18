@@ -46,7 +46,8 @@ export const USAGE_STRINGS = {
     "zh-CN": "刷新失败，显示上次成功数据。",
     "zh-TW": "重新整理失敗，顯示上次成功資料。",
   },
-  topModelsTitle: { en: "Top models", "zh-CN": "模型前三", "zh-TW": "模型前三" },
+  topModelsTitle: { en: "Model ranking", "zh-CN": "模型排行", "zh-TW": "模型排行" },
+  viewAll: { en: "View all", "zh-CN": "查看全部", "zh-TW": "查看全部" },
   openAnalytics: { en: "Open Usage Analytics", "zh-CN": "前往用量分析", "zh-TW": "前往用量分析" },
 } satisfies Record<string, Entry>;
 

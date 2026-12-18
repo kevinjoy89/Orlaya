@@ -23,6 +23,10 @@ export const MAX_OVERVIEW_REMINDERS = 3;
 export interface ReminderInput extends WatchlistItem {
   providerLabel: string;
   accountLabel: string | null;
+  /** Name of the window that decides worstPercent, or null when unknown */
+  windowName: string | null;
+  /** Reset time of the window that decides worstPercent, or null when unknown */
+  windowResetAt: string | null;
 }
 
 /** What the overview should render for the quota reminder block */

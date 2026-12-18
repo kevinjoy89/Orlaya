@@ -162,22 +162,27 @@ describe("simulated projects scenario", () => {
     expect(scope.watched).toHaveLength(4);
   });
 
-  it("turns an auth-required project into a needs-authorization reminder", () => {
+  function authReminder() {
     const [expired] = buildQuotaItems([
       { connection: connection({ id: "expired", provider: "claude" }), quota: quota([], "auth") },
     ]);
-    expect(expired.authRequired).toBe(true);
-    expect(expired.windows).toEqual([]);
-    const inputs: ReminderInput[] = [{
+    const input: ReminderInput = {
       ...toWatchlistItems([expired])[0],
       providerLabel: expired.providerLabel,
       accountLabel: expired.accountLabel,
       ...selectTightestWindow(expired.windows),
-    }];
-    expect(inputs[0].quotaCapable).toBe(false);
-    expect(resolveWatchScope(inputs, []).watched).toEqual([]);
+    };
+    return { expired, input };
+  }
 
-    const reminders = buildOverviewReminders(inputs, []);
+  it("turns an auth-required project into a needs-authorization reminder", () => {
+    const { expired, input } = authReminder();
+    expect(expired.authRequired).toBe(true);
+    expect(expired.windows).toEqual([]);
+    expect(input.quotaCapable).toBe(false);
+    expect(resolveWatchScope([input], []).watched).toEqual([]);
+
+    const reminders = buildOverviewReminders([input], []);
     expect(reminders.mode).toBe("reminders");
     expect(reminders.entries.map((entry) => entry.id)).toEqual(["expired"]);
     expect(reminders.entries[0].level).toBe("auth");
@@ -186,18 +191,8 @@ describe("simulated projects scenario", () => {
   });
 
   it("keeps an auth reminder inside the active starred scope only when starred", () => {
-    const [expired] = buildQuotaItems([
-      { connection: connection({ id: "expired", provider: "claude" }), quota: quota([], "auth") },
-    ]);
-    const inputs = [
-      ...reminderInputs(),
-      {
-        ...toWatchlistItems([expired])[0],
-        providerLabel: expired.providerLabel,
-        accountLabel: expired.accountLabel,
-        ...selectTightestWindow(expired.windows),
-      },
-    ];
+    const { input } = authReminder();
+    const inputs = [...reminderInputs(), input];
     const defaultScope = buildOverviewReminders(inputs, []);
     expect(defaultScope.entries.map((entry) => entry.id)).toContain("expired");
     const healthyStarred = buildOverviewReminders(inputs, ["healthy"]);

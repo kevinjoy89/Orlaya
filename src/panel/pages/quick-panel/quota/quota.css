@@ -329,18 +329,18 @@ html.dark .qp-quota-window-attention .qp-quota-bar-fill {
   font-size: 11.5px;
 }
 
-.qp-quota-watchlist-scope {
+.qp-quota-watchlist-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.qp-quota-watchlist-lowest {
+.qp-quota-watchlist-summary {
   flex-shrink: 0;
 }
 
-.qp-quota-watchlist-lowest b {
+.qp-quota-watchlist-summary b {
   color: var(--qp-ink);
   font-variant-numeric: tabular-nums;
 }

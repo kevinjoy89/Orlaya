@@ -253,7 +253,7 @@ export function QuotaView({
   const [innerFilter, setInnerFilter] = useState<QuotaFilter>("all");
   const activeFilter = filter ?? innerFilter;
   const t = (key: QuotaStringKey, vars?: Record<string, string | number>) => quotaText(locale, key, vars);
-  const w = (key: WatchlistStringKey) => watchlistText(locale, key);
+  const w = (key: WatchlistStringKey, vars?: Record<string, string | number>) => watchlistText(locale, key, vars);
 
   const changeFilter = (next: QuotaFilter) => {
     if (filter === undefined) setInnerFilter(next);
@@ -271,14 +271,6 @@ export function QuotaView({
 
   return (
     <section className="qp-quota" data-testid="qp-quota">
-      {watchlistKnown && <div className="qp-quota-watchlist" data-testid="qp-quota-watchlist">
-        <span className="qp-quota-watchlist-scope" data-testid="qp-quota-watch-scope">
-          {watchScope.starredActive ? w("watchScopeStarred") : w("watchScopeDefault")}
-        </span>
-        <span className="qp-quota-watchlist-lowest" data-testid="qp-quota-lowest">
-          {w("remindersLowest")} <b>{lowestText}</b>
-        </span>
-      </div>}
       {starError ? (
         <div className="qp-quota-notice qp-quota-notice-warn" role="status" data-testid="qp-quota-star-error">
           {w("starSaveFailed")}
@@ -301,6 +293,20 @@ export function QuotaView({
           );
         })}
       </div>
+      {watchlistKnown ? (
+        <div className="qp-quota-watchlist" data-testid="qp-quota-watchlist">
+          <span className="qp-quota-watchlist-title" data-testid="qp-quota-watchline-title">
+            {t("watchlineTitle")}
+          </span>
+          <span className="qp-quota-watchlist-summary" data-testid="qp-quota-watch-summary">
+            {watchScope.starredActive
+              ? w("watchScopeStarred", { count: watchScope.watched.length })
+              : w("watchScopeDefault")}
+            {" · "}
+            {w("remindersLowest")} <b>{lowestText}</b>
+          </span>
+        </div>
+      ) : null}
 
       {failed ? (
         <div className="qp-quota-notice qp-quota-notice-warn" role="status" data-testid="qp-quota-refresh-failed">

@@ -95,6 +95,22 @@
   gap: 1px;
 }
 
+/* The overview first screen keeps the usage bar geometry on a shorter grid */
+.qp-trend-compact {
+  height: 60px;
+  margin-bottom: 6px;
+}
+
+/* A 24-hour grid cannot hold every label, so the compact trend labels only
+   three points in a row below the bars instead of under each bar */
+.qp-trend-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--qp-muted);
+  font-size: 9px;
+  line-height: 1;
+}
+
 .qp-bar {
   position: relative;
   flex: 1;

@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OverviewPage, type OverviewPageProps } from "@/panel/pages/quick-panel/OverviewPage";
 import { SelectMenuView } from "@/panel/pages/quick-panel/SelectMenu";
+import { CostSection } from "@/panel/pages/quick-panel/cost/CostSection";
+import type { UsageCostState } from "@/panel/pages/quick-panel/cost/costStore";
 import { parseTraySummary } from "@/panel/pages/quick-panel/overview";
 import type { UsageOverviewState } from "@/panel/pages/quick-panel/overviewStore";
+import type { UsageCostTotals } from "@/shared/utils/usageMoney";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
@@ -48,6 +51,56 @@ function render(overrides: Partial<OverviewPageProps> = {}) {
   return renderToStaticMarkup(<OverviewPage {...props(overrides)} />);
 }
 
+function costState(overrides: Partial<UsageCostTotals> = {}): UsageCostState {
+  return {
+    source: "gateway",
+    period: "day",
+    status: "ready",
+    summary: {
+      currency: "USD",
+      total: {
+        requests: 0,
+        reference: [],
+        channel: [],
+        legacy: [],
+        savings: null,
+        discount: null,
+        comparableRequests: 0,
+        legacyRequests: 0,
+        ...overrides,
+      },
+      byModel: [],
+      byProvider: [],
+      buckets: [],
+    },
+    error: false,
+  };
+}
+
+function overviewCost(overrides: Partial<UsageCostTotals> = {}) {
+  return <CostSection locale="en" variant="overview" state={costState(overrides)} />;
+}
+
+/** Exact markup of one balanced div, starting at its opening tag */
+function balancedDiv(html: string, startIndex: number): string {
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = startIndex;
+  let depth = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tags.exec(html)) !== null) {
+    depth += match[0] === "</div>" ? -1 : 1;
+    if (depth === 0) return html.slice(startIndex, tags.lastIndex);
+  }
+  throw new Error("unbalanced markup starting at the hero row");
+}
+
+/** Markup of the headline row itself, without the neighbouring blocks */
+function heroRow(html: string): string {
+  const start = html.indexOf('<div class="qp-hero-row"');
+  expect(start).toBeGreaterThan(-1);
+  return balancedDiv(html, start);
+}
+
 function findAll(
   node: ReactNode,
   predicate: (element: ReactElement<Record<string, any>>) => boolean,
@@ -81,9 +134,6 @@ describe("overview page gateway rendering", () => {
     expect(html).toContain("0 failed");
     expect(html).toContain("20.0%");
     expect(html).toContain("Cache hit");
-    expect(html).toContain("Input");
-    expect(html).toContain("Output");
-    expect(html).toContain("Cached");
     expect(html).toMatch(/qp-failure-zero/);
     expect(html).not.toContain("qp-failure-alert");
     expect(html).not.toMatch(/records/);
@@ -163,7 +213,7 @@ describe("overview page gateway rendering", () => {
 
   it("renders in Simplified Chinese and Traditional Chinese", () => {
     const simplified = render({ locale: "zh-CN", state: state({ period: "week" }) });
-    for (const word of ["总 Token", "本周", "次请求", "次失败", "缓存命中", "输入", "输出", "缓存", "数据源"]) {
+    for (const word of ["总 Token", "本周", "次请求", "次失败", "缓存命中", "数据源"]) {
       expect(simplified, word).toContain(word);
     }
     const traditional = render({
@@ -203,6 +253,54 @@ describe("overview page gateway rendering", () => {
 
     // Without a ranking slot the page has to keep offering the entry
     expect(render()).toContain('data-testid="qp-open-usage"');
+  });
+});
+
+describe("overview hero row", () => {
+  it("shares one row between the token total and the reference cost", () => {
+    const html = render({
+      slots: {
+        cost: overviewCost({
+          requests: 4,
+          reference: [{ amount: 15, currency: "USD" }],
+          channel: [{ amount: 7, currency: "USD" }],
+          discount: 0.4666,
+          comparableRequests: 2,
+        }),
+      },
+    });
+    const hero = heroRow(html);
+
+    expect(hero).toContain('data-testid="qp-overview-tokens"');
+    expect(hero).toContain("Total Tokens");
+    expect(hero).toContain('data-slot="cost"');
+    expect(hero).toContain('data-testid="qp-cost-reference"');
+    expect(hero).toContain("$15.00");
+    expect(hero).toContain("Reference Cost");
+    // The token total stays on the left and the cost moves to its right
+    expect(hero.indexOf('data-testid="qp-cost-reference"')).toBeGreaterThan(
+      hero.indexOf('data-testid="qp-overview-tokens"'),
+    );
+  });
+
+  it("keeps a cost placeholder instead of zero when the reference price is unknown", () => {
+    const html = render({
+      slots: { cost: overviewCost({ requests: 3, legacyRequests: 3 }) },
+    });
+    const hero = heroRow(html);
+
+    expect(hero).toContain("No reference price");
+    expect(hero).not.toContain("$0.00");
+  });
+
+  it("drops the input, output and cached breakdown from the overview", () => {
+    const html = render({ slots: { cost: overviewCost({ requests: 4 }) } });
+
+    expect(html).not.toContain('data-testid="qp-overview-breakdown"');
+    expect(html).not.toContain("qp-breakdown");
+    expect(html).not.toContain("Input");
+    expect(html).not.toContain("Output");
+    expect(html).not.toContain("Cached");
   });
 });
 
@@ -336,5 +434,14 @@ describe("overview wiring guards", () => {
     expect(css).toMatch(/\.qp-failure-alert\s*\{[^}]*color:\s*var\(--qp-danger\)/);
     expect(css).toContain("--qp-warn: #b45309");
     expect(css).toContain("--qp-warn: #fbbf24");
+  });
+
+  it("right-aligns the hero cost column next to the token total", () => {
+    const css = read("src/panel/pages/quick-panel/quick-panel.css");
+    expect(css).toMatch(/\.qp-hero-cost\s*\{[^}]*align-items:\s*flex-end/);
+    expect(css).toMatch(/\.qp-hero-cost\s*\{[^}]*text-align:\s*right/);
+
+    const costCss = read("src/panel/pages/quick-panel/cost/cost.css");
+    expect(costCss).toMatch(/\.qp-cost-overview\s*\{[^}]*align-items:\s*flex-end/);
   });
 });

@@ -213,6 +213,16 @@ describe("usage view", () => {
     expect(html).toContain("20.0%");
   });
 
+  it("splits the hero total into digits and a separate unit element", () => {
+    const big = snapshot({
+      totals: { tokens: 9090000, input: 9000000, output: 90000, cached: 0, requests: 3, cost: null },
+    });
+    const html = renderView({ state: { ...viewProps().state, snapshot: big } });
+    expect(html).toContain(
+      '<div class="qp-hero" title="9,090,000">9.09<span class="qp-hero-unit">M</span></div>',
+    );
+  });
+
   it("offers the metrics and hides unavailable dimensions", () => {
     const html = renderView();
     for (const label of ["Token", "Reference cost", "Requests"]) expect(html).toContain(label);
@@ -238,6 +248,12 @@ describe("usage view", () => {
     expect(html).toContain('data-bucket="2026-12-17 00:00"');
     expect(html).toContain('data-bucket="2026-12-17 08:00"');
     expect(html).toMatch(/data-bucket="2026-12-17 00:00"[^>]*data-empty="true"/);
+    // The usage page keeps its in-bar labels and native title tooltip
+    expect(html).toMatch(/data-bucket="2026-12-17 08:00"[^>]*title="08:00 · 100"/);
+    expect(html).toContain('<span class="qp-bar-label">08:00</span>');
+    expect(html).not.toContain("qp-bar-current");
+    expect(html).not.toContain("data-tip");
+    expect(html).not.toContain('aria-label="08:00');
   });
 
   it("renders the ranking with shares and marks an unknown cost row", () => {
@@ -285,39 +301,97 @@ describe("usage view", () => {
   });
 });
 
-describe("overview top three models", () => {
-  it("lists at most three models ordered by tokens and links to the usage page", () => {
-    const rows = [
-      { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
-      { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
-      { key: "c", label: "Model C", tokens: 100, input: 50, output: 50, cached: 0, requests: 1, cost: null },
-      { key: "d", label: "Model D", tokens: 50, input: 25, output: 25, cached: 0, requests: 1, cost: null },
-    ];
+const modelRows = [
+  { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
+  { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
+  { key: "c", label: "Model C", tokens: 100, input: 50, output: 50, cached: 0, requests: 1, cost: null },
+  { key: "d", label: "Model D", tokens: 50, input: 25, output: 25, cached: 0, requests: 1, cost: null },
+];
+
+describe("overview model ranking", () => {
+  it("titles the block Model ranking and moves the view-all entry into the header", () => {
     const html = renderToStaticMarkup(
-      <UsageTopModels locale="en" rows={rows} onOpenUsage={() => {}} />,
+      <UsageTopModels locale="en" rows={modelRows} onOpenUsage={() => {}} />,
     );
     expect(html).toContain('data-testid="qp-overview-top-models"');
     expect((html.match(/data-top-model=/g) || []).length).toBe(3);
     expect(html).toContain("Model A");
     expect(html).toContain("Model C");
     expect(html).not.toContain("Model D");
-    expect(html).toContain("Open Usage Analytics");
+    expect(html).toContain('class="qp-top-models-head"');
+    expect(html).toContain(">Model ranking</h3>");
+    expect(html).toContain('data-testid="qp-overview-top-models-usage"');
+    expect(html).toContain("View all ›");
+    expect((html.match(/<button/g) || []).length).toBe(1);
+    expect(html.indexOf("Model ranking")).toBeLessThan(html.indexOf("View all ›"));
+    expect(html.indexOf("View all ›")).toBeLessThan(html.indexOf('class="qp-ranks"'));
+    expect(html).not.toContain("Open Usage Analytics");
+    expect(html).not.toContain("↗");
+    expect(html).not.toContain("qp-usage-title");
+  });
+
+  it("localizes the ranking title and view-all entry in all three locales", () => {
+    const cases = [
+      ["en", "Model ranking", "View all ›"],
+      ["zh-CN", "模型排行", "查看全部 ›"],
+      ["zh-TW", "模型排行", "查看全部 ›"],
+    ] as const;
+    for (const [locale, title, entry] of cases) {
+      const html = renderToStaticMarkup(
+        <UsageTopModels locale={locale} rows={modelRows} onOpenUsage={() => {}} />,
+      );
+      expect(html, locale).toContain(`>${title}</h3>`);
+      expect(html, locale).toContain(entry);
+    }
+  });
+
+  it("opens the usage page from the header entry", () => {
+    const onOpenUsage = vi.fn();
+    const tree = UsageTopModels({ locale: "en", rows: modelRows, onOpenUsage }) as any;
+    const buttons: any[] = [];
+    const visit = (value: any) => {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      if (React.isValidElement(value)) {
+        if (value.type === "button") buttons.push(value);
+        visit((value.props as any).children);
+      }
+    };
+    visit(tree);
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].props["data-testid"]).toBe("qp-overview-top-models-usage");
+    expect(React.Children.toArray(buttons[0].props.children).join("")).toBe("View all ›");
+    buttons[0].props.onClick();
+    expect(onOpenUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows absolute token counts without percentage text", () => {
+    const html = renderToStaticMarkup(
+      <UsageTopModels locale="en" rows={modelRows} onOpenUsage={() => {}} />,
+    );
+    expect(html).toContain("<b>300</b>");
+    expect(html).toContain("<b>200</b>");
+    expect(html).toContain("<b>100</b>");
+    const text = html.replace(/<[^>]*>/g, " ");
+    expect(text).not.toMatch(/[\d.]\s*%/);
   });
 
   it("renders nothing when there is no model row", () => {
     expect(renderToStaticMarkup(<UsageTopModels locale="en" rows={[]} />)).toBe("");
   });
 
-  it("orders the top three by tokens and opens the usage page from the block", () => {
+  it("keeps the aggregate order for the top three models", () => {
     const rows = [
       { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
       { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
       { key: "c", label: "Model C", tokens: 100, input: 50, output: 50, cached: 0, requests: 1, cost: null },
     ];
-    const onOpenUsage = vi.fn();
-    const tree = UsageTopModels({ locale: "en", rows, onOpenUsage }) as any;
+    const tree = UsageTopModels({ locale: "en", rows }) as any;
     // The aggregate already sorts by tokens; the block keeps that order.
-    const html = renderToStaticMarkup(<UsageTopModels locale="en" rows={rows} onOpenUsage={onOpenUsage} />);
+    const html = renderToStaticMarkup(<UsageTopModels locale="en" rows={rows} />);
     expect(html.indexOf("Model B")).toBeLessThan(html.indexOf("Model A"));
     expect(html.indexOf("Model A")).toBeLessThan(html.indexOf("Model C"));
     expect(tree).not.toBeNull();
@@ -337,6 +411,36 @@ describe("usage panel styles", () => {
     expect(css).toContain("var(--qp-ink)");
     expect(css).toContain("var(--qp-muted)");
     expect(css).not.toMatch(/#0d9488/);
+  });
+
+  it("keeps the taller usage trend grid with its bottom rule", () => {
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    expect(css).toMatch(/\.qp-trend\s*\{[^}]*height:\s*92px/);
+    expect(css).toMatch(/\.qp-trend\s*\{[^}]*border-bottom:\s*1px solid var\(--qp-border\)/);
+  });
+
+  it("separates the overview ranking section and uses the prototype title scale", () => {
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    expect(css).toMatch(/\.qp-top-models\s*\{[^}]*border-top:\s*1px solid var\(--qp-border\)/);
+    expect(css).toMatch(/\.qp-top-models\s*\{[^}]*padding-top:\s*\d+px/);
+    expect(css).toMatch(/\.qp-top-models-head\s*\{[^}]*display:\s*flex/);
+    expect(css).toMatch(/\.qp-top-models-head\s*\{[^}]*justify-content:\s*space-between/);
+    expect(css).toMatch(/\.qp-top-models-title\s*\{[^}]*color:\s*var\(--qp-text\)/);
+    expect(css).toMatch(/\.qp-top-models-title\s*\{[^}]*font-size:\s*14px/);
+    expect(css).toMatch(/\.qp-top-models-title\s*\{[^}]*font-weight:\s*620/);
+  });
+});
+
+describe("usage page analytics entry", () => {
+  it("keeps the Open Usage Analytics entry and the usage ranking on the usage page", () => {
+    const english = renderView();
+    expect(english).toContain('data-testid="qp-usage-analytics"');
+    expect(english).toContain("Open Usage Analytics ↗");
+    expect(english).toContain('data-testid="qp-usage-ranking"');
+    const simplified = renderView({ locale: "zh-CN" });
+    expect(simplified).toContain("前往用量分析 ↗");
+    const traditional = renderView({ locale: "zh-TW" });
+    expect(traditional).toContain("前往用量分析 ↗");
   });
 });
 

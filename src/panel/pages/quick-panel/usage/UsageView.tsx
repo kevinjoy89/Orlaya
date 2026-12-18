@@ -3,6 +3,7 @@
 // Every section keeps the filters visible, so an empty or failed load still
 // lets the user switch period, source, metric and dimension.
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
+import { CompactNumber } from "../CompactNumber";
 import { formatExact } from "../format";
 import { SelectMenu, type SelectMenuOption } from "../SelectMenu";
 import { OVERVIEW_PERIODS, type OverviewPeriod, type OverviewSource } from "../overview";
@@ -193,7 +194,7 @@ export function UsageView({
           <div className="qp-usage-hero" data-testid="qp-usage-composition">
             <div>
               <div className="qp-hero" title={formatExact(totals!.tokens)}>
-                {formatCompactNumber(totals!.tokens)}
+                <CompactNumber value={totals!.tokens} />
               </div>
               <div className="qp-hero-label">{t("totalTokens")}</div>
             </div>

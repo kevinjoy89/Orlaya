@@ -99,18 +99,52 @@
    The strip clips sub-pixel overflow and lets high bucket counts shrink into
    the panel width instead of pushing the layout wider */
 .qp-trend-compact {
-  height: 60px;
+  position: relative;
+  height: 79px;
   margin-bottom: 6px;
   overflow: hidden;
+  border-bottom: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 25px,
+    var(--qp-border) 25px 26px
+  );
 }
 
 .qp-trend-compact .qp-bar {
+  position: static;
   min-width: 0;
+  background: #86c7bb;
+  opacity: 1;
 }
 
 /* Empty and future buckets must not draw a baseline line on the overview */
 .qp-trend-compact .qp-bar-empty {
   min-height: 0;
+  background: var(--qp-border);
+}
+
+/* The current bucket and the hovered bucket share the accent state */
+.qp-trend-compact .qp-bar-current,
+.qp-trend-compact .qp-bar:hover {
+  background: var(--qp-ink);
+}
+
+/* The compact grid has no native titles; anchor the floating tip to the
+   top-right corner of the grid, matching the prototype */
+.qp-trend-compact .qp-bar:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--qp-text);
+  color: var(--qp-surface);
+  font: 12px system-ui;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* A year grid has more gap pixels than the panel is wide, so dense strips
@@ -251,6 +285,28 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--qp-border);
+}
+
+.qp-top-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qp-top-models-title {
+  margin: 0;
+  color: var(--qp-text);
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.qp-top-models-all {
+  font-size: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

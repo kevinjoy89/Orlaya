@@ -5,7 +5,12 @@
  * lowest remaining quota. The quota page itself always keeps every project, so
  * this module only ever narrows the reminder inputs.
  */
-import type { QuotaItemView, QuotaLevel } from "../quota/model";
+import {
+  tightestWindowOf,
+  type QuotaItemView,
+  type QuotaLevel,
+  type QuotaWindowView,
+} from "../quota/model";
 
 /** One project the watch scope can consider */
 export interface WatchlistItem {
@@ -46,6 +51,31 @@ export interface LowestRemaining {
 }
 
 export const LOWEST_REMAINING_UNKNOWN = "—";
+
+/** Window name and reset time of the window that decides a project's worst percentage */
+export interface TightestWindow {
+  windowName: string | null;
+  windowResetAt: string | null;
+}
+
+/**
+ * Select the window that decides the project's lowest known remaining percentage
+ *
+ * Windows without a comparable percentage never win, and ties keep the first
+ * window in display order
+ *
+ * @param windows Quota windows in display order
+ * @return The winning window's name and reset time, with invalid values as null
+ */
+export function selectTightestWindow(windows: QuotaWindowView[]): TightestWindow {
+  const tightest = tightestWindowOf(windows);
+  if (!tightest) return { windowName: null, windowResetAt: null };
+  const name = typeof tightest.name === "string" ? tightest.name.trim() : "";
+  const resetAt = typeof tightest.resetAt === "string" && Number.isFinite(Date.parse(tightest.resetAt))
+    ? tightest.resetAt
+    : null;
+  return { windowName: name || null, windowResetAt: resetAt };
+}
 
 /**
  * Reduce a quick panel quota item to its watchlist input.

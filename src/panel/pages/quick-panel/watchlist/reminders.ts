@@ -3,7 +3,8 @@
  *
  * The overview lists at most three projects that need attention below the
  * trend and above the ranking. A healthy watch scope collapses into one
- * compressed line, and a scope with no comparable data hides the block.
+ * compressed line, and a scope with no comparable data hides the block
+ * unless an authorization needs attention
  */
 import {
   QUOTA_LEVEL_ORDER,
@@ -23,6 +24,10 @@ export const MAX_OVERVIEW_REMINDERS = 3;
 export interface ReminderInput extends WatchlistItem {
   providerLabel: string;
   accountLabel: string | null;
+  /** Name of the window that decides worstPercent, or null when unknown */
+  windowName: string | null;
+  /** Reset time of the window that decides worstPercent, or null when unknown */
+  windowResetAt: string | null;
 }
 
 /** What the overview should render for the quota reminder block */
@@ -92,14 +97,26 @@ export function buildOverviewReminders(
   const watchedCount = watched.length;
   const base = { lowest, watchedCount };
 
-  // Nothing comparable inside the scope: the block stays out of the overview
-  if (lowest.status === "unknown") {
+  // An auth-required project has no window to report, so it never enters the
+  // watched set; when the active scope reaches it, the overview still shows a
+  // reminder row whose countdown column asks the user to authorize it
+  const authPending = (scope.excluded as ReminderInput[]).filter(
+    (entry) => entry.enabled && entry.level === "auth",
+  );
+
+  // An unknown level inside an otherwise comparable scope is not a reminder of
+  // its own; it only matters when nothing at all is comparable and no
+  // authorization is pending
+  const needingAttention = [
+    ...watched.filter((entry) => REMINDER_LEVELS.includes(entry.level)),
+    ...authPending,
+  ];
+
+  // Nothing comparable inside the scope and no auth reminder: the block stays out
+  if (lowest.status === "unknown" && needingAttention.length === 0) {
     return { ...base, mode: "hidden", entries: [], summary: null };
   }
 
-  // An unknown level inside an otherwise comparable scope is not a reminder of
-  // its own; it only matters when nothing at all is comparable (handled above)
-  const needingAttention = watched.filter((entry) => REMINDER_LEVELS.includes(entry.level));
   if (needingAttention.length === 0) {
     return {
       ...base,

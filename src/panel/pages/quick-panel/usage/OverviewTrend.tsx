@@ -5,7 +5,7 @@
 // buckets to bars and scales the grid down for the headline layout.
 import type { QuickPanelLocale } from "../strings";
 import { TrendBars } from "./TrendBars";
-import { buildTrendBars, hasTrendData } from "./usageTrend";
+import { buildTrendBars, currentBucketKey, hasTrendData } from "./usageTrend";
 import type { QuickPanelUsageSnapshot } from "./usageModel";
 import { usageText } from "./usageStrings";
 
@@ -16,6 +16,8 @@ export interface OverviewTrendProps {
   locale: QuickPanelLocale;
   /** Snapshot of the current source and period, or null while it loads */
   snapshot: QuickPanelUsageSnapshot | null;
+  /** Timestamp used to pick the current bucket; defaults to the render time */
+  now?: number;
 }
 
 /**
@@ -45,11 +47,12 @@ function axisIndexes(length: number): number[] {
  * @param props Active locale and the current usage snapshot
  * @return The compact trend block, or null without trend data
  */
-export function OverviewTrend({ locale, snapshot }: OverviewTrendProps) {
+export function OverviewTrend({ locale, snapshot, now = Date.now() }: OverviewTrendProps) {
   if (!hasTrendData(snapshot)) return null;
   const bars = buildTrendBars(snapshot.buckets, "tokens");
   const axis = axisIndexes(bars.length).map((index) => bars[index]);
   const hourGrid = snapshot.bucketKind === "hour";
+  const currentKey = currentBucketKey(snapshot.bucketKind, now);
   const classes = ["qp-trend", "qp-trend-compact"];
   if (hourGrid) classes.push("qp-trend-hour");
   if (bars.length > DENSE_BUCKETS) classes.push("qp-trend-dense");
@@ -63,7 +66,7 @@ export function OverviewTrend({ locale, snapshot }: OverviewTrendProps) {
       role="group"
     >
       <div className={classes.join(" ")}>
-        <TrendBars bars={bars} />
+        <TrendBars bars={bars} currentKey={currentKey} showTooltip />
       </div>
       <div className="qp-trend-axis" aria-hidden="true">
         {axis.map((bar) => (

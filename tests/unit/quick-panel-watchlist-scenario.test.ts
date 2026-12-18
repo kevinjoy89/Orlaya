@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   computeLowestRemaining,
   resolveWatchScope,
+  selectTightestWindow,
   toWatchlistItems,
   toggleStar,
   type WatchlistItem,
@@ -75,6 +76,7 @@ function reminderInputs(): ReminderInput[] {
     ...toWatchlistItems([item])[0],
     providerLabel: item.providerLabel,
     accountLabel: item.accountLabel,
+    ...selectTightestWindow(item.windows),
   }));
 }
 
@@ -116,6 +118,8 @@ describe("simulated projects scenario", () => {
     const reminders = buildOverviewReminders(reminderInputs(), []);
     expect(reminders.mode).toBe("reminders");
     expect(reminders.entries.map((entry) => entry.id)).toEqual(["tight"]);
+    expect(reminders.entries[0].windowName).toBe("Weekly");
+    expect(reminders.entries[0].windowResetAt).toBe(FUTURE);
     expect(reminders.lowest.percent).toBe(8);
   });
 
@@ -156,6 +160,46 @@ describe("simulated projects scenario", () => {
     const scope = resolveWatchScope(watchItems(), stars);
     expect(scope.starredActive).toBe(false);
     expect(scope.watched).toHaveLength(4);
+  });
+
+  function authReminder() {
+    const [expired] = buildQuotaItems([
+      { connection: connection({ id: "expired", provider: "claude" }), quota: quota([], "auth") },
+    ]);
+    const input: ReminderInput = {
+      ...toWatchlistItems([expired])[0],
+      providerLabel: expired.providerLabel,
+      accountLabel: expired.accountLabel,
+      ...selectTightestWindow(expired.windows),
+    };
+    return { expired, input };
+  }
+
+  it("turns an auth-required project into a needs-authorization reminder", () => {
+    const { expired, input } = authReminder();
+    expect(expired.authRequired).toBe(true);
+    expect(expired.windows).toEqual([]);
+    expect(input.quotaCapable).toBe(false);
+    expect(resolveWatchScope([input], []).watched).toEqual([]);
+
+    const reminders = buildOverviewReminders([input], []);
+    expect(reminders.mode).toBe("reminders");
+    expect(reminders.entries.map((entry) => entry.id)).toEqual(["expired"]);
+    expect(reminders.entries[0].level).toBe("auth");
+    expect(reminders.entries[0].worstPercent).toBeNull();
+    expect(reminders.lowest.status).toBe("unknown");
+  });
+
+  it("keeps an auth reminder inside the active starred scope only when starred", () => {
+    const { input } = authReminder();
+    const inputs = [...reminderInputs(), input];
+    const defaultScope = buildOverviewReminders(inputs, []);
+    expect(defaultScope.entries.map((entry) => entry.id)).toContain("expired");
+    const healthyStarred = buildOverviewReminders(inputs, ["healthy"]);
+    expect(healthyStarred.entries.map((entry) => entry.id)).not.toContain("expired");
+    const starredAuth = buildOverviewReminders(inputs, ["expired"]);
+    expect(starredAuth.mode).toBe("reminders");
+    expect(starredAuth.entries.map((entry) => entry.id)).toEqual(["expired"]);
   });
 
   it("keeps the same scope after a simulated reopen", () => {

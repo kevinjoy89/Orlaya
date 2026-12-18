@@ -6,6 +6,11 @@ type Entry = { en: string; "zh-CN": string; "zh-TW": string };
 
 export const QUOTA_STRINGS = {
   filterLabel: { en: "Quota source", "zh-CN": "额度来源", "zh-TW": "額度來源" },
+  watchlineTitle: {
+    en: "Remaining quota · Reset countdown",
+    "zh-CN": "剩余额度 · 重置倒计时",
+    "zh-TW": "剩餘額度 · 重設倒數計時",
+  },
   filterAll: { en: "All", "zh-CN": "全部", "zh-TW": "全部" },
   filterProvider: { en: "Provider accounts", "zh-CN": "供应商账户", "zh-TW": "供應商帳戶" },
   filterLocal: { en: "Local tools", "zh-CN": "本地工具", "zh-TW": "本機工具" },

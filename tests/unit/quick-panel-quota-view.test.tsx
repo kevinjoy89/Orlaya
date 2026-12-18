@@ -182,6 +182,9 @@ describe("quick panel quota view", () => {
     const twFilters = render({ locale: "zh-TW", accounts: [], filter: "all" });
     expect(twFilters).toContain("供應商帳戶");
     expect(twFilters).toContain("本機工具");
+    expect(render({ locale: "en", accounts: [] })).toContain("Remaining quota · Reset countdown");
+    expect(render({ locale: "zh-CN", accounts: [] })).toContain("剩余额度 · 重置倒计时");
+    expect(render({ locale: "zh-TW", accounts: [] })).toContain("剩餘額度 · 重設倒數計時");
 
     for (const [key, entry] of Object.entries(QUOTA_STRINGS)) {
       for (const locale of ["en", "zh-CN", "zh-TW"] as const) {

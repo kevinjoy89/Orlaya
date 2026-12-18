@@ -27,7 +27,17 @@ export function UsageTopModels({ locale, rows, onOpenUsage }: UsageTopModelsProp
   const total = top.reduce((sum, row) => sum + row.tokens, 0);
   return (
     <section className="qp-top-models" data-testid="qp-overview-top-models">
-      <h3 className="qp-usage-title">{usageText(locale, "topModelsTitle")}</h3>
+      <div className="qp-top-models-head">
+        <h3 className="qp-top-models-title">{usageText(locale, "topModelsTitle")}</h3>
+        <button
+          type="button"
+          className="qp-link qp-top-models-all"
+          data-testid="qp-overview-top-models-usage"
+          onClick={() => onOpenUsage?.()}
+        >
+          {usageText(locale, "viewAll")} ›
+        </button>
+      </div>
       <div className="qp-ranks">
         {top.map((row, index) => (
           <div className="qp-rank" key={row.key} data-top-model={row.key}>
@@ -42,14 +52,6 @@ export function UsageTopModels({ locale, rows, onOpenUsage }: UsageTopModelsProp
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        className="qp-link"
-        data-testid="qp-overview-top-models-usage"
-        onClick={() => onOpenUsage?.()}
-      >
-        {usageText(locale, "openAnalytics")} ↗
-      </button>
     </section>
   );
 }

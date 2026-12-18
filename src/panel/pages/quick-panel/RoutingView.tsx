@@ -65,8 +65,8 @@ function recentRowText(
  * attempt trace, so a request without trace information keeps a plain summary
  * and no attempt sequence is ever invented.
  *
- * @param props Row content, trace detail renderer and row identity
- * @return The list item for the recent request
+ * @param props Row content and trace detail renderer
+ * @return The summary or detail element placed inside a request card
  */
 function RecentRow({
   request,
@@ -84,22 +84,13 @@ function RecentRow({
   const detail = request.trace && renderRequestDetail ? renderRequestDetail(request) : null;
   if (!detail) {
     return (
-      <div
-        className="qp-routing-row"
-        data-testid="routing-row"
-        data-trace-id={request.traceId ?? ""}
-        data-request-id={request.id}
-      >
+      <div className="qp-routing-row" data-testid="routing-row">
         {recentRowText(request, locale, now, t)}
       </div>
     );
   }
   return (
-    <details
-      className="qp-routing-details"
-      data-trace-id={request.traceId ?? ""}
-      data-request-id={request.id}
-    >
+    <details className="qp-routing-details">
       <summary className="qp-routing-summary-row">
         {recentRowText(request, locale, now, t)}
       </summary>
@@ -257,7 +248,13 @@ export function RoutingView({
         ) : (
           <ol className="qp-routing-list">
             {recent.map((request) => (
-              <li key={request.id}>
+              <li
+                key={request.id}
+                className="qp-routing-card"
+                data-testid="routing-card"
+                data-trace-id={request.traceId ?? ""}
+                data-request-id={request.id}
+              >
                 <RecentRow
                   request={request}
                   locale={locale}

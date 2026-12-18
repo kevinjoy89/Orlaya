@@ -51,7 +51,9 @@ type MonitorSignature = (i32, i32, u32, u32, i32, i32, u32, u32, u64);
 impl QuickPanelRuntime {
     fn new() -> Self {
         Self {
-            memory: Mutex::new(QuickPanelMemory::new(window_spec().initial_height)),
+            // The remembered height is the card height; the window adds the
+            // shadow inset when it is laid out.
+            memory: Mutex::new(QuickPanelMemory::new(window_spec().content_height)),
             dragging: AtomicBool::new(false),
             last_monitor_layout: Mutex::new(None),
         }
@@ -97,28 +99,53 @@ pub(super) fn init(app: &AppHandle) {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QuickPanelWindowSpec {
     pub label: &'static str,
+    /// Logical width of the card the page renders.
+    pub content_width: f64,
+    /// Logical card height used before the first content report arrives.
+    pub content_height: f64,
+    /// Largest logical card height the panel may take.
+    pub max_content_height: f64,
+    /// Transparent surface the page paints the card shadow into, per side.
+    pub shadow_margin: f64,
+    /// Outer window width: the card plus two shadow insets.
     pub width: f64,
+    /// Outer window height at first show: the default card plus two insets.
     pub initial_height: f64,
+    /// Largest outer window height: the capped card plus two insets.
     pub max_height: f64,
     pub resizable: bool,
     pub decorations: bool,
     pub skip_taskbar: bool,
     pub visible_on_create: bool,
+    /// Whether the window surface is transparent so the card shadow shows.
+    pub transparent: bool,
 }
 
 /// The frozen foundation geometry for the quick panel.
+///
+/// The window is a transparent frame: the card keeps its 420x680 logical
+/// bounds while the window is [`placement::PANEL_SHADOW_MARGIN`] larger on every
+/// side so the page can draw the card shadow without it being clipped.
 pub fn window_spec() -> QuickPanelWindowSpec {
+    let margin = placement::PANEL_SHADOW_MARGIN;
     QuickPanelWindowSpec {
         label: QUICK_PANEL_WINDOW,
-        width: 420.0,
-        initial_height: 620.0,
-        max_height: 680.0,
+        content_width: placement::PANEL_WIDTH,
+        content_height: 620.0,
+        max_content_height: placement::PANEL_MAX_HEIGHT,
+        shadow_margin: placement::PANEL_SHADOW_MARGIN,
+        width: placement::window_width(),
+        initial_height: 620.0 + 2.0 * margin,
+        max_height: placement::window_max_height(),
         resizable: false,
         decorations: false,
         // No separate taskbar entry on Windows/Linux; the macOS Dock is app
         // level and this window never changes the activation policy.
         skip_taskbar: true,
         visible_on_create: false,
+        // The page owns the whole surface: it leaves the shadow inset empty and
+        // paints the rounded, bordered card on top of it.
+        transparent: true,
     }
 }
 
@@ -203,6 +230,9 @@ pub(super) fn ensure_window(app: &AppHandle) -> tauri::Result<Option<tauri::Webv
         .max_inner_size(spec.width, spec.max_height)
         .resizable(spec.resizable)
         .decorations(spec.decorations)
+        // Transparent surface: the page leaves the shadow inset empty and draws
+        // the rounded card on top of it.
+        .transparent(spec.transparent)
         .skip_taskbar(spec.skip_taskbar)
         .visible(spec.visible_on_create)
         .user_agent(&user_agent)
@@ -1275,8 +1305,12 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
         let current_monitor = panel()
             .and_then(|w| w.current_monitor().ok().flatten())
             .map(|m| monitor_area(&m));
-        let width_logical = size.width as f64 / scale;
-        let height_logical = size.height as f64 / scale;
+        // The page reports and draws the card; the window adds the shadow inset
+        // on every side, so compare the card rectangle, not the outer window.
+        let window_width = size.width as f64 / scale;
+        let window_height = size.height as f64 / scale;
+        let card_width = window_width - 2.0 * placement::PANEL_SHADOW_MARGIN;
+        let card_height = window_height - 2.0 * placement::PANEL_SHADOW_MARGIN;
         let fits = current_monitor
             .map(|m| {
                 let eps = 4.0;
@@ -1286,9 +1320,10 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
                     && (position.y as f64 + size.height as f64) <= m.work_area.bottom() + eps
             })
             .unwrap_or(false);
-        let width_ok = (width_logical - 420.0).abs() <= 1.5
-            || (width_logical < 420.0 && fits);
-        let height_ok = height_logical <= 680.0 + 1.5 && height_logical >= 159.0;
+        let width_ok = (card_width - placement::PANEL_WIDTH).abs() <= 1.5
+            || (card_width < placement::PANEL_WIDTH && fits);
+        let height_ok = card_height <= placement::PANEL_MAX_HEIGHT + 1.5
+            && card_height >= placement::PANEL_MIN_HEIGHT - 1.0;
         let matches_plan = match (current_monitor, fixed_anchor, memory_snapshot(&app)) {
             (Some(monitor), Some(anchor), Some(memory)) => {
                 let planned = placement::place_panel(&monitor, Some(anchor), memory.desired_height());
@@ -1303,7 +1338,7 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
             "geometry-matches-work-area",
             width_ok && height_ok && fits && matches_plan,
             format!(
-                "pos=({},{}) size={}x{} scale={scale} logical={width_logical:.1}x{height_logical:.1} fits={fits} matches_plan={matches_plan} anchor={fixed_anchor:?} work={:?}",
+                "pos=({},{}) size={}x{} scale={scale} window={window_width:.1}x{window_height:.1} card={card_width:.1}x{card_height:.1} fits={fits} matches_plan={matches_plan} anchor={fixed_anchor:?} work={:?}",
                 position.x, position.y, size.width, size.height, current_monitor.map(|m| m.work_area)
             ),
         ));
@@ -1311,10 +1346,16 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
         // Content height: a tall probe grows the window to the cap, removing
         // it shrinks the window back to its natural height.
         let work = current_monitor.map(|m| m.work_area).or_else(|| monitors.first().map(|m| m.work_area));
-        let cap_logical = work
-            .map(|w| (w.height as f64 / scale - 16.0).min(680.0))
-            .unwrap_or(680.0);
-        let initial_height = height_logical;
+        let cap_card = work
+            .map(|w| {
+                (w.height as f64 / scale
+                    - 2.0 * placement::WORK_AREA_MARGIN
+                    - 2.0 * placement::PANEL_SHADOW_MARGIN)
+                    .min(placement::PANEL_MAX_HEIGHT)
+            })
+            .unwrap_or(placement::PANEL_MAX_HEIGHT);
+        let cap_logical = cap_card + 2.0 * placement::PANEL_SHADOW_MARGIN;
+        let initial_height = window_height;
         set_probe("var main=document.querySelector('.qp-main');if(!main)return 'no-main';var d=document.createElement('div');d.id='__qp_selftest_tall';d.style.height='1200px';d.style.minHeight='1200px';d.style.flex='0 0 auto';main.appendChild(d);return 'added';");
         let tall_added = wait_probe("added", 1500);
         let mut grown = false;
@@ -1939,11 +1980,16 @@ mod tests {
     }
 
     #[test]
-    fn window_spec_matches_the_base_panel_geometry() {
+    fn window_spec_is_a_transparent_frame_around_the_panel_card() {
         let spec = window_spec();
         assert_eq!(spec.label, "quick-panel");
-        assert_eq!(spec.width, 420.0);
-        assert_eq!(spec.max_height, 680.0);
+        assert_eq!(spec.content_width, 420.0);
+        assert_eq!(spec.max_content_height, 680.0);
+        assert_eq!(spec.shadow_margin, 24.0);
+        assert!(spec.transparent, "the card shadow needs a transparent surface");
+        assert_eq!(spec.width, spec.content_width + 2.0 * spec.shadow_margin);
+        assert_eq!(spec.initial_height, spec.content_height + 2.0 * spec.shadow_margin);
+        assert_eq!(spec.max_height, spec.max_content_height + 2.0 * spec.shadow_margin);
         assert!(spec.initial_height <= spec.max_height);
         assert!(spec.skip_taskbar, "the quick panel must not create a taskbar entry");
         assert!(!spec.resizable);

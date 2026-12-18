@@ -78,6 +78,16 @@ node tests/__baseline__/verify-no-regression.mjs test-results.json
 - `tests/unit/db-benchmark.test.ts` skips when `lowdb` is unavailable.
 - `tests/unit/mimo-free.live.test.ts` is opt-in with `RUN_LIVE_TESTS=1`. The `*.real.test.ts` suites under `tests/translator/real/` opt in with `RUN_REAL=1` and have suite-specific credential requirements.
 
+### Sandboxed runs
+
+Agent sandboxes often cannot write outside the repo. These are the traps and their fixes:
+
+- `cargo test` and `tauri dev` fail on `~/.cache/orlaya/cargo-target/.../.cargo-build-lock: Operation not permitted` (the target dir comes from `~/.cargo/config.toml`): set `CARGO_TARGET_DIR=$PWD/.cargo-target` and add `.cargo-target/` to `.git/info/exclude`.
+- `tauri dev` reads the real `~/.orlaya` when `DATA_DIR` is unset; reads work but writes fail (`[sqljs] save failed: EPERM`). Point `DATA_DIR` at a workspace directory for sandboxed runs.
+- `npx` can fail on the npm cache (`EPERM`); call the repo binaries directly: `./node_modules/.bin/vitest`, `./node_modules/.bin/tsc`.
+- With local `.worktrees/` or `.cargo-target/` present, `eslint .` also lints those copies and their node_modules links: add `--ignore-pattern '.worktrees/**' --ignore-pattern '.cargo-target/**'` or lint only the changed files.
+- `build/` holds bundled artifacts; `build/gateway/server/gateway.mjs` is one minified line. Read `src/` instead.
+
 ## Architecture
 
 - Read [the routing engine guide](engine/AGENTS.md) before editing `engine/`.

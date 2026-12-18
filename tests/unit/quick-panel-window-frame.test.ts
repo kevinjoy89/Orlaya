@@ -165,6 +165,30 @@ describe("quick panel window frame", () => {
     expect(shell).toContain("max_height: placement::window_max_height()");
   });
 
+  it("gates the Windows transparent-window flag and drops the native shadow", () => {
+    // A transparent window on Windows keeps an opaque redirect surface until
+    // the webview paints, which flashes white; the call is platform gated so
+    // every other target keeps its normal surface.
+    expect(shell).toMatch(
+      /#\[cfg\(windows\)\]\s*\n\s*let builder = builder\.no_redirection_bitmap\(/,
+    );
+    // The page paints the card shadow inside the transparent inset, so a native
+    // window shadow would draw a second one outside it.
+    expect(shell).toContain(".shadow(flags.native_shadow)");
+    expect(shell).toMatch(/native_shadow:\s*false/);
+  });
+
+  it("expresses the card-to-edge gap with the shadow margin only", () => {
+    // Placement clamps the whole window into the work area, never the card, so
+    // the card's minimum gap to a work-area edge is the shadow inset. A smaller
+    // card-only margin would be dead: the clamp always adds the inset back.
+    expect(placement).not.toMatch(/WORK_AREA_MARGIN/);
+    expect(placement).toMatch(/pub const PANEL_SHADOW_MARGIN: f64 = 24\.0;/);
+    // The shell selftest reads the shared card cap instead of restating it.
+    expect(shell).toContain("placement::max_content_height(");
+    expect(shell).toContain("placement::window_height_for_content(");
+  });
+
   it("reports the card height, which the shell grows by the inset", () => {
     const panel = fakePanel(643.2);
     expect(measurePanelHeight(panel.element)).toBe(644);

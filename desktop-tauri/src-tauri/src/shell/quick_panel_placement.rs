@@ -20,23 +20,36 @@ pub const PANEL_MAX_HEIGHT: f64 = 680.0;
 /// Logical floor used when reported content is shorter than a usable panel.
 pub const PANEL_MIN_HEIGHT: f64 = 160.0;
 
+/// Logical card height used before the page reports its first measurement.
+pub const PANEL_DEFAULT_HEIGHT: f64 = 620.0;
+
 /// Width of the transparent surface around the card, in logical pixels.
 ///
 /// The page draws the card shadow into this inset, so the native window is this
-/// much larger than the card on every side.
+/// much larger than the card on every side. It is also the closest the card can
+/// get to a work-area edge: placement clamps the whole window into the work
+/// area, never the card, so the transparent surface cannot cover a menu bar or a
+/// taskbar that the clamp had to respect.
 pub const PANEL_SHADOW_MARGIN: f64 = 24.0;
-
-/// Gap kept between the card and the work-area edges, in logical pixels.
-pub const WORK_AREA_MARGIN: f64 = 8.0;
 
 /// Window width: the card plus the shadow inset on both sides.
 pub fn window_width() -> f64 {
     PANEL_WIDTH + 2.0 * PANEL_SHADOW_MARGIN
 }
 
+/// Logical window height for one card height: the card plus both insets.
+pub fn window_height_for_content(content_height: f64) -> f64 {
+    content_height + 2.0 * PANEL_SHADOW_MARGIN
+}
+
+/// Window height before the page reports its first content height.
+pub fn window_initial_height() -> f64 {
+    window_height_for_content(PANEL_DEFAULT_HEIGHT)
+}
+
 /// Largest window height: the card cap plus the shadow inset on both sides.
 pub fn window_max_height() -> f64 {
-    PANEL_MAX_HEIGHT + 2.0 * PANEL_SHADOW_MARGIN
+    window_height_for_content(PANEL_MAX_HEIGHT)
 }
 
 /// A point in global physical desktop pixels.
@@ -243,28 +256,35 @@ fn work_frame(monitor: &MonitorArea) -> (f64, f64, f64, f64) {
 }
 
 /// Card extent for a window extent: the window minus the shadow inset.
-fn content_extent(window_extent: f64) -> f64 {
+pub fn content_extent(window_extent: f64) -> f64 {
     (window_extent - 2.0 * PANEL_SHADOW_MARGIN).max(0.0)
 }
 
-/// Logical window size for a reported card height.
+/// Largest card height a work area of this logical height allows.
 ///
-/// The card keeps [`PANEL_WIDTH`] while the work area allows it; its height is
-/// the reported content height clamped to the floor, the 680 cap and the room
-/// left in the work area once the shadow inset and the edge gap are taken out.
-fn logical_size(work_width: f64, work_height: f64, desired_content_height: f64) -> (f64, f64) {
-    let available_width = (work_width - 2.0 * WORK_AREA_MARGIN).max(1.0);
-    let available_height = (work_height - 2.0 * WORK_AREA_MARGIN).max(1.0);
-    let width = window_width().min(available_width).max(1.0);
-    let max_content_height = content_extent(window_max_height().min(available_height)).max(1.0);
-    let min_content_height = PANEL_MIN_HEIGHT.min(max_content_height);
+/// The window is clamped as a whole into the work area, so the room left for
+/// the card is the work-area height minus the two shadow insets, capped at
+/// [`PANEL_MAX_HEIGHT`]. The shell selftest reads this same function, which
+/// keeps the runtime cap and the asserted cap from drifting apart.
+pub fn max_content_height(work_height: f64) -> f64 {
+    content_extent(window_max_height().min(work_height.max(1.0))).max(1.0)
+}
+
+/// Logical window size for a reported card height inside a work area.
+///
+/// The card keeps [`PANEL_WIDTH`] unless the work area is narrower; its height
+/// is the reported content height clamped to the floor, the [`PANEL_MAX_HEIGHT`]
+/// cap and the room left in the work area once the shadow inset is taken out.
+fn window_size(work_width: f64, work_height: f64, desired_content_height: f64) -> (f64, f64) {
+    let width = window_width().min(work_width.max(1.0)).max(1.0);
+    let max_content = max_content_height(work_height);
+    let min_content = PANEL_MIN_HEIGHT.min(max_content);
     let desired = if desired_content_height.is_finite() {
         desired_content_height.max(0.0)
     } else {
-        min_content_height
+        min_content
     };
-    let content_height = clamp(desired, min_content_height, max_content_height);
-    (width, content_height + 2.0 * PANEL_SHADOW_MARGIN)
+    (width, window_height_for_content(clamp(desired, min_content, max_content)))
 }
 
 /// Place a window of the given logical size at the preferred logical origin,
@@ -272,7 +292,9 @@ fn logical_size(work_width: f64, work_height: f64, desired_content_height: f64) 
 ///
 /// The shadow inset is part of the window: clamping the frame instead of the
 /// card means a docked panel keeps a matching gap to the bar and the transparent
-/// surface never covers a taskbar or a menu bar.
+/// surface never covers a taskbar or a menu bar. This clamp is the only place
+/// that decides where the frame may sit, so the card's distance to an edge is
+/// always [`PANEL_SHADOW_MARGIN`] once the window touches that edge.
 fn place_window(
     monitor: &MonitorArea,
     preferred_x: f64,
@@ -305,10 +327,13 @@ pub fn place_panel(
     let scale = monitor.scale_factor.max(0.1);
     let bounds = monitor.bounds;
     let (work_x, work_y, work_width, work_height) = work_frame(monitor);
-    let (width, height) = logical_size(work_width, work_height, desired_content_height);
+    let (width, height) = window_size(work_width, work_height, desired_content_height);
     let content_width = content_extent(width);
     let content_height = content_extent(height);
-    let margin = WORK_AREA_MARGIN;
+    // The preferred card origin already sits one inset inside the work area, so
+    // the window clamp below is a no-op for a card that fits and only moves the
+    // frame when the anchor or a narrow work area pushes it.
+    let margin = PANEL_SHADOW_MARGIN;
     let edge = detect_bar_edge(monitor, anchor);
     let anchor_local = anchor.map(|p| Point {
         x: (p.x - bounds.x) / scale,
@@ -400,7 +425,7 @@ pub fn ensure_visible(
     let scale = monitor.scale_factor.max(0.1);
     let bounds = monitor.bounds;
     let (_, _, work_width, work_height) = work_frame(monitor);
-    let (width, height) = logical_size(work_width, work_height, desired_height_logical);
+    let (width, height) = window_size(work_width, work_height, desired_height_logical);
     // The recorded rectangle is a window rectangle, so its origin is already
     // the frame origin the clamp expects.
     Some(place_window(
@@ -431,7 +456,7 @@ pub fn place_detached(
     let scale = monitor.scale_factor.max(0.1);
     let bounds = monitor.bounds;
     let (_, _, work_width, work_height) = work_frame(monitor);
-    let (width, height) = logical_size(work_width, work_height, desired_height_logical);
+    let (width, height) = window_size(work_width, work_height, desired_height_logical);
     Some(place_window(
         monitor,
         (position.0 as f64 - bounds.x) / scale,
@@ -562,28 +587,84 @@ mod tests {
         assert_eq!(placed, window_rect(-534, 25, 1.0, 400));
     }
 
+    /// A work area smaller than the natural frame shrinks the window, not the
+    /// inset: the card stays one shadow margin away from every edge the window
+    /// touches, because the clamp always moves the whole window.
     #[test]
-    fn small_screen_clamps_to_the_available_work_area() {
+    fn a_narrow_work_area_shrinks_the_window_and_keeps_the_card_inset() {
         let small = monitor((0.0, 0.0, 800.0, 480.0), (0.0, 0.0, 800.0, 440.0), 1.0);
         let placed = place_panel(&small, point(700.0, 460.0), 600.0);
-        assert_eq!(placed, window_rect(332, 16, 1.0, 376));
+        // The width still fits, so the card keeps 420; the height fills the
+        // 440 window allowance and the card ends one inset above the edge.
+        assert_eq!(placed, window_rect(332, 0, 1.0, 392));
         let card = card_rect(placed, 1.0);
         assert_eq!(card.width, 420.0, "the card keeps its width on a small work area");
+        assert_eq!(card.y, margin(), "the card keeps the inset below the top edge");
+        assert_eq!(
+            card.bottom(),
+            small.work_area.bottom() - margin(),
+            "the card keeps the inset above the bottom edge"
+        );
         assert!(card.x >= 0.0 && card.right() <= 800.0);
-        assert!(card.y >= 0.0 && card.bottom() <= 440.0);
 
         let tiny = monitor((0.0, 0.0, 360.0, 300.0), (0.0, 0.0, 360.0, 260.0), 1.0);
         let placed = place_panel(&tiny, point(330.0, 280.0), 500.0);
-        // A 360px wide work area cannot host the 468px window, so the card
-        // shrinks with it instead of hanging off the screen.
+        // A 360px wide work area cannot host the 468px window, so the window
+        // shrinks to the work area and the card shrinks with it instead of
+        // hanging off the screen.
         assert_eq!(
             placed,
-            PanelPlacement { x: 16, y: 16, width: 344, height: 244 }
+            PanelPlacement { x: 0, y: 0, width: 360, height: 260 }
         );
-        assert!(
-            card_rect(placed, 1.0).width < 420.0,
-            "the card shrinks with the work area"
+        let card = card_rect(placed, 1.0);
+        assert_eq!(card.width, 312.0, "the card shrinks with the work area");
+        assert_eq!(card.x, margin());
+        assert_eq!(card.right(), tiny.work_area.right() - margin());
+        assert_eq!(card.height, 212.0);
+        assert_eq!(card.bottom(), tiny.work_area.bottom() - margin());
+    }
+
+    /// The window is what the work area clamps, so a card pushed against an
+    /// edge still keeps a full shadow margin to it. The gap comes from the
+    /// transparent inset, not from a separate card-only margin.
+    #[test]
+    fn a_clamped_window_puts_the_card_one_shadow_margin_from_the_edge() {
+        let top = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 40.0, 1920.0, 1040.0), 1.0);
+        let card = card_rect(place_panel(&top, point(1600.0, 20.0), 320.0), 1.0);
+        assert_eq!(card.y, top.work_area.y + margin());
+
+        let right = card_rect(place_panel(&top, point(1919.0, 20.0), 320.0), 1.0);
+        assert_eq!(
+            right.right(),
+            top.work_area.right() - margin(),
+            "the card keeps its inset from the work-area edge"
         );
+
+        let bottom = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1032.0), 1.0);
+        let card = card_rect(place_panel(&bottom, point(1800.0, 1056.0), 340.0), 1.0);
+        assert_eq!(card.bottom(), bottom.work_area.bottom() - margin());
+
+        let left = monitor((0.0, 0.0, 1920.0, 1080.0), (56.0, 0.0, 1864.0, 1080.0), 1.0);
+        let card = card_rect(place_panel(&left, point(28.0, 600.0), 300.0), 1.0);
+        assert_eq!(card.x, left.work_area.x + margin());
+    }
+
+    /// The card cap is one formula: the work-area height minus the two shadow
+    /// insets, capped at the 680 card height. The shell selftest and the
+    /// runtime resize must both read it from here.
+    #[test]
+    fn max_content_height_is_the_shared_card_cap_formula() {
+        assert_eq!(max_content_height(1040.0), PANEL_MAX_HEIGHT);
+        assert_eq!(max_content_height(440.0), 392.0);
+        assert_eq!(max_content_height(260.0), 212.0);
+        assert_eq!(content_extent(440.0), 392.0);
+        assert_eq!(window_height_for_content(392.0), 440.0);
+        assert_eq!(
+            window_height_for_content(PANEL_DEFAULT_HEIGHT),
+            window_initial_height()
+        );
+        assert_eq!(window_initial_height(), 668.0, "620 card plus two insets");
+        assert_eq!(window_max_height(), 728.0, "680 card plus two insets");
     }
 
     #[test]

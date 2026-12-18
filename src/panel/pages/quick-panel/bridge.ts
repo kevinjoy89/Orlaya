@@ -1,7 +1,7 @@
 // Thin wrapper around the narrow quick panel IPC surface.
 //
-// The quick panel receives only these three commands in its capability; every
-// other main-window command is denied by the ACL for this window.
+// The quick panel receives only these commands in its capability; every other
+// main-window command is denied by the ACL for this window
 
 function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const internals = (globalThis as any).__TAURI_INTERNALS__;
@@ -18,10 +18,6 @@ export type QuickPanelMainTarget =
   | "routing"
   | "login"
   | "settings";
-
-export interface QuickPanelPinState {
-  pinned: boolean;
-}
 
 /**
  * Read-only answer of `quick_panel_tray_defaults`.
@@ -71,12 +67,6 @@ export const quickPanelBridge = {
   openMain: (target: QuickPanelMainTarget) => invoke<void>("quick_panel_open_main", { target }),
   /** Read the tray defaults and the quick panel preferences in one call. */
   trayDefaults: () => invoke<QuickPanelTrayDefaults>("quick_panel_tray_defaults"),
-  /** Read the session-only pin flag from the shell. */
-  pinState: () => invoke<QuickPanelPinState>("quick_panel_pin_state"),
-  /** Pin or unpin the panel for this run. */
-  setPinned: (pinned: boolean) => invoke<QuickPanelPinState>("quick_panel_set_pinned", { pinned }),
-  /** Begin a native drag of the pinned panel header. */
-  startDrag: () => invoke<void>("quick_panel_start_drag"),
   /** Report the natural content height in logical pixels. */
   setContentHeight: (height: number) =>
     invoke<void>("quick_panel_set_content_height", { height }),

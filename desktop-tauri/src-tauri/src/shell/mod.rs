@@ -323,15 +323,8 @@ fn on_run_event(app: &AppHandle, event: &RunEvent) {
             event: WindowEvent::Focused(false),
             ..
         } if label == quick_panel::QUICK_PANEL_WINDOW => {
-            // Focus loss collapses only an unpinned panel; a pinned panel stays.
+            // Focus loss collapses the floating panel
             quick_panel::on_focus_lost(app);
-        }
-        RunEvent::WindowEvent {
-            label,
-            event: WindowEvent::Moved(position),
-            ..
-        } if label == quick_panel::QUICK_PANEL_WINDOW => {
-            quick_panel::on_window_moved(app, *position);
         }
         RunEvent::WindowEvent {
             label,

@@ -1,5 +1,7 @@
 /* Quick panel foundation: teal-green palette, light/dark tokens and a fixed
-   header/footer around the scrollable middle region. */
+   header/footer around the scrollable middle region. The native window is
+   transparent and larger than the card by the shadow inset below, so the
+   rounded card and its shadow are what the user sees, not the window. */
 
 html,
 body.qp-body,
@@ -8,9 +10,17 @@ body.qp-body,
 }
 
 body.qp-body {
+  /* Empty space between the window edge and the card. The shadow reaches at
+     most this far, and the shell adds the same inset to the window size, so the
+     shadow is never clipped. Keep it equal to PANEL_SHADOW_MARGIN in
+     desktop-tauri/src-tauri/src/shell/quick_panel_placement.rs. */
+  --qp-shadow-inset: 24px;
+  box-sizing: border-box;
   margin: 0;
+  padding: var(--qp-shadow-inset);
   overflow: hidden;
-  background: #ffffff;
+  /* Transparent so the desktop shows through outside the rounded card. */
+  background: transparent;
   color: #0a0a0a;
   font:
     13px/1.45 -apple-system,
@@ -22,7 +32,7 @@ body.qp-body {
 }
 
 html.dark body.qp-body {
-  background: #262626;
+  background: transparent;
   color: #ededed;
 }
 
@@ -37,6 +47,7 @@ html.dark body.qp-body {
   --qp-primary-text: #ffffff;
   --qp-danger: #cf222e;
   --qp-warn: #b45309;
+  box-sizing: border-box;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100%;
@@ -46,6 +57,11 @@ html.dark body.qp-body {
   color: var(--qp-text);
   border: 1px solid var(--qp-border);
   border-radius: 14px;
+  /* Fades out inside the window inset: 4 + 20 = 24px below the card and 20px
+     to the sides, which is exactly the room the shell leaves. */
+  box-shadow:
+    0 4px 20px rgba(24, 52, 51, 0.18),
+    0 1px 4px rgba(24, 52, 51, 0.1);
   animation: qp-open 0.15s ease-out both;
 }
 
@@ -60,6 +76,9 @@ html.dark .quick-panel {
   --qp-primary-text: #10201d;
   --qp-danger: #ff838a;
   --qp-warn: #fbbf24;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.5),
+    0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 /* BrandMark carries Tailwind arbitrary-value classes; these mirror the two

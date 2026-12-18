@@ -1,6 +1,6 @@
 # Triage Labels
 
-Use the tracker label corresponding to each role.
+Use these role strings for the `Status:` line at the top of each issue file.
 
 | Role | Tracker label | Meaning |
 | --- | --- | --- |

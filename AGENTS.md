@@ -17,7 +17,7 @@ The code lives in `src/` (gateway runtime + route handlers + console components)
 
 ### Issue tracker
 
-Use GitHub Issues in `kevinjoy89/Orlaya`. See `docs/agents/issue-tracker.md`.
+Track issues as local Markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

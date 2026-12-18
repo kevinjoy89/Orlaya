@@ -575,6 +575,14 @@ html.dark .fill-\[\#3b8d6f\] {
   color: var(--qp-muted);
 }
 
+/* Reference cost column on the right of the overview hero row */
+.qp-hero-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
 .qp-info {
   display: flex;
   flex-wrap: wrap;

@@ -3,9 +3,15 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { RoutingView } from "@/panel/pages/quick-panel/RoutingView";
 import { RoutingTraceDetail } from "@/panel/pages/quick-panel/RoutingTraceDetail";
 import type { QuickPanelRoutingSnapshot, RoutingRecentRequest } from "@/shared/quickPanel/routing";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
 
 function recent(overrides: Partial<RoutingRecentRequest> = {}): RoutingRecentRequest {
   return {
@@ -78,6 +84,20 @@ function render(rows: RoutingRecentRequest[], locale = "en") {
   );
 }
 
+/**
+ * Slice the rendered page into one segment per recent request card. Each
+ * segment runs from its own card opening tag to the next card, so assertions
+ * about the expanded trace stay scoped to a single request.
+ */
+function cardSegments(html: string): string[] {
+  const openings = [...html.matchAll(/<li[^>]*data-testid="routing-card"[^>]*>/g)];
+  return openings.map((opening, index) => {
+    const start = opening.index ?? 0;
+    const next = openings[index + 1]?.index;
+    return html.slice(start, next);
+  });
+}
+
 describe("routing page expanded attempt trace", () => {
   it("expands a traced request into its numbered attempt sequence", () => {
     const html = render([traced()]);
@@ -132,5 +152,27 @@ describe("routing page expanded attempt trace", () => {
     expect(html).toContain('data-final-status="error"');
     expect(html).toContain("0 Token");
     expect(html).toMatch(/data-total-tokens="0"/);
+  });
+});
+
+describe("routing request cards", () => {
+  it("gives every recent request its own card and keeps the attempt sequence inside it", () => {
+    const html = render([traced(), recent({ id: "r2", timestamp: "2026-12-17T03:58:00.000Z" })]);
+    const cards = cardSegments(html);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toContain("<details");
+    expect(cards[0]).toContain('data-testid="routing-trace"');
+    expect(cards[0]).toContain('data-testid="routing-trace-attempts"');
+    expect(cards[0]).toMatch(/data-attempt-index="1"/);
+    expect(cards[0]).toMatch(/data-attempt-index="3"/);
+    expect(cards[1]).not.toContain('data-testid="routing-trace"');
+  });
+
+  it("draws a bordered rounded card and separates cards so expanded and collapsed rows cannot stick", () => {
+    const css = read("src/panel/pages/quick-panel/routing.css");
+    expect(css).toMatch(/\.qp-routing-list\s*\{[^}]*gap:\s*[1-9]/s);
+    expect(css).toMatch(/\.qp-routing-card\s*\{[^}]*border:\s*1px solid/s);
+    expect(css).toMatch(/\.qp-routing-card\s*\{[^}]*border-radius:/s);
+    expect(css).not.toMatch(/\.qp-routing-list\s*>\s*li\s*\+\s*li\s*\{[^}]*border-top/s);
   });
 });

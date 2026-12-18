@@ -165,14 +165,13 @@ export function OverviewPage({
               </div>
               <div className="qp-hero-label">{t("overviewTotalTokens")}</div>
             </div>
+            {/* Reference cost shares the headline row and keeps its own slot anchor */}
+            {slots?.cost ? (
+              <div className="qp-overview-slot qp-hero-cost" data-slot="cost">
+                {slots.cost}
+              </div>
+            ) : null}
           </div>
-
-          {/* Cost metrics slot, filled by the page owner */}
-          {slots?.cost ? (
-            <div className="qp-overview-slot" data-slot="cost">
-              {slots.cost}
-            </div>
-          ) : null}
 
           <div className="qp-info" data-testid="qp-overview-info">
             <span>
@@ -205,18 +204,6 @@ export function OverviewPage({
             </span>
             <span data-testid="qp-overview-cache">
               {t("overviewCacheHit")} <b>{formatCacheHitRate(metrics.cacheHitRate)}</b>
-            </span>
-          </div>
-
-          <div className="qp-breakdown" data-testid="qp-overview-breakdown">
-            <span>
-              {t("overviewInput")} <b title={formatExact(metrics.input)}>{formatCompactNumber(metrics.input)}</b>
-            </span>
-            <span>
-              {t("overviewOutput")} <b title={formatExact(metrics.output)}>{formatCompactNumber(metrics.output)}</b>
-            </span>
-            <span>
-              {t("overviewCached")} <b title={formatExact(metrics.cached)}>{formatCompactNumber(metrics.cached)}</b>
             </span>
           </div>
 

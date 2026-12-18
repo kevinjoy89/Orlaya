@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OverviewPage, type OverviewPageProps } from "@/panel/pages/quick-panel/OverviewPage";
+import { CompactNumber } from "@/panel/pages/quick-panel/CompactNumber";
 import { SelectMenuView } from "@/panel/pages/quick-panel/SelectMenu";
 import { CostHints, CostSection } from "@/panel/pages/quick-panel/cost/CostSection";
 import type { UsageCostState } from "@/panel/pages/quick-panel/cost/costStore";
@@ -395,6 +396,51 @@ describe("overview hero row", () => {
     expect(html.indexOf('data-slot="cost-hints"')).toBeGreaterThan(
       html.indexOf('class="qp-hero-row"'),
     );
+  });
+});
+
+describe("overview hero compact number", () => {
+  const largeSummary = parseTraySummary({
+    day: { requests: 3, prompt: 9_000_000, completion: 90_000, cached: 0, errors: 0 },
+  })!;
+
+  it("renders the suffix as its own element beside the digits", () => {
+    const html = render({ state: state({ summary: largeSummary }) });
+    const match =
+      /<div class="qp-hero"[^>]*data-testid="qp-overview-tokens"[^>]*title="9,090,000"[^>]*>([\s\S]*?)<\/div>/.exec(
+        html,
+      );
+    expect(match).not.toBeNull();
+    expect(match![1]).toBe('9.09<span class="qp-hero-unit">M</span>');
+  });
+
+  it("keeps the exact-value title and renders totals below 1000 without a suffix element", () => {
+    const html = render();
+    const hero = /<div class="qp-hero"[^>]*data-testid="qp-overview-tokens"[^>]*>([\s\S]*?)<\/div>/.exec(
+      html,
+    );
+    expect(hero).not.toBeNull();
+    expect(hero![0]).toContain('title="150"');
+    expect(hero![1]).toBe("150");
+    expect(heroRow(html)).not.toContain("qp-hero-unit");
+  });
+
+  it("renders unit-less text such as an em dash without an empty suffix element", () => {
+    expect(renderToStaticMarkup(<CompactNumber value="—" />)).toBe("—");
+    expect(renderToStaticMarkup(<CompactNumber value={999} />)).toBe("999");
+    expect(renderToStaticMarkup(<CompactNumber value={9_090_000} />)).toBe(
+      '9.09<span class="qp-hero-unit">M</span>',
+    );
+  });
+
+  it("styles the digits at 40px and the suffix at 22px with reset tracking", () => {
+    const css = read("src/panel/pages/quick-panel/quick-panel.css");
+    const hero = /\.qp-hero\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const unit = /\.qp-hero-unit\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(hero).toMatch(/font-size:\s*40px/);
+    expect(hero).toMatch(/letter-spacing:\s*-1\.6px/);
+    expect(unit).toMatch(/font-size:\s*22px/);
+    expect(unit).toMatch(/letter-spacing:\s*0\s*;/);
   });
 });
 

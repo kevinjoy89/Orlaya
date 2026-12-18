@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
+import { CompactNumber } from "./CompactNumber";
 import { formatExact } from "./format";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
 import {
@@ -160,7 +161,7 @@ export function OverviewPage({
                 data-testid="qp-overview-tokens"
                 title={formatExact(metrics.tokens)}
               >
-                {formatCompactNumber(metrics.tokens)}
+                <CompactNumber value={metrics.tokens} />
               </div>
               <div className="qp-hero-label">{t("overviewTotalTokens")}</div>
             </div>

@@ -3,6 +3,7 @@
 // Every section keeps the filters visible, so an empty or failed load still
 // lets the user switch period, source, metric and dimension.
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
+import { formatExact } from "../format";
 import { SelectMenu, type SelectMenuOption } from "../SelectMenu";
 import { OVERVIEW_PERIODS, type OverviewPeriod, type OverviewSource } from "../overview";
 import { quickPanelText } from "../strings";
@@ -17,6 +18,7 @@ import {
 } from "./usageModel";
 import { rankingShare, sortRankingRows } from "./usageRanking";
 import { buildTrendBars } from "./usageTrend";
+import { TrendBars } from "./TrendBars";
 import type { UsageState } from "./usageStore";
 import { usageText, type UsageStringKey } from "./usageStrings";
 
@@ -69,10 +71,6 @@ function formatMoney(amount: number, currency: UsageCurrency): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   }).format(amount);
-}
-
-function formatExact(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
 }
 
 function formatShare(share: number | null): string {
@@ -253,22 +251,7 @@ export function UsageView({
           <section className="qp-usage-section" data-testid="qp-usage-trend" aria-label={t("trendTitle")}>
             <h3 className="qp-usage-title">{t("trendTitle")}</h3>
             <div className={snapshot!.bucketKind === "hour" ? "qp-trend qp-trend-hour" : "qp-trend"}>
-              {bars.map((bar) => {
-                const empty = bar.value === null || bar.value === 0;
-                return (
-                  <i
-                    key={bar.key}
-                    className={empty ? "qp-bar qp-bar-empty" : "qp-bar"}
-                    data-bucket={bar.key}
-                    data-value={bar.value === null ? "unknown" : bar.value}
-                    data-empty={empty ? "true" : "false"}
-                    style={{ height: `${Math.max(empty ? 0 : 4, Math.round(bar.ratio * 100))}%` }}
-                    title={`${bar.label} · ${bar.value === null ? "—" : formatExact(bar.value)}`}
-                  >
-                    <span className="qp-bar-label">{bar.label}</span>
-                  </i>
-                );
-              })}
+              <TrendBars bars={bars} showLabels />
             </div>
           </section>
 

@@ -220,10 +220,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   // requests for the selected source and period, so the first screen never
   // starts a second usage query of its own
   const trendSnapshot = topModelsState.snapshot;
-  const trend =
-    trendSnapshot && trendSnapshot.buckets.length > 0 ? (
-      <OverviewTrend locale={locale} snapshot={trendSnapshot} />
-    ) : null;
 
   useLayoutEffect(() => {
     refreshDetails.current = () => {
@@ -342,7 +338,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             cost: (
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
-            trend,
+            trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
             reminders: (
               <QuotaReminders
                 locale={locale}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
+import { formatExact } from "./format";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
 import {
   OVERVIEW_PERIODS,
@@ -47,10 +48,6 @@ export interface OverviewPageProps {
   onRetry?: () => void;
   onOpenUsage?: () => void;
   slots?: OverviewSlots;
-}
-
-function formatExact(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
 }
 
 /**

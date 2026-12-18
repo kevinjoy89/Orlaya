@@ -95,10 +95,28 @@
   gap: 1px;
 }
 
-/* The overview first screen keeps the usage bar geometry on a shorter grid */
+/* The overview first screen keeps the usage bar geometry on a shorter grid.
+   The strip clips sub-pixel overflow and lets high bucket counts shrink into
+   the panel width instead of pushing the layout wider */
 .qp-trend-compact {
   height: 60px;
   margin-bottom: 6px;
+  overflow: hidden;
+}
+
+.qp-trend-compact .qp-bar {
+  min-width: 0;
+}
+
+/* Empty and future buckets must not draw a baseline line on the overview */
+.qp-trend-compact .qp-bar-empty {
+  min-height: 0;
+}
+
+/* A year grid has more gap pixels than the panel is wide, so dense strips
+   drop the gaps and let one pixel per bucket fit */
+.qp-trend-compact.qp-trend-dense {
+  gap: 0;
 }
 
 /* A 24-hour grid cannot hold every label, so the compact trend labels only

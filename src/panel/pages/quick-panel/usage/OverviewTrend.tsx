@@ -4,9 +4,13 @@
 // for the same source and period, so this component only maps the existing
 // buckets to bars and scales the grid down for the headline layout.
 import type { QuickPanelLocale } from "../strings";
-import { buildTrendBars } from "./usageTrend";
+import { TrendBars } from "./TrendBars";
+import { buildTrendBars, hasTrendData } from "./usageTrend";
 import type { QuickPanelUsageSnapshot } from "./usageModel";
 import { usageText } from "./usageStrings";
+
+/** Above this bucket count the compact strip drops its bar gaps to stay in the panel */
+const DENSE_BUCKETS = 120;
 
 export interface OverviewTrendProps {
   locale: QuickPanelLocale;
@@ -30,25 +34,25 @@ function axisIndexes(length: number): number[] {
   return [0, Math.floor(length / 2), length - 1];
 }
 
-function formatExact(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
-
 /**
  * Overview trend: one token bar per bucket of the selected source and period
  *
- * Renders nothing while the snapshot is missing or has no bucket, so the
- * overview slot never reserves space before there is a trend to draw.
+ * Renders nothing while the snapshot is missing, has no bucket or carries no
+ * token total, so the overview slot never reserves space before there is a
+ * trend to draw. The server zero-fills every bucket, so the total rather than
+ * the bucket count decides whether the selected period has data.
  *
  * @param props Active locale and the current usage snapshot
- * @return The compact trend block, or null without buckets
+ * @return The compact trend block, or null without trend data
  */
 export function OverviewTrend({ locale, snapshot }: OverviewTrendProps) {
-  const buckets = snapshot?.buckets ?? [];
-  if (buckets.length === 0) return null;
-  const bars = buildTrendBars(buckets, "tokens");
+  if (!hasTrendData(snapshot)) return null;
+  const bars = buildTrendBars(snapshot.buckets, "tokens");
   const axis = axisIndexes(bars.length).map((index) => bars[index]);
-  const hourGrid = snapshot?.bucketKind === "hour";
+  const hourGrid = snapshot.bucketKind === "hour";
+  const classes = ["qp-trend", "qp-trend-compact"];
+  if (hourGrid) classes.push("qp-trend-hour");
+  if (bars.length > DENSE_BUCKETS) classes.push("qp-trend-dense");
 
   return (
     <div
@@ -58,21 +62,8 @@ export function OverviewTrend({ locale, snapshot }: OverviewTrendProps) {
       aria-label={usageText(locale, "trendTitle")}
       role="group"
     >
-      <div className={hourGrid ? "qp-trend qp-trend-compact qp-trend-hour" : "qp-trend qp-trend-compact"}>
-        {bars.map((bar) => {
-          const empty = bar.value === null || bar.value === 0;
-          return (
-            <i
-              key={bar.key}
-              className={empty ? "qp-bar qp-bar-empty" : "qp-bar"}
-              data-bucket={bar.key}
-              data-value={bar.value === null ? "unknown" : bar.value}
-              data-empty={empty ? "true" : "false"}
-              style={{ height: `${Math.max(empty ? 0 : 4, Math.round(bar.ratio * 100))}%` }}
-              title={`${bar.label} · ${bar.value === null ? "—" : formatExact(bar.value)}`}
-            />
-          );
-        })}
+      <div className={classes.join(" ")}>
+        <TrendBars bars={bars} />
       </div>
       <div className="qp-trend-axis" aria-hidden="true">
         {axis.map((bar) => (

@@ -126,11 +126,20 @@ describe("quick panel window frame", () => {
   it("keeps the card rounded, bordered and shadowed inside the transparent frame", () => {
     const card = rule(".quick-panel");
     expect(card).toMatch(/border:\s*1px solid var\(--qp-border\)/);
-    expect(card).toMatch(/border-radius:\s*14px/);
+    expect(card).toMatch(/border-radius:\s*18px/);
     expect(card).toMatch(/box-shadow:/);
     expect(card).toMatch(/box-sizing:\s*border-box/);
     expect(rule("body.qp-body")).toMatch(/padding:\s*var\(--qp-shadow-inset\)/);
     expect(rule("body.qp-body")).toMatch(/box-sizing:\s*border-box/);
+  });
+
+  it("keeps every inner corner radius at its existing size", () => {
+    expect(rule(".qp-status")).toMatch(/border-radius:\s*14px/);
+    expect(rule(".qp-nav")).toMatch(/border-radius:\s*10px/);
+    expect(rule(".qp-periods")).toMatch(/border-radius:\s*9px/);
+    expect(rule(".qp-primary")).toMatch(/border-radius:\s*8px/);
+    expect(rule(".qp-menu")).toMatch(/border-radius:\s*10px/);
+    expect(declarations("border-radius").filter((value) => value === "18px")).toHaveLength(1);
   });
 
   it("reserves enough inset for every shadow layer to fade out", () => {

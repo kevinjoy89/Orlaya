@@ -31,3 +31,20 @@ export function formatCompactNumber(value: number | string | null | undefined): 
   }
   return String(num);
 }
+
+export interface CompactNumberParts {
+  value: string;
+  suffix: string;
+}
+
+/**
+ * Split compact number text into its numeric part and K/M/B suffix
+ *
+ * @param text Compact number output such as "9.09M", "150" or "—"
+ * @return Numeric text and its suffix, leaving the suffix empty when none exists
+ */
+export function splitCompactNumber(text: string): CompactNumberParts {
+  const match = /^(.+?)([KMB])$/.exec(text);
+  if (!match) return { value: text, suffix: "" };
+  return { value: match[1], suffix: match[2] };
+}

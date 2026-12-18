@@ -59,6 +59,11 @@ jobs:
       - name: Source assertion line endings
         run: node tools/check-source-assertions.mjs
 
+      # A screenshot only proves the panel layout when it was shot at the real
+      # window geometry; see docs/plans/quick-panel-acceptance.md
+      - name: Quick panel acceptance screenshot geometry
+        run: node tools/check-quick-panel-acceptance.mjs
+
       - name: Run test suite
         id: suite
         working-directory: tests

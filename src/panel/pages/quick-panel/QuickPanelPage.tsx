@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
-import { CostSection } from "./cost/CostSection";
+import { CostHints, CostSection } from "./cost/CostSection";
 import { UsageCostPanel } from "./cost/UsageCostPanel";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
@@ -32,6 +32,7 @@ import { visibleUsageFreshness } from "./refresh/freshness";
 import { useUsageOverview } from "./useUsageOverview";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
+import { OverviewTrend } from "./usage/OverviewTrend";
 import { UsagePage } from "./usage/UsagePage";
 import { UsageTopModels } from "./usage/UsageTopModels";
 import { createUsageStore, fetchUsageSnapshot } from "./usage/usageStore";
@@ -215,6 +216,11 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     [watchSnapshot, watchStars],
   );
 
+  // The overview trend reuses the snapshot the top-models store already
+  // requests for the selected source and period, so the first screen never
+  // starts a second usage query of its own
+  const trendSnapshot = topModelsState.snapshot;
+
   useLayoutEffect(() => {
     refreshDetails.current = () => {
       if (!panelVisible || state.status !== "ready") return;
@@ -332,6 +338,8 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             cost: (
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
+            costHints: <CostHints locale={locale} state={cost.state} />,
+            trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
             reminders: (
               <QuotaReminders
                 locale={locale}

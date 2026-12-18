@@ -13,6 +13,12 @@
   gap: 6px;
 }
 
+/* The overview variant sits in the right column of the hero row */
+.qp-cost-overview {
+  align-items: flex-end;
+  text-align: right;
+}
+
 .qp-cost-main {
   display: flex;
   flex-direction: column;

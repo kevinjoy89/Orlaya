@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
+import { formatExact } from "./format";
 import { SelectMenu, type SelectMenuOption } from "./SelectMenu";
 import {
   OVERVIEW_PERIODS,
@@ -33,6 +34,8 @@ const SOURCE_KEYS: Record<OverviewSource, QuickPanelStringKey> = {
 /** Slot anchors the page owner fills with the cost, trend, reminder and ranking sections */
 export interface OverviewSlots {
   cost?: ReactNode;
+  /** Cost caveats and exchange-rate dates, rendered below the hero row */
+  costHints?: ReactNode;
   trend?: ReactNode;
   /** Quota reminders, rendered below the trend and above the ranking */
   reminders?: ReactNode;
@@ -47,10 +50,6 @@ export interface OverviewPageProps {
   onRetry?: () => void;
   onOpenUsage?: () => void;
   slots?: OverviewSlots;
-}
-
-function formatExact(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
 }
 
 /**
@@ -165,12 +164,19 @@ export function OverviewPage({
               </div>
               <div className="qp-hero-label">{t("overviewTotalTokens")}</div>
             </div>
+            {/* Reference cost shares the headline row and keeps its own slot anchor */}
+            {slots?.cost ? (
+              <div className="qp-overview-slot qp-hero-cost" data-slot="cost">
+                {slots.cost}
+              </div>
+            ) : null}
           </div>
 
-          {/* Cost metrics slot, filled by the page owner */}
-          {slots?.cost ? (
-            <div className="qp-overview-slot" data-slot="cost">
-              {slots.cost}
+          {/* Caveats for the cost figure live below the hero row: the ex-rate
+              date list grows with the period and would stretch the row */}
+          {slots?.costHints ? (
+            <div className="qp-overview-slot qp-overview-cost-hints" data-slot="cost-hints">
+              {slots.costHints}
             </div>
           ) : null}
 
@@ -205,18 +211,6 @@ export function OverviewPage({
             </span>
             <span data-testid="qp-overview-cache">
               {t("overviewCacheHit")} <b>{formatCacheHitRate(metrics.cacheHitRate)}</b>
-            </span>
-          </div>
-
-          <div className="qp-breakdown" data-testid="qp-overview-breakdown">
-            <span>
-              {t("overviewInput")} <b title={formatExact(metrics.input)}>{formatCompactNumber(metrics.input)}</b>
-            </span>
-            <span>
-              {t("overviewOutput")} <b title={formatExact(metrics.output)}>{formatCompactNumber(metrics.output)}</b>
-            </span>
-            <span>
-              {t("overviewCached")} <b title={formatExact(metrics.cached)}>{formatCompactNumber(metrics.cached)}</b>
             </span>
           </div>
 

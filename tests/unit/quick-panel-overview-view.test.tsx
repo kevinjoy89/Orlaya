@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OverviewPage, type OverviewPageProps } from "@/panel/pages/quick-panel/OverviewPage";
 import { SelectMenuView } from "@/panel/pages/quick-panel/SelectMenu";
+import { CostHints, CostSection } from "@/panel/pages/quick-panel/cost/CostSection";
+import type { UsageCostState } from "@/panel/pages/quick-panel/cost/costStore";
 import { parseTraySummary } from "@/panel/pages/quick-panel/overview";
 import type { UsageOverviewState } from "@/panel/pages/quick-panel/overviewStore";
+import { parseUsageSnapshot } from "@/panel/pages/quick-panel/usage/usageModel";
+import { OverviewTrend } from "@/panel/pages/quick-panel/usage/OverviewTrend";
+import { formatExact } from "@/panel/pages/quick-panel/format";
+import type { UsageCostTotals } from "@/shared/utils/usageMoney";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
@@ -48,6 +54,109 @@ function render(overrides: Partial<OverviewPageProps> = {}) {
   return renderToStaticMarkup(<OverviewPage {...props(overrides)} />);
 }
 
+function costState(overrides: Partial<UsageCostTotals> = {}): UsageCostState {
+  return {
+    source: "gateway",
+    period: "day",
+    status: "ready",
+    summary: {
+      currency: "USD",
+      total: {
+        requests: 0,
+        reference: [],
+        channel: [],
+        legacy: [],
+        savings: null,
+        discount: null,
+        comparableRequests: 0,
+        legacyRequests: 0,
+        ...overrides,
+      },
+      byModel: [],
+      byProvider: [],
+      buckets: [],
+    },
+    error: false,
+  };
+}
+
+function overviewCost(overrides: Partial<UsageCostTotals> = {}) {
+  return <CostSection locale="en" variant="overview" state={costState(overrides)} />;
+}
+
+function usageSnapshot(overrides: Record<string, unknown> = {}) {
+  return parseUsageSnapshot({
+    source: "gateway",
+    period: "day",
+    currency: "USD",
+    bucketKind: "hour",
+    totals: {
+      tokens: 300,
+      input: 200,
+      output: 100,
+      cached: 40,
+      requests: 3,
+      cost: { amount: 1.5, currency: "USD" },
+    },
+    buckets: [
+      { key: "2026-12-17 00:00", tokens: 0, input: 0, output: 0, cached: 0, requests: 0, cost: null },
+      {
+        key: "2026-12-17 08:00",
+        tokens: 100,
+        input: 60,
+        output: 40,
+        cached: 10,
+        requests: 1,
+        cost: { amount: 0.5, currency: "USD" },
+      },
+      { key: "2026-12-17 09:00", tokens: 200, input: 140, output: 60, cached: 30, requests: 2, cost: null },
+    ],
+    rankings: { model: [], provider: [], tool: [] },
+    dimensions: ["model"],
+    ...overrides,
+  })!;
+}
+
+/** Consecutive day buckets with a non-zero token trend */
+function dailyBuckets(count: number, start: string) {
+  const base = Date.parse(`${start}T00:00:00Z`);
+  return Array.from({ length: count }, (_, index) => ({
+    key: new Date(base + index * 86_400_000).toISOString().slice(0, 10),
+    tokens: index === 0 ? 1000 : (index % 7) * 5,
+    input: 0,
+    output: 0,
+    cached: 0,
+    requests: index === 0 ? 1 : 0,
+    cost: null,
+  }));
+}
+
+/** Axis labels of the compact trend, in render order */
+function axisLabels(html: string): string[] {
+  const block = /<div class="qp-trend-axis"[^>]*>(.*?)<\/div>/.exec(html)?.[1] ?? "";
+  return Array.from(block.matchAll(/<span>([^<]+)<\/span>/g), (match) => match[1]);
+}
+
+/** Exact markup of one balanced div, starting at its opening tag */
+function balancedDiv(html: string, startIndex: number): string {
+  const tags = /<div\b|<\/div>/g;
+  tags.lastIndex = startIndex;
+  let depth = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tags.exec(html)) !== null) {
+    depth += match[0] === "</div>" ? -1 : 1;
+    if (depth === 0) return html.slice(startIndex, tags.lastIndex);
+  }
+  throw new Error("unbalanced markup starting at the hero row");
+}
+
+/** Markup of the headline row itself, without the neighbouring blocks */
+function heroRow(html: string): string {
+  const start = html.indexOf('<div class="qp-hero-row"');
+  expect(start).toBeGreaterThan(-1);
+  return balancedDiv(html, start);
+}
+
 function findAll(
   node: ReactNode,
   predicate: (element: ReactElement<Record<string, any>>) => boolean,
@@ -81,9 +190,6 @@ describe("overview page gateway rendering", () => {
     expect(html).toContain("0 failed");
     expect(html).toContain("20.0%");
     expect(html).toContain("Cache hit");
-    expect(html).toContain("Input");
-    expect(html).toContain("Output");
-    expect(html).toContain("Cached");
     expect(html).toMatch(/qp-failure-zero/);
     expect(html).not.toContain("qp-failure-alert");
     expect(html).not.toMatch(/records/);
@@ -163,7 +269,7 @@ describe("overview page gateway rendering", () => {
 
   it("renders in Simplified Chinese and Traditional Chinese", () => {
     const simplified = render({ locale: "zh-CN", state: state({ period: "week" }) });
-    for (const word of ["总 Token", "本周", "次请求", "次失败", "缓存命中", "输入", "输出", "缓存", "数据源"]) {
+    for (const word of ["总 Token", "本周", "次请求", "次失败", "缓存命中", "数据源"]) {
       expect(simplified, word).toContain(word);
     }
     const traditional = render({
@@ -203,6 +309,225 @@ describe("overview page gateway rendering", () => {
 
     // Without a ranking slot the page has to keep offering the entry
     expect(render()).toContain('data-testid="qp-open-usage"');
+  });
+});
+
+describe("overview hero row", () => {
+  it("shares one row between the token total and the reference cost", () => {
+    const html = render({
+      slots: {
+        cost: overviewCost({
+          requests: 4,
+          reference: [{ amount: 15, currency: "USD" }],
+          channel: [{ amount: 7, currency: "USD" }],
+          discount: 0.4666,
+          comparableRequests: 2,
+        }),
+      },
+    });
+    const hero = heroRow(html);
+
+    expect(hero).toContain('data-testid="qp-overview-tokens"');
+    expect(hero).toContain("Total Tokens");
+    expect(hero).toContain('data-slot="cost"');
+    expect(hero).toContain('data-testid="qp-cost-reference"');
+    expect(hero).toContain("$15.00");
+    expect(hero).toContain("Reference Cost");
+    // The token total stays on the left and the cost moves to its right
+    expect(hero.indexOf('data-testid="qp-cost-reference"')).toBeGreaterThan(
+      hero.indexOf('data-testid="qp-overview-tokens"'),
+    );
+  });
+
+  it("keeps a cost placeholder instead of zero when the reference price is unknown", () => {
+    const html = render({
+      slots: { cost: overviewCost({ requests: 3, legacyRequests: 3 }) },
+    });
+    const hero = heroRow(html);
+
+    expect(hero).toContain("No reference price");
+    expect(hero).not.toContain("$0.00");
+  });
+
+  it("drops the input, output and cached breakdown from the overview", () => {
+    const html = render({ slots: { cost: overviewCost({ requests: 4 }) } });
+
+    expect(html).not.toContain('data-testid="qp-overview-breakdown"');
+    expect(html).not.toContain("qp-breakdown");
+    // Scope the copy check to the headline row: the page reuses these words in
+    // unrelated labels, so a whole-page absence check would assert too much
+    const hero = heroRow(html);
+    for (const label of ["Input", "Output", "Cached"]) {
+      expect(hero, label).not.toContain(label);
+    }
+  });
+
+  it("keeps the exchange-rate dates and old-pricing hint below the hero row", () => {
+    const base = costState({
+      requests: 2,
+      reference: [{ amount: 12, currency: "USD" }],
+      channel: [],
+      legacyRequests: 1,
+    });
+    const withRates: UsageCostState = {
+      ...base,
+      summary: {
+        ...base.summary!,
+        rateDates: ["2026-12-01", "2026-12-02", "2026-12-17"],
+      },
+    };
+    const html = render({
+      slots: {
+        cost: <CostSection locale="en" variant="overview" state={withRates} />,
+        costHints: <CostHints locale="en" state={withRates} />,
+      },
+    });
+    const hero = heroRow(html);
+
+    // The headline row holds only the two figures; the caveat list lives below
+    expect(hero).not.toContain("Exchange rate date");
+    expect(hero).not.toContain("2026-12-01");
+    expect(hero).not.toContain("Recorded before reference pricing");
+    expect(html).toContain('data-slot="cost-hints"');
+    expect(html).toContain("Exchange rate date");
+    expect(html).toContain("2026-12-17");
+    expect(html).toContain("Recorded before reference pricing");
+    expect(html.indexOf('data-slot="cost-hints"')).toBeGreaterThan(
+      html.indexOf('class="qp-hero-row"'),
+    );
+  });
+});
+
+describe("overview trend", () => {
+  it("renders one bar per usage bucket with the token height ratio", () => {
+    const html = renderToStaticMarkup(<OverviewTrend locale="en" snapshot={usageSnapshot()} />);
+    expect(html).toContain('data-testid="qp-overview-trend"');
+    expect((html.match(/data-bucket=/g) || []).length).toBe(3);
+    expect(html).toContain('data-bucket="2026-12-17 00:00"');
+    // An empty bucket stays at zero height instead of drawing a zero-token bar
+    expect(html).toMatch(/data-bucket="2026-12-17 00:00"[^>]*data-empty="true"/);
+    expect(html).toMatch(/data-bucket="2026-12-17 00:00"[^>]*style="height:0%"/);
+    // The largest bucket fills the available height
+    expect(html).toMatch(/data-bucket="2026-12-17 09:00"[^>]*style="height:100%"/);
+  });
+
+  it("changes the bucket grid and axis labels with the selected period", () => {
+    const dayBuckets = Array.from({ length: 24 }, (_, hour) => ({
+      key: `2026-12-17 ${String(hour).padStart(2, "0")}:00`,
+      tokens: hour >= 20 ? 0 : hour * 10,
+      input: 0,
+      output: 0,
+      cached: 0,
+      requests: hour >= 20 ? 0 : 1,
+      cost: null,
+    }));
+    const day = renderToStaticMarkup(
+      <OverviewTrend locale="en" snapshot={usageSnapshot({ buckets: dayBuckets })} />,
+    );
+    expect(day).toContain('data-buckets="24"');
+    expect((day.match(/data-bucket=/g) || []).length).toBe(24);
+    expect(axisLabels(day)).toEqual(["00:00", "12:00", "23:00"]);
+    // Future hour buckets keep a zero height instead of a baseline bar
+    expect(day).toMatch(/data-bucket="2026-12-17 23:00"[^>]*data-empty="true"/);
+
+    const weekBuckets = Array.from({ length: 7 }, (_, index) => ({
+      key: `2026-12-${String(14 + index).padStart(2, "0")}`,
+      tokens: (index + 1) * 100,
+      input: 0,
+      output: 0,
+      cached: 0,
+      requests: 1,
+      cost: null,
+    }));
+    const week = renderToStaticMarkup(
+      <OverviewTrend
+        locale="en"
+        snapshot={usageSnapshot({ period: "week", bucketKind: "day", buckets: weekBuckets })}
+      />,
+    );
+    expect(week).toContain('data-buckets="7"');
+    expect((week.match(/data-bucket=/g) || []).length).toBe(7);
+    expect(axisLabels(week)).toEqual(["12-14", "12-17", "12-20"]);
+  });
+
+  it("renders nothing before the snapshot has buckets so the slot never takes space", () => {
+    expect(renderToStaticMarkup(<OverviewTrend locale="en" snapshot={null} />)).toBe("");
+    expect(
+      renderToStaticMarkup(<OverviewTrend locale="en" snapshot={usageSnapshot({ buckets: [] })} />),
+    ).toBe("");
+  });
+
+  it("renders nothing when every bucket of a full grid carries no token", () => {
+    // The server zero-fills every bucket of the period, so a full bucket list
+    // cannot distinguish an empty period from a populated one; the total does.
+    const zero = usageSnapshot({
+      totals: { tokens: 0, input: 0, output: 0, cached: 0, requests: 0, cost: null },
+      buckets: Array.from({ length: 24 }, (_, hour) => ({
+        key: `2026-12-17 ${String(hour).padStart(2, "0")}:00`,
+        tokens: 0,
+        input: 0,
+        output: 0,
+        cached: 0,
+        requests: 0,
+        cost: null,
+      })),
+    });
+    expect(renderToStaticMarkup(<OverviewTrend locale="en" snapshot={zero} />)).toBe("");
+  });
+
+  it("keeps one bar per bucket for month and year grids and removes the gaps of a dense year", () => {
+    const month = renderToStaticMarkup(
+      <OverviewTrend
+        locale="en"
+        snapshot={usageSnapshot({
+          period: "month",
+          bucketKind: "day",
+          buckets: dailyBuckets(31, "2026-03-01"),
+        })}
+      />,
+    );
+    expect(month).toContain('data-buckets="31"');
+    expect((month.match(/data-bucket=/g) || []).length).toBe(31);
+    expect(month).not.toContain("qp-trend-dense");
+
+    const year = renderToStaticMarkup(
+      <OverviewTrend
+        locale="en"
+        snapshot={usageSnapshot({
+          period: "year",
+          bucketKind: "day",
+          buckets: dailyBuckets(365, "2026-01-01"),
+        })}
+      />,
+    );
+    expect(year).toContain('data-buckets="365"');
+    expect((year.match(/data-bucket=/g) || []).length).toBe(365);
+    // A year grid would need more gap pixels than the panel is wide, so the
+    // compact strip drops the gaps and clips nothing.
+    expect(year).toContain("qp-trend-dense");
+
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    expect(css).toMatch(/\.qp-trend-compact\s*\{[^}]*overflow:\s*hidden/);
+    expect(css).toMatch(/\.qp-trend-compact\s+\.qp-bar\s*\{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.qp-trend-compact\s+\.qp-bar-empty\s*\{[^}]*min-height:\s*0/);
+    expect(css).toMatch(/\.qp-trend-compact\.qp-trend-dense\s*\{[^}]*gap:\s*0/);
+  });
+
+  it("sits between the info row and the quota reminders", () => {
+    const html = render({
+      slots: {
+        cost: <span>cost</span>,
+        trend: <span data-testid="trend-slot">trend</span>,
+        reminders: <span data-testid="reminders-slot">reminder</span>,
+        ranking: <span data-testid="ranking-slot">ranking</span>,
+      },
+    });
+    const info = html.indexOf('data-testid="qp-overview-info"');
+    const trend = html.indexOf('data-testid="trend-slot"');
+    const reminders = html.indexOf('data-testid="reminders-slot"');
+    expect(info).toBeGreaterThan(-1);
+    expect(trend).toBeGreaterThan(info);
+    expect(reminders).toBeGreaterThan(trend);
   });
 });
 
@@ -336,5 +661,61 @@ describe("overview wiring guards", () => {
     expect(css).toMatch(/\.qp-failure-alert\s*\{[^}]*color:\s*var\(--qp-danger\)/);
     expect(css).toContain("--qp-warn: #b45309");
     expect(css).toContain("--qp-warn: #fbbf24");
+  });
+
+  it("right-aligns the hero cost column next to the token total", () => {
+    const css = read("src/panel/pages/quick-panel/quick-panel.css");
+    expect(css).toMatch(/\.qp-hero-cost\s*\{[^}]*align-items:\s*flex-end/);
+    expect(css).toMatch(/\.qp-hero-cost\s*\{[^}]*text-align:\s*right/);
+
+    const costCss = read("src/panel/pages/quick-panel/cost/cost.css");
+    expect(costCss).toMatch(/\.qp-cost-overview\s*\{[^}]*align-items:\s*flex-end/);
+  });
+
+  it("fills the trend slot from the usage snapshot the overview already requests", () => {
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    expect(page).toContain("OverviewTrend");
+    const slotsStart = page.indexOf("slots={{");
+    const usagePage = page.indexOf("<UsagePage");
+    expect(slotsStart).toBeGreaterThan(-1);
+    expect(usagePage).toBeGreaterThan(slotsStart);
+    const slots = page.slice(slotsStart, usagePage);
+    expect(slots).toMatch(/\btrend\b/);
+    // The slot reuses the per-source/period snapshot instead of a second request
+    expect(page).toContain("const trendSnapshot = topModelsState.snapshot;");
+    expect(slots).toContain("snapshot={trendSnapshot}");
+    // The availability decision lives in the trend component, not in the page
+    expect(slots).not.toContain("buckets.length");
+  });
+
+  it("draws the overview trend lower than the usage grid and labels its axis", () => {
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    expect(css).toMatch(/\.qp-trend-compact\s*\{[^}]*height:\s*60px/);
+    expect(css).toContain(".qp-trend-axis");
+  });
+
+  it("renders both trend grids through one bar strip and one exact formatter", () => {
+    const bars = read("src/panel/pages/quick-panel/usage/TrendBars.tsx");
+    const overview = read("src/panel/pages/quick-panel/usage/OverviewTrend.tsx");
+    const usage = read("src/panel/pages/quick-panel/usage/UsageView.tsx");
+    const formatter = read("src/panel/pages/quick-panel/format.ts");
+
+    expect(bars).toContain("export function TrendBars");
+    expect(bars).toContain('className={empty ? "qp-bar qp-bar-empty" : "qp-bar"}');
+    for (const source of [overview, usage]) {
+      expect(source).toContain("<TrendBars");
+      expect(source).not.toContain('"qp-bar qp-bar-empty"');
+    }
+
+    expect(formatter).toContain("export function formatExact");
+    for (const rel of [
+      "src/panel/pages/quick-panel/OverviewPage.tsx",
+      "src/panel/pages/quick-panel/usage/OverviewTrend.tsx",
+      "src/panel/pages/quick-panel/usage/UsageView.tsx",
+      "src/panel/pages/quick-panel/usage/TrendBars.tsx",
+    ]) {
+      expect(read(rel), rel).not.toMatch(/function formatExact/);
+    }
+    expect(formatExact(1234567)).toBe("1,234,567");
   });
 });

@@ -176,13 +176,20 @@ html.dark .qp-routing {
 .qp-routing-list {
   display: flex;
   flex-direction: column;
-  margin: 4px 0 0;
+  gap: 8px;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.qp-routing-list > li + li {
-  border-top: 1px solid var(--qp-border);
+/* Each recent request is its own card. The card border replaces the old list
+   divider so a collapsed row and an expanded attempt sequence never share an
+   edge, and the list gap keeps neighbouring cards visually apart. */
+.qp-routing-card {
+  padding: 9px 11px;
+  border: 1px solid var(--qp-border);
+  border-radius: 11px;
+  background: var(--qp-surface);
 }
 
 .qp-routing-row,
@@ -190,7 +197,7 @@ html.dark .qp-routing {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 2px;
+  padding: 0;
 }
 
 .qp-routing-summary-row {
@@ -241,7 +248,7 @@ html.dark .qp-routing {
 }
 
 .qp-routing-detail-slot {
-  margin: 4px 0 2px;
+  margin: 8px 0 0;
 }
 
 .qp-routing-empty {

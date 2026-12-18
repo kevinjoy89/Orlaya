@@ -123,19 +123,19 @@ pub struct QuickPanelWindowSpec {
 
 /// The frozen foundation geometry for the quick panel.
 ///
-/// The window is a transparent frame: the card keeps its 420x680 logical
-/// bounds while the window is [`placement::PANEL_SHADOW_MARGIN`] larger on every
-/// side so the page can draw the card shadow without it being clipped.
+/// The window is a transparent frame: the card keeps its 420 logical width, with
+/// a 620 initial height and the 680 cap, while the window is
+/// [`placement::PANEL_SHADOW_MARGIN`] larger on every side so the page can draw
+/// the card shadow without it being clipped.
 pub fn window_spec() -> QuickPanelWindowSpec {
-    let margin = placement::PANEL_SHADOW_MARGIN;
     QuickPanelWindowSpec {
         label: QUICK_PANEL_WINDOW,
         content_width: placement::PANEL_WIDTH,
-        content_height: 620.0,
+        content_height: placement::PANEL_DEFAULT_HEIGHT,
         max_content_height: placement::PANEL_MAX_HEIGHT,
         shadow_margin: placement::PANEL_SHADOW_MARGIN,
         width: placement::window_width(),
-        initial_height: 620.0 + 2.0 * margin,
+        initial_height: placement::window_initial_height(),
         max_height: placement::window_max_height(),
         resizable: false,
         decorations: false,
@@ -146,6 +146,34 @@ pub fn window_spec() -> QuickPanelWindowSpec {
         // The page owns the whole surface: it leaves the shadow inset empty and
         // paints the rounded, bordered card on top of it.
         transparent: true,
+    }
+}
+
+/// Platform switches for the transparent window surface.
+///
+/// The quick panel is an undecorated, fully transparent frame, which needs two
+/// native surface adjustments that differ per platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SurfaceFlags {
+    /// Windows: set `WS_EX_NOREDIRECTIONBITMAP`. Without it the window keeps an
+    /// opaque redirect surface until the webview paints, which shows up as a
+    /// white flash on show and a white border around the frame.
+    pub no_redirection_bitmap: bool,
+    /// macOS and Windows: keep the native window shadow. The page paints the
+    /// card shadow inside the transparent inset, so this stays off; the
+    /// windowing layer turns a native shadow on for every window by default and
+    /// it would draw a second shadow outside the inset.
+    pub native_shadow: bool,
+}
+
+/// Surface flags for the current target.
+///
+/// Only Windows keeps a redirect surface that needs skipping, and no platform
+/// should add a native shadow on top of the page-painted one.
+pub fn surface_flags() -> SurfaceFlags {
+    SurfaceFlags {
+        no_redirection_bitmap: cfg!(windows),
+        native_shadow: false,
     }
 }
 
@@ -224,7 +252,8 @@ pub(super) fn ensure_window(app: &AppHandle) -> tauri::Result<Option<tauri::Webv
         return Ok(None);
     };
     let spec = window_spec();
-    let built = WebviewWindowBuilder::new(app, spec.label, WebviewUrl::App("index.html".into()))
+    let flags = surface_flags();
+    let builder = WebviewWindowBuilder::new(app, spec.label, WebviewUrl::App("index.html".into()))
         .title("Orlaya")
         .inner_size(spec.width, spec.initial_height)
         .max_inner_size(spec.width, spec.max_height)
@@ -238,8 +267,16 @@ pub(super) fn ensure_window(app: &AppHandle) -> tauri::Result<Option<tauri::Webv
         .user_agent(&user_agent)
         .initialization_script(init_script(super::locale(app)))
         .on_navigation(quick_panel_navigation_policy(origin.clone()))
-        .on_new_window(deny_new_window())
-        .build()?;
+        .on_new_window(deny_new_window());
+    // Windows paints an opaque surface for a transparent window until the
+    // webview has a first frame, so the redirect bitmap has to be skipped there.
+    #[cfg(windows)]
+    let builder = builder.no_redirection_bitmap(flags.no_redirection_bitmap);
+    // The page owns the only shadow: it draws it inside the transparent inset,
+    // while a native window shadow would sit outside that inset and double it on
+    // macOS (Windows would add a 1px white border to an undecorated window).
+    let builder = builder.shadow(flags.native_shadow);
+    let built = builder.build()?;
     // Apply the work-area placement before the window can become visible.
     layout_window(app, &built);
 
@@ -1309,8 +1346,8 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
         // on every side, so compare the card rectangle, not the outer window.
         let window_width = size.width as f64 / scale;
         let window_height = size.height as f64 / scale;
-        let card_width = window_width - 2.0 * placement::PANEL_SHADOW_MARGIN;
-        let card_height = window_height - 2.0 * placement::PANEL_SHADOW_MARGIN;
+        let card_width = placement::content_extent(window_width);
+        let card_height = placement::content_extent(window_height);
         let fits = current_monitor
             .map(|m| {
                 let eps = 4.0;
@@ -1347,14 +1384,9 @@ pub(super) fn run_pin_selftest(app: &AppHandle) {
         // it shrinks the window back to its natural height.
         let work = current_monitor.map(|m| m.work_area).or_else(|| monitors.first().map(|m| m.work_area));
         let cap_card = work
-            .map(|w| {
-                (w.height as f64 / scale
-                    - 2.0 * placement::WORK_AREA_MARGIN
-                    - 2.0 * placement::PANEL_SHADOW_MARGIN)
-                    .min(placement::PANEL_MAX_HEIGHT)
-            })
+            .map(|w| placement::max_content_height(w.height as f64 / scale))
             .unwrap_or(placement::PANEL_MAX_HEIGHT);
-        let cap_logical = cap_card + 2.0 * placement::PANEL_SHADOW_MARGIN;
+        let cap_logical = placement::window_height_for_content(cap_card);
         let initial_height = window_height;
         set_probe("var main=document.querySelector('.qp-main');if(!main)return 'no-main';var d=document.createElement('div');d.id='__qp_selftest_tall';d.style.height='1200px';d.style.minHeight='1200px';d.style.flex='0 0 auto';main.appendChild(d);return 'added';");
         let tall_added = wait_probe("added", 1500);
@@ -1984,6 +2016,7 @@ mod tests {
         let spec = window_spec();
         assert_eq!(spec.label, "quick-panel");
         assert_eq!(spec.content_width, 420.0);
+        assert_eq!(spec.content_height, placement::PANEL_DEFAULT_HEIGHT);
         assert_eq!(spec.max_content_height, 680.0);
         assert_eq!(spec.shadow_margin, 24.0);
         assert!(spec.transparent, "the card shadow needs a transparent surface");
@@ -1995,6 +2028,81 @@ mod tests {
         assert!(!spec.resizable);
         assert!(!spec.decorations);
         assert!(!spec.visible_on_create);
+    }
+
+    /// The page paints the card shadow inside the transparent inset, so the
+    /// native window shadow has to stay off: the windowing layer enables one on
+    /// every window by default and it would double the card shadow outside the
+    /// inset. The builder call reads the flag, so asserting the flag and the
+    /// source call together keeps the surface configured.
+    #[test]
+    fn the_transparent_surface_switches_off_the_native_window_shadow() {
+        let flags = surface_flags();
+        assert!(
+            !flags.native_shadow,
+            "the page must paint the only card shadow"
+        );
+        let source = source_text(include_str!("quick_panel.rs"));
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let builder = code
+            .split("fn ensure_window")
+            .nth(1)
+            .expect("ensure_window must exist in quick_panel.rs");
+        assert!(
+            builder.contains(".shadow(flags.native_shadow)"),
+            "the window builder must apply the native shadow flag: {builder}"
+        );
+    }
+
+    /// Windows keeps an opaque redirect surface for a transparent window until
+    /// the webview paints its first frame, which flashes white. The flag is only
+    /// true on Windows and its builder call stays behind a Windows gate, so
+    /// every other target keeps its normal surface.
+    #[test]
+    fn windows_transparent_path_skips_the_redirection_bitmap() {
+        assert_eq!(
+            surface_flags().no_redirection_bitmap,
+            cfg!(windows),
+            "only Windows needs WS_EX_NOREDIRECTIONBITMAP"
+        );
+        let source = source_text(include_str!("quick_panel.rs"));
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let builder = code
+            .split("fn ensure_window")
+            .nth(1)
+            .expect("ensure_window must exist in quick_panel.rs");
+        let gate = builder
+            .find("#[cfg(windows)]")
+            .expect("the redirection bitmap call must stay Windows gated");
+        let call = builder
+            .find("no_redirection_bitmap(flags.no_redirection_bitmap)")
+            .expect("the Windows transparent path must skip the redirection bitmap");
+        assert!(
+            call > gate,
+            "the redirection bitmap call must follow its Windows gate"
+        );
+    }
+
+    /// The selftest reads the card cap and the window/card conversion from the
+    /// placement module. Restating the arithmetic here is what made the asserted
+    /// cap disagree with the runtime one.
+    #[test]
+    fn selftest_reads_the_shared_window_geometry() {
+        let source = source_text(include_str!("quick_panel.rs"));
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let start = code
+            .find("fn run_pin_selftest")
+            .expect("run_pin_selftest must exist in quick_panel.rs");
+        let rest = &code[start..];
+        let end = rest.find("\n}\n").unwrap_or(rest.len());
+        let body = &rest[..end];
+        assert!(body.contains("placement::max_content_height("));
+        assert!(body.contains("placement::window_height_for_content("));
+        assert!(body.contains("placement::content_extent("));
+        assert!(
+            !body.contains("2.0 * placement::PANEL_SHADOW_MARGIN"),
+            "the selftest must not repeat the window/card arithmetic"
+        );
     }
 
     #[test]

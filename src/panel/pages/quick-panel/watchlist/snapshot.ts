@@ -53,6 +53,11 @@ function normalizeEntry(raw: unknown): WatchSnapshotEntry | null {
     : "unknown";
   const providerLabel = typeof record.providerLabel === "string" ? record.providerLabel : "";
   const accountLabel = typeof record.accountLabel === "string" ? record.accountLabel : null;
+  const trimmedWindowName = typeof record.windowName === "string" ? record.windowName.trim() : "";
+  const windowResetAt =
+    typeof record.windowResetAt === "string" && Number.isFinite(Date.parse(record.windowResetAt))
+      ? record.windowResetAt
+      : null;
   return {
     id,
     enabled: record.enabled,
@@ -62,6 +67,8 @@ function normalizeEntry(raw: unknown): WatchSnapshotEntry | null {
     level,
     providerLabel,
     accountLabel,
+    windowName: trimmedWindowName || null,
+    windowResetAt,
   };
 }
 

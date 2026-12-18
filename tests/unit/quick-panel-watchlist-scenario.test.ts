@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   computeLowestRemaining,
   resolveWatchScope,
+  selectTightestWindow,
   toWatchlistItems,
   toggleStar,
   type WatchlistItem,
@@ -75,6 +76,7 @@ function reminderInputs(): ReminderInput[] {
     ...toWatchlistItems([item])[0],
     providerLabel: item.providerLabel,
     accountLabel: item.accountLabel,
+    ...selectTightestWindow(item.windows),
   }));
 }
 
@@ -116,6 +118,8 @@ describe("simulated projects scenario", () => {
     const reminders = buildOverviewReminders(reminderInputs(), []);
     expect(reminders.mode).toBe("reminders");
     expect(reminders.entries.map((entry) => entry.id)).toEqual(["tight"]);
+    expect(reminders.entries[0].windowName).toBe("Weekly");
+    expect(reminders.entries[0].windowResetAt).toBe(FUTURE);
     expect(reminders.lowest.percent).toBe(8);
   });
 

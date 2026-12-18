@@ -49,3 +49,4 @@
 - 窗口相关 Rust 单测断言透明与尺寸规格；壳层自检至少覆盖面板创建、定位、固定与改高不回归。
 - 全量门禁：`npx tsc --noEmit`、`npx eslint .`、Vitest 全量与回归门禁、`cargo test --locked`。
 - 视觉验收：macOS 实机截图上圆角与阴影可见，内容宽度与原型一致；Windows 至少在单元与构建层面确认透明路径不会破坏窗口创建。
+- 截图几何：`node tools/check-quick-panel-acceptance.mjs` 通过（7 张面板截图宽度 = 窗口宽 @2x，即 936），CI 已接这一步。

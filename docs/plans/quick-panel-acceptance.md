@@ -96,6 +96,7 @@ cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
 - 数据来源：临时 `DATA_DIR` 中写入合成的 `usageHistory`、`usageDaily`、`requestDetails`、`routingOutcomes` 与 `agent_usage_events`，使概览能展示大字号总量、参考成本、24 小时趋势与模型排行；数据不含真实账号、密钥或请求正文。
 - 已知边界：窗口透明与阴影目前只有浏览器形态截图与单元测试证据，尚未在真实 macOS 壳层实机核对；Windows 透明路径未实机验证。
 - 保留旧图：`panel-routing-list.png` 与 `panel-routing-trace-{light,dark}.png` 是路由请求卡片化（T20）之前、按 920 宽旧视口拍摄的历史证据，`settings-tray-{light,dark}.png` 是主窗口设置页的托盘分组而不是快捷面板窗口；两者都无法在 468 宽、内容驱动的面板几何下复现，因此保留并在此说明来源。
+- 复核：`node tools/check-quick-panel-acceptance.mjs` 从 Rust 的 `PANEL_WIDTH`/`PANEL_SHADOW_MARGIN` 与 CSS 的 `--qp-shadow-inset` 推出期望宽度，校验本目录的 7 张面板截图（旧图在允许名单内）；改窗口几何后这一步会点名需要重拍的图
 
 A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKWebView.URL()` 读取页面地址，wry 在窗口尚未挂上 URL 时对该值 `unwrap()`，崩溃发生在主线程并终止整个进程。现改为让页面自己回报 `location.href` 并给每次探测加超时，连续五次运行均通过。
 

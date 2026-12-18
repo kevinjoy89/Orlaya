@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { OverviewPage, type OverviewPageProps } from "@/panel/pages/quick-panel/OverviewPage";
 import { SelectMenuView } from "@/panel/pages/quick-panel/SelectMenu";
-import { CostSection } from "@/panel/pages/quick-panel/cost/CostSection";
+import { CostHints, CostSection } from "@/panel/pages/quick-panel/cost/CostSection";
 import type { UsageCostState } from "@/panel/pages/quick-panel/cost/costStore";
 import { parseTraySummary } from "@/panel/pages/quick-panel/overview";
 import type { UsageOverviewState } from "@/panel/pages/quick-panel/overviewStore";
@@ -360,6 +360,41 @@ describe("overview hero row", () => {
     for (const label of ["Input", "Output", "Cached"]) {
       expect(hero, label).not.toContain(label);
     }
+  });
+
+  it("keeps the exchange-rate dates and old-pricing hint below the hero row", () => {
+    const base = costState({
+      requests: 2,
+      reference: [{ amount: 12, currency: "USD" }],
+      channel: [],
+      legacyRequests: 1,
+    });
+    const withRates: UsageCostState = {
+      ...base,
+      summary: {
+        ...base.summary!,
+        rateDates: ["2026-12-01", "2026-12-02", "2026-12-17"],
+      },
+    };
+    const html = render({
+      slots: {
+        cost: <CostSection locale="en" variant="overview" state={withRates} />,
+        costHints: <CostHints locale="en" state={withRates} />,
+      },
+    });
+    const hero = heroRow(html);
+
+    // The headline row holds only the two figures; the caveat list lives below
+    expect(hero).not.toContain("Exchange rate date");
+    expect(hero).not.toContain("2026-12-01");
+    expect(hero).not.toContain("Recorded before reference pricing");
+    expect(html).toContain('data-slot="cost-hints"');
+    expect(html).toContain("Exchange rate date");
+    expect(html).toContain("2026-12-17");
+    expect(html).toContain("Recorded before reference pricing");
+    expect(html.indexOf('data-slot="cost-hints"')).toBeGreaterThan(
+      html.indexOf('class="qp-hero-row"'),
+    );
   });
 });
 

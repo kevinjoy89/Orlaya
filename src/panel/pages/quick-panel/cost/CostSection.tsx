@@ -36,6 +36,61 @@ function stateLabel(
   return costText(locale, kind === "reference" ? "noReferencePrice" : "cannotEstimate");
 }
 
+/** The caveat lines shown next to the cost figures */
+function costHints(
+  locale: QuickPanelLocale,
+  metrics: ReturnType<typeof buildQuickPanelCostMetrics>,
+): string[] {
+  const t = (key: Parameters<typeof costText>[1]) => costText(locale, key);
+  const foreignCurrency = [...metrics.reference, ...metrics.channel].some(
+    (money) => money.currency !== null && money.currency !== metrics.currency,
+  );
+  return [
+    foreignCurrency ? t("originalCurrencyHint") : null,
+    metrics.legacyRequests > 0 ? t("legacyHint") : null,
+  ].filter((text): text is string => text !== null);
+}
+
+export interface CostHintsProps {
+  locale: QuickPanelLocale;
+  state: UsageCostState;
+}
+
+/**
+ * Cost caveats and exchange-rate dates rendered below the overview hero row.
+ *
+ * The hero row in the overview holds just the token total and the reference
+ * cost, matching the prototype. The caveat list grows with the period (one
+ * exchange-rate date per day), so keeping it inside the right column made the
+ * row stretch and pushed the headline out of place. The usage page keeps its
+ * inline hints inside CostSection.
+ *
+ * @param props Active locale and the cost store state
+ * @return The caveat block, or null when there is nothing to show
+ */
+export function CostHints({ locale, state }: CostHintsProps) {
+  const t = (key: Parameters<typeof costText>[1]) => costText(locale, key);
+  const metrics = buildQuickPanelCostMetrics(state.summary);
+  const loading = state.status === "loading" && !state.summary;
+  const failed = state.status === "error" && !state.summary;
+  if (loading || failed || metrics.totalRequests === 0) return null;
+
+  const hints = costHints(locale, metrics);
+  const dates = metrics.exchangeDates;
+  if (hints.length === 0 && dates.length === 0) return null;
+
+  return (
+    <div className="qp-cost-hints" data-testid="qp-cost-hints">
+      {hints.length > 0 ? <p className="qp-cost-hint">{hints.join(" · ")}</p> : null}
+      {dates.length > 0 ? (
+        <p className="qp-cost-hint" data-testid="qp-cost-rate-date">
+          {`${t("exchangeRateDate")} ${dates.join(", ")}`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Render the reference and channel cost figures of one selection.
  *
@@ -82,13 +137,7 @@ export function CostSection({ locale, variant, state }: CostSectionProps) {
     metrics.channelState === "known"
       ? displayAmounts(metrics.channel, t("cannotEstimate"))
       : stateLabel(locale, metrics.channelState, "channel");
-  const foreignCurrency = [...metrics.reference, ...metrics.channel].some(
-    (money) => money.currency !== null && money.currency !== metrics.currency,
-  );
-  const hints = [
-    foreignCurrency ? t("originalCurrencyHint") : null,
-    metrics.legacyRequests > 0 ? t("legacyHint") : null,
-  ].filter(Boolean);
+  const hints = costHints(locale, metrics);
 
   return (
     <section className={`qp-cost qp-cost-${variant}`} data-testid="qp-cost" data-state={dataState}>
@@ -126,11 +175,11 @@ export function CostSection({ locale, variant, state }: CostSectionProps) {
         </div>
       ) : null}
 
-      {hints.length > 0 ? (
+      {variant === "usage" && hints.length > 0 ? (
         <p className="qp-cost-hint">{hints.join(" · ")}</p>
       ) : null}
 
-      {metrics.exchangeDates.length > 0 ? (
+      {variant === "usage" && metrics.exchangeDates.length > 0 ? (
         <p className="qp-cost-hint" data-testid="qp-cost-rate-date">
           {`${t("exchangeRateDate")} ${metrics.exchangeDates.join(", ")}`}
         </p>

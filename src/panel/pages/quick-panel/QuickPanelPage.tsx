@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
-import { CostSection } from "./cost/CostSection";
+import { CostHints, CostSection } from "./cost/CostSection";
 import { UsageCostPanel } from "./cost/UsageCostPanel";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
@@ -338,6 +338,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             cost: (
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
+            costHints: <CostHints locale={locale} state={cost.state} />,
             trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
             reminders: (
               <QuotaReminders

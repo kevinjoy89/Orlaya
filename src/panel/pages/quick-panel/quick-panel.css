@@ -667,6 +667,16 @@ html.dark .fill-\[\#3b8d6f\] {
   display: none;
 }
 
+.qp-overview-cost-hints {
+  margin-top: 2px;
+}
+
+.qp-cost-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 /* Session pin, native header dragging and natural-height measurement. */
 .qp-header-pinned {
   cursor: move;

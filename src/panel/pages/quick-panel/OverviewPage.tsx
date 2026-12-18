@@ -34,6 +34,8 @@ const SOURCE_KEYS: Record<OverviewSource, QuickPanelStringKey> = {
 /** Slot anchors the page owner fills with the cost, trend, reminder and ranking sections */
 export interface OverviewSlots {
   cost?: ReactNode;
+  /** Cost caveats and exchange-rate dates, rendered below the hero row */
+  costHints?: ReactNode;
   trend?: ReactNode;
   /** Quota reminders, rendered below the trend and above the ranking */
   reminders?: ReactNode;
@@ -169,6 +171,14 @@ export function OverviewPage({
               </div>
             ) : null}
           </div>
+
+          {/* Caveats for the cost figure live below the hero row: the ex-rate
+              date list grows with the period and would stretch the row */}
+          {slots?.costHints ? (
+            <div className="qp-overview-slot qp-overview-cost-hints" data-slot="cost-hints">
+              {slots.costHints}
+            </div>
+          ) : null}
 
           <div className="qp-info" data-testid="qp-overview-info">
             <span>

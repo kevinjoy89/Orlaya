@@ -3,7 +3,7 @@
 // The gateway already returns fixed buckets (24 local hour buckets for the day
 // period, one bucket per local day otherwise) with gaps and future slots zero
 // filled, so this module only maps buckets to bar geometry and labels.
-import type { UsageBucket, UsageMetric } from "./usageModel";
+import type { QuickPanelUsageSnapshot, UsageBucket, UsageMetric } from "./usageModel";
 
 export interface UsageTrendBar {
   key: string;
@@ -55,4 +55,20 @@ export function buildTrendBars(buckets: UsageBucket[], metric: UsageMetric): Usa
       ratio: value === null || max <= 0 ? 0 : value / max,
     };
   });
+}
+
+/**
+ * Whether a usage snapshot carries a trend worth drawing.
+ *
+ * The server zero-fills every bucket of the selected period, so the bucket
+ * count cannot tell an empty period from a populated one. The token total is
+ * the signal, and a missing snapshot is the loading state.
+ *
+ * @param snapshot Snapshot of the current source and period, or null
+ * @return True when the snapshot holds at least one token across its buckets
+ */
+export function hasTrendData(
+  snapshot: QuickPanelUsageSnapshot | null | undefined,
+): snapshot is QuickPanelUsageSnapshot {
+  return Boolean(snapshot && snapshot.buckets.length > 0 && snapshot.totals.tokens > 0);
 }

@@ -25,8 +25,13 @@
 //   panel-routing-{light,dark}.png   panel-quota-light.png
 //
 // The quota page has no provider or local-agent source in a browser-form
-// library, so it is captured in its empty state only.
-import { writeFile } from "node:fs/promises";
+// library, so it is captured in its empty state only. Passing
+// --quota-fixture <json> answers the quota endpoints with a synthetic fixture
+// instead (connections plus per-connection quota rows), and opens the quota tab
+// first so its watch snapshot feeds the overview reminder block. The fixture
+// shape is { connections: [...], quotaData: { [id]: { quotas: [...], noteType,
+// cachedAt, isCachedSnapshot } } }.
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -40,6 +45,7 @@ const CDP = option("cdp", "http://127.0.0.1:9229");
 const OUT = option("out", "docs/plans/quick-panel-acceptance");
 const PASSWORD = option("password", process.env.ORLAYA_CAPTURE_PASSWORD);
 const LOCALE = option("locale", "zh-CN");
+const QUOTA_FIXTURE = option("quota-fixture", "");
 const WINDOW_WIDTH = 468;
 // The shell sizes the native window from the page's own content measurement:
 // window height = card content height + 2 * shadow inset, capped at 728.
@@ -52,6 +58,10 @@ const BACKGROUNDS = {
   dark: { r: 16, g: 25, b: 24, a: 1 },
 };
 const TABS = ["overview", "usage", "routing", "quota"];
+const quotaFixture = QUOTA_FIXTURE ? JSON.parse(await readFile(QUOTA_FIXTURE, "utf8")) : null;
+const TAB_ORDER = quotaFixture
+  ? ["quota", ...TABS.filter((tab) => tab !== "quota")]
+  : TABS;
 
 if (!PASSWORD) {
   console.error("Missing --password (or ORLAYA_CAPTURE_PASSWORD)");
@@ -59,6 +69,7 @@ if (!PASSWORD) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let eventHandler = null;
 
 async function openTarget() {
   const targets = await (await fetch(`${CDP}/json/list`)).json();
@@ -74,7 +85,10 @@ async function openTarget() {
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     const waiting = message.id && pending.get(message.id);
-    if (!waiting) return;
+    if (!waiting) {
+      if (message.method && eventHandler) eventHandler(message);
+      return;
+    }
     pending.delete(message.id);
     if (message.error) waiting.reject(new Error(`${message.error.message} (${message.error.code})`));
     else waiting.resolve(message.result);
@@ -132,6 +146,52 @@ async function shot(name) {
   console.log(`wrote ${name}.png`);
 }
 
+async function fulfillJson(requestId, body) {
+  await send("Fetch.fulfillRequest", {
+    requestId,
+    responseCode: 200,
+    responseHeaders: [{ name: "Content-Type", value: "application/json; charset=utf-8" }],
+    body: Buffer.from(JSON.stringify(body)).toString("base64"),
+  });
+}
+
+async function handleQuotaRequest(requestId, request) {
+  if (request.method !== "GET") {
+    await send("Fetch.continueRequest", { requestId });
+    return;
+  }
+  const url = new URL(request.url);
+  if (url.searchParams.has("preferences")) {
+    await send("Fetch.continueRequest", { requestId });
+    return;
+  }
+  const connectionId = url.searchParams.get("connectionId");
+  if (connectionId) {
+    const data = quotaFixture.quotaData?.[connectionId];
+    if (!data) {
+      await send("Fetch.continueRequest", { requestId });
+      return;
+    }
+    await fulfillJson(requestId, data);
+    return;
+  }
+  await fulfillJson(requestId, { connections: quotaFixture.connections ?? [] });
+}
+
+if (quotaFixture) {
+  await send("Fetch.enable", {
+    patterns: [{ urlPattern: "*api/quick-panel/quota*", requestStage: "Request" }],
+  });
+  eventHandler = (message) => {
+    if (message.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = message.params;
+    handleQuotaRequest(requestId, request).catch((error) => {
+      console.error("quota fixture intercept failed:", error);
+      void send("Fetch.continueRequest", { requestId }).catch(() => {});
+    });
+  };
+}
+
 await send("Page.enable");
 await send("Network.enable");
 // The desktop shell stamps this header on its requests; the connection gate
@@ -170,7 +230,7 @@ async function prepare(theme) {
 }
 
 async function captureTheme(theme) {
-  for (const tab of TABS) {
+  for (const tab of TAB_ORDER) {
     await applyViewport(MAX_WINDOW_HEIGHT);
     const clicked = await evaluate(
       `(() => { const el = document.querySelector('#qp-tab-${tab}'); if (!el) return false; el.click(); return true; })()`,
@@ -181,6 +241,9 @@ async function captureTheme(theme) {
       // Wait out the transient loading notice of the empty quota source
       await waitFor(`!document.querySelector('.qp-quota-loading')`, 10000).catch(() => {});
       await sleep(500);
+      if (quotaFixture) {
+        await waitFor(`!!document.querySelector('[data-testid="qp-quota-watchlist"]')`, 10000);
+      }
     }
     const state = await evaluate(
       `(() => { const el = document.querySelector('.quick-panel'); return el ? el.getAttribute('data-active-tab') : ''; })()`,

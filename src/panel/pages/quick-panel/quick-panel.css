@@ -56,7 +56,7 @@ html.dark body.qp-body {
   background: var(--qp-surface);
   color: var(--qp-text);
   border: 1px solid var(--qp-border);
-  border-radius: 14px;
+  border-radius: 18px;
   /* Fades out inside the window inset: 4 + 20 = 24px below the card and 20px
      to the sides, which is exactly the room the shell leaves. */
   box-shadow:

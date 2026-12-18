@@ -2,6 +2,8 @@
 
 本文件记录快捷面板（托盘/菜单栏呼出的受限窗口）的跨平台集成验收结果：验收矩阵、性能实测、实机覆盖范围、安全回归与已知限制。验收在集成分支上执行，环境为 macOS（Apple Silicon），使用 debug 构建的真实二进制与真实网关 sidecar。
 
+> 变更注记：面板不再支持固定与拖动，始终停靠托盘图标所在显示器；A7/A8 的场景名与通过项数已按移除后的范围更新。
+
 复跑方式：先 `npm --prefix desktop-tauri run gateway:build` 生成负载，再把二进制与 `orlaya-node` 放进非软链目录（`/tmp` 是符号链接，Tauri 会拒绝启动 sidecar），然后逐场景执行。
 
 ```bash
@@ -16,8 +18,8 @@ node desktop-tauri/scripts/verify-shell.mjs --bin <非软链目录>/Orlaya --sce
 | --- | --- | --- | --- |
 | T01 托盘点击 | 单击即时、双击撤销、快速连击抑制、菜单重建后仍生效 | 通过 | `verify-shell --scenario A5`（passed=5）、`shell::tray_click` 的单元测试 |
 | T02 基础窗口 | 按需创建、复用不重建、失焦收起、Esc 分层、登录过期与离线降级、外部导航拒绝、最小 ACL | 通过 | `verify-shell --scenario A6`（passed=12）、`tests/unit/quick-panel-*` |
-| T03 定位与固定 | 图标所在显示器、工作区几何、固定后拖动/改高、离屏恢复 | 部分通过：macOS 通过，Windows 未实机 | `verify-shell --scenario A7`（passed=12） |
-| T04 设置分组 | 「菜单栏与托盘」位于用量之下、未固定收起/固定保留、关闭返回主窗口、主窗口隐藏时直达 tray、旧配置升级、三语 | 通过 | `verify-shell --scenario A8`（passed=4，含隐藏主窗口路径）、`tests/unit/tray-settings-*`、`shell-settings-i18n` |
+| T03 定位与高度 | 图标所在显示器、工作区几何、内容高度自适应、离屏恢复 | 部分通过：macOS 通过，Windows 未实机 | `verify-shell --scenario A7`（passed=4） |
+| T04 设置分组 | 「菜单栏与托盘」位于用量之下、面板收起、关闭返回主窗口、主窗口隐藏时直达 tray、旧配置升级、三语 | 通过 | `verify-shell --scenario A8`（passed=3，含隐藏主窗口路径）、`tests/unit/tray-settings-*`、`shell-settings-i18n` |
 | T05 全局快捷键 | 默认不绑定、可绑定/改绑/解绑、重启恢复、冲突回滚保留旧绑定、与托盘共用 toggle | 部分通过：注册与触发通过，物理按键与真实冲突未自动验证 | `verify-shell --scenario A10`（passed=8） |
 | T06 双数据源概览 | 双源互斥不叠加、切换不写回、总 Token=输入+输出、失败数、缓存命中率、加载/错误/空态 | 通过 | `tests/unit/quick-panel-overview-*`、`usage-tray-summary`、`agent-usage-tray-summary` |
 | T07 成本与计价 | 参考成本、渠道成本与折扣、可比较数、缺价不当 0、缺汇率保留原币、显示币种 | 通过 | `tests/unit/quick-panel-cost-*`、`usage-costs`、`usage-cost-display`、`usage-exchange-rates` |
@@ -84,9 +86,9 @@ cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
 | 系统通知投递 | 通过（自检用 recording transport 避免打扰本机通知中心；真实授权状态另经 `UNUserNotificationCenter` 读取） | 未验证 | 未验证 |
 | 手动关闭系统通知后的回归 | **未验证**：自动化只能读取授权状态，无法替用户改动系统设置 | — | — |
 
-全部壳层场景在真实二进制与真实网关上逐场景通过：A1 更新对话框、A2 打开更新设置、A3 退出、A4 仅信号退出、A5 托盘点击、A6 面板生命周期、A7 定位与固定、A8 设置直达、A9 菜单栏指标、A10 全局快捷键、A11 异常通知。每个场景收尾都断言壳退出、`orlaya-node` 消失、端口释放与 `.gateway.pid` 清理。
+全部壳层场景在真实二进制与真实网关上逐场景通过：A1 更新对话框、A2 打开更新设置、A3 退出、A4 仅信号退出、A5 托盘点击、A6 面板生命周期、A7 定位与高度、A8 设置直达、A9 菜单栏指标、A10 全局快捷键、A11 异常通知。每个场景收尾都断言壳退出、`orlaya-node` 消失、端口释放与 `.gateway.pid` 清理。
 
-界面渲染证据在 `docs/plans/quick-panel-acceptance/`：概览、用量、额度、路由、路由尝试序列与设置托盘分组共十二张，覆盖浅色与深色。这些截图取自浏览器形态、数据写入临时 `DATA_DIR` 的模拟库里，只证明界面渲染、信息层级与两套主题的对比度，**不作为真实数据或壳内行为的证据**；设置弹窗的托盘分组在浏览器里只能读到「正在读取壳层设置」，与「未做壳内外观核对」的结论一致。截图尺寸、拍摄来源与保留的旧图见下节。
+界面渲染证据在 `docs/plans/quick-panel-acceptance/`：概览、用量、额度、路由、路由尝试序列与设置托盘分组共十二张，覆盖浅色与深色。这些截图拍摄于图钉移除前，界面仍含图钉按钮，仅用于布局与主题对照；截图取自浏览器形态、数据写入临时 `DATA_DIR` 的模拟库里，只证明界面渲染、信息层级与两套主题的对比度，**不作为真实数据或壳内行为的证据**；设置弹窗的托盘分组在浏览器里只能读到「正在读取壳层设置」，与「未做壳内外观核对」的结论一致。截图尺寸、拍摄来源与保留的旧图见下节。
 
 ### 截图尺寸与来源
 
@@ -115,7 +117,7 @@ A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKW
 
 | 检查项 | 结论 | 证据 |
 | --- | --- | --- |
-| 快捷面板 ACL 封闭 | 面板只拿到 11 条窄命令（面板生命周期、固定/拖动/改高、托盘默认值、本地额度快照、三条通知命令），`shell_get_settings`/`set_settings`/更新器/测速/右键菜单一律拒绝 | `shell::quick_panel` 的 capability 单测；A6 的 `minimal-acl-blocks-main-commands` |
+| 快捷面板 ACL 封闭 | 面板只拿到 8 条窄命令（面板生命周期、内容高度、托盘默认值、本地额度快照、三条通知命令），`shell_get_settings`/`set_settings`/更新器/测速/右键菜单一律拒绝 | `shell::quick_panel` 的 capability 单测；A6 的 `minimal-acl-blocks-main-commands` |
 | 主窗口未扩权 | 主窗口 capability 不含任何 `allow-quick-panel` 前缀命令 | 同上 |
 | 未授权访问 | `/api/quick-panel/*` 在未登录时返回 401，面板显示锁定态而非空数据 | A6 的 `signed-out-panel-reports-locked`、`quick-panel-routing-routes` |
 | 账户脱敏 | 面板与通知文案不含账户名、凭据、请求/响应正文或原始错误；脱敏账户按「前几位 + 尾号」展示 | `quick-panel-routing-trace`（断言 `TOP_SECRET` 不入 trace）、`accountMask`、A11 的脱敏断言 |

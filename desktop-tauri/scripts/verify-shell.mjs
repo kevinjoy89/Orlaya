@@ -15,8 +15,8 @@
  *   A4 signal-only            不发接缝，直接 SIGTERM → 断言信号回收（接缝之外的基线）
  *   A5 tray-click             drives the tray click selftest → asserts observed visibility after single / double / rapid / menu rebuild
  *   A6 quick-panel           drives the restricted panel selftest → lifecycle, main hand-off, login expiry, offline, navigation and ACL checks
- *   A7 quick-panel-pin       drives placement, content height, pin, drag, redock and offscreen recovery checks
- *   A8 quick-panel-settings  drives the panel settings entry → unpinned collapse, pinned hold, hidden main window reopens, section=tray
+ *   A7 quick-panel-placement drives placement, content height and offscreen recovery checks
+ *   A8 quick-panel-settings  drives the panel settings entry → collapse, hidden main window reopens, section=tray
  *   A9 tray-metric           drives the menu bar metric → icon clears, each metric keeps its own shape
  *   A10 quick-panel-shortcut drives the global shortcut → real registration, shared toggle path, rebind, unbind, conflict rollback
  *   A11 quick-panel-notify   drives the anomaly notifications → default off, denied permission, repeat suppression, escalation and recovery
@@ -242,33 +242,24 @@ const SCENARIOS = [
     ],
   },
   {
-    id: "A7", selftest: "quick-panel-pin", sigterm: true,
-    title: "quick-panel-pin: work-area placement, content height, pin, drag, escape/tray collapse, redock and offscreen recovery",
+    id: "A7", selftest: "quick-panel-placement", sigterm: true,
+    title: "quick-panel-placement: work-area placement, content height and offscreen recovery",
     expect: [
-      "[selftest][quick-panel-pin] PASS pin-control-renders-in-real-panel",
-      "[selftest][quick-panel-pin] PASS geometry-matches-work-area",
-      "[selftest][quick-panel-pin] PASS content-height-adapts-and-caps",
-      "[selftest][quick-panel-pin] PASS pin-button-pins-panel-above-others",
-      "[selftest][quick-panel-pin] PASS pinned-focus-loss-keeps-panel-visible",
-      "[selftest][quick-panel-pin] PASS pinned-drag-position-survives-hide-show",
-      "[selftest][quick-panel-pin] PASS escape-still-collapses-pinned",
-      "[selftest][quick-panel-pin] PASS tray-toggle-still-collapses-pinned",
-      "[selftest][quick-panel-pin] PASS unpin-redocks-and-drops-topmost",
-      "[selftest][quick-panel-pin] PASS unpinned-focus-loss-hides-panel",
-      "[selftest][quick-panel-pin] PASS offscreen-window-restored-to-a-work-area",
-      "[selftest][quick-panel-pin] PASS real-monitor-work-area-placement-fits",
-      "[selftest][quick-panel-pin] DONE passed=12 failed=0",
+      "[selftest][quick-panel-placement] PASS geometry-matches-work-area",
+      "[selftest][quick-panel-placement] PASS content-height-adapts-and-caps",
+      "[selftest][quick-panel-placement] PASS offscreen-window-restored-to-a-work-area",
+      "[selftest][quick-panel-placement] PASS real-monitor-work-area-placement-fits",
+      "[selftest][quick-panel-placement] DONE passed=4 failed=0",
     ],
   },
   {
     id: "A8", selftest: "quick-panel-settings", sigterm: true,
-    title: "quick-panel-settings: the panel settings entry collapses an unpinned panel, keeps a pinned one and lands the main window on section=tray",
+    title: "quick-panel-settings: the panel settings entry collapses the panel and lands the main window on section=tray",
     expect: [
       "[selftest][quick-panel-settings] PASS settings-entry-is-reachable",
-      "[selftest][quick-panel-settings] PASS unpinned-settings-entry-collapses-panel",
-      "[selftest][quick-panel-settings] PASS pinned-settings-entry-keeps-panel",
+      "[selftest][quick-panel-settings] PASS settings-entry-collapses-panel",
       "[selftest][quick-panel-settings] PASS hidden-main-window-lands-on-the-tray-section",
-      "[selftest][quick-panel-settings] DONE passed=4 failed=0",
+      "[selftest][quick-panel-settings] DONE passed=3 failed=0",
     ],
   },
   {

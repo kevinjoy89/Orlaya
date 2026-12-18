@@ -384,7 +384,7 @@ fn visible_enough(monitor: &MonitorArea, current: &Rect) -> bool {
     width >= needed_width && height >= needed_height
 }
 
-/// Restore a detached window that no longer sits on any current work area.
+/// Restore a window that no longer sits on any current work area
 pub fn ensure_visible(
     monitors: &[MonitorArea],
     current: PanelPlacement,
@@ -432,35 +432,6 @@ pub fn ensure_visible(
         monitor,
         (current_rect.x - bounds.x) / scale,
         (current_rect.y - bounds.y) / scale,
-        width,
-        height,
-    ))
-}
-
-/// Keep a pinned, dragged window at its chosen position while clamping it into
-/// the work area of the monitor under that position (or the nearest monitor
-/// when its monitor disappeared).
-pub fn place_detached(
-    monitors: &[MonitorArea],
-    position: (i32, i32),
-    desired_height_logical: f64,
-) -> Option<PanelPlacement> {
-    if monitors.is_empty() {
-        return None;
-    }
-    let anchor = Point {
-        x: position.0 as f64,
-        y: position.1 as f64,
-    };
-    let monitor = &monitors[monitor_for_point(monitors, Some(anchor))];
-    let scale = monitor.scale_factor.max(0.1);
-    let bounds = monitor.bounds;
-    let (_, _, work_width, work_height) = work_frame(monitor);
-    let (width, height) = window_size(work_width, work_height, desired_height_logical);
-    Some(place_window(
-        monitor,
-        (position.0 as f64 - bounds.x) / scale,
-        (position.1 as f64 - bounds.y) / scale,
         width,
         height,
     ))
@@ -832,54 +803,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn detached_placement_keeps_the_position_inside_the_same_monitor_work_area() {
-        let primary = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1040.0), 1.0);
-        let secondary = monitor(
-            (1920.0, 0.0, 2560.0, 1440.0),
-            (1920.0, 0.0, 2560.0, 1360.0),
-            1.5,
-        );
-        let monitors = vec![primary, secondary];
-        assert_eq!(
-            place_detached(&monitors, (3838, 800), 300.0),
-            Some(window_rect(3778, 800, 1.5, 300))
-        );
-        assert_eq!(
-            place_detached(&monitors, (1900, 1038), 300.0),
-            Some(window_rect(1452, 692, 1.0, 300))
-        );
-    }
-
-    #[test]
-    fn a_dragged_window_that_already_fits_keeps_its_exact_position() {
-        let primary = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1040.0), 1.0);
-        let monitors = vec![primary];
-        let recorded = (700, 300);
-        let placed = place_detached(&monitors, recorded, 420.0).expect("primary monitor");
-        assert_eq!((placed.x, placed.y), recorded, "layout must not drift the dragged window");
-        let card = card_rect(placed, 1.0);
-        assert_eq!(card.width, 420.0);
-        assert_eq!(card.height, 420.0);
-    }
-
-    #[test]
-    fn detached_placement_recovers_from_a_disconnected_monitor() {
-        let primary = monitor((0.0, 0.0, 1920.0, 1080.0), (0.0, 0.0, 1920.0, 1040.0), 1.0);
-        let secondary = monitor(
-            (1920.0, 0.0, 2560.0, 1440.0),
-            (1920.0, 0.0, 2560.0, 1360.0),
-            1.5,
-        );
-        let monitors = vec![primary, secondary];
-        assert_eq!(
-            place_detached(&monitors, (6000, 100), 360.0),
-            Some(window_rect(3778, 100, 1.5, 360))
-        );
-        assert_eq!(
-            place_detached(&monitors, (-5000, 100), 300.0),
-            Some(window_rect(0, 100, 1.0, 300))
-        );
-        assert_eq!(place_detached(&[], (0, 0), 300.0), None);
-    }
 }

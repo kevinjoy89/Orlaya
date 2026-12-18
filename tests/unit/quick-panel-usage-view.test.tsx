@@ -213,6 +213,16 @@ describe("usage view", () => {
     expect(html).toContain("20.0%");
   });
 
+  it("splits the hero total into digits and a separate unit element", () => {
+    const big = snapshot({
+      totals: { tokens: 9090000, input: 9000000, output: 90000, cached: 0, requests: 3, cost: null },
+    });
+    const html = renderView({ state: { ...viewProps().state, snapshot: big } });
+    expect(html).toContain(
+      '<div class="qp-hero" title="9,090,000">9.09<span class="qp-hero-unit">M</span></div>',
+    );
+  });
+
   it("offers the metrics and hides unavailable dimensions", () => {
     const html = renderView();
     for (const label of ["Token", "Reference cost", "Requests"]) expect(html).toContain(label);

@@ -569,6 +569,11 @@ html.dark .fill-\[\#3b8d6f\] {
   font-variant-numeric: tabular-nums;
 }
 
+.qp-hero-unit {
+  font-size: 22px;
+  letter-spacing: 0;
+}
+
 .qp-hero-label {
   margin-top: 1px;
   font-size: 12px;

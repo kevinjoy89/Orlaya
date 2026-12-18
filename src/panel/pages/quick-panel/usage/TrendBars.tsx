@@ -20,7 +20,7 @@ export interface TrendBarsProps {
  *
  * A null or zero bucket stays at zero height instead of drawing a baseline
  * bar, and an unpriced bucket keeps an unknown tip. The usage grid keeps its
- * native title; the compact overview grid uses a styled tip and an aria-label.
+ * native title; the compact overview grid uses a styled tip and an aria-label
  *
  * @param props Bars in chronological order, label and tooltip modes and the current bucket
  * @return The bar strip markup

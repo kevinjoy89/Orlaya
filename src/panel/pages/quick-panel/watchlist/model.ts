@@ -54,10 +54,10 @@ export interface TightestWindow {
 }
 
 /**
- * Select the window that decides the project's lowest known remaining percentage.
+ * Select the window that decides the project's lowest known remaining percentage
  *
  * Windows without a comparable percentage never win, and ties keep the first
- * window in display order.
+ * window in display order
  *
  * @param windows Quota windows in display order
  * @return The winning window's name and reset time, with invalid values as null

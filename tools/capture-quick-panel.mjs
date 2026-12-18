@@ -30,7 +30,7 @@
 // instead (connections plus per-connection quota rows), and opens the quota tab
 // first so its watch snapshot feeds the overview reminder block. The fixture
 // shape is { connections: [...], quotaData: { [id]: { quotas: [...], noteType,
-// cachedAt, isCachedSnapshot } } }.
+// cachedAt, isCachedSnapshot } } }
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 

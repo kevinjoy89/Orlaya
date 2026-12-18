@@ -32,10 +32,10 @@ function pad2(value: number): string {
 }
 
 /**
- * Key of the bucket that contains the given instant.
+ * Key of the bucket that contains the given instant
  *
  * Hour grids use hourly keys in local time and every other grid uses local
- * day keys, matching the labels the gateway builds its buckets from.
+ * day keys, matching the labels the gateway builds its buckets from
  *
  * @param bucketKind Grid granularity of the snapshot
  * @param now Timestamp in milliseconds since the epoch

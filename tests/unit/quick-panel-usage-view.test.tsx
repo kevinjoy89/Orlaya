@@ -248,7 +248,7 @@ describe("usage view", () => {
     expect(html).toContain('data-bucket="2026-12-17 00:00"');
     expect(html).toContain('data-bucket="2026-12-17 08:00"');
     expect(html).toMatch(/data-bucket="2026-12-17 00:00"[^>]*data-empty="true"/);
-    // The usage page keeps its in-bar labels and native title tooltip.
+    // The usage page keeps its in-bar labels and native title tooltip
     expect(html).toMatch(/data-bucket="2026-12-17 08:00"[^>]*title="08:00 · 100"/);
     expect(html).toContain('<span class="qp-bar-label">08:00</span>');
     expect(html).not.toContain("qp-bar-current");

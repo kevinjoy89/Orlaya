@@ -39,7 +39,7 @@ export interface QuotaRemindersViewProps extends QuotaRemindersProps {
 type Translate = (key: WatchlistStringKey) => string;
 
 /**
- * Schedule one callback per minute so mounted countdowns keep counting down.
+ * Schedule one callback per minute so mounted countdowns keep counting down
  *
  * @param onTick Callback invoked on every tick
  * @return Cleanup that cancels the scheduled ticks
@@ -152,7 +152,7 @@ export function QuotaRemindersView({
 }
 
 /**
- * Quota reminder block that refreshes its countdowns every minute while mounted.
+ * Quota reminder block that refreshes its countdowns every minute while mounted
  *
  * @param props Locale, projects, stars, an optional fixed clock and the quota page handoff
  * @return The reminder markup, or an empty render when there is no data

@@ -8,6 +8,20 @@ When several agents build tickets at once, the expensive failures are not merge 
 
 This matters because `git add -A` stages whatever is on disk, including changes another agent made minutes ago. In a sixteen-ticket build a parent agent committed its own timing change with `git add -A` while a child was mid-edit in the same worktree, and the child's test fixture fix rode along in the commit. The commit's message described one change and the diff contained two. Fixing it later meant rewriting history.
 
+## Worktree setup
+
+A worktree gets its dependencies through symlinks to the main checkout. The two paths inside subdirectories sit one level deeper than the root one:
+
+```bash
+git worktree add .worktrees/<name> -b <branch> <base>
+cd .worktrees/<name>
+ln -s ../../node_modules node_modules
+ln -s ../../../tests/node_modules tests/node_modules
+ln -s ../../../desktop-tauri/node_modules desktop-tauri/node_modules
+```
+
+Add `.worktrees/` (and `.cargo-target/` for sandboxed Cargo runs) to `.git/info/exclude` so the main checkout stays clean. The wrong relative depth fails silently until vitest or tsc cannot resolve a package; the worktree is missing its dependencies, not the code.
+
 ## Before you commit
 
 1. `git status --short` and read every path. If any path is outside the scope you declared when you took the task, stop and find out who wrote it.

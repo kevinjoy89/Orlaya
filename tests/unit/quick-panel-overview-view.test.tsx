@@ -138,6 +138,14 @@ function axisLabels(html: string): string[] {
   return Array.from(block.matchAll(/<span>([^<]+)<\/span>/g), (match) => match[1]);
 }
 
+/** Opening tag of the bar for one bucket */
+function barTag(html: string, key: string): string {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tag = new RegExp(`<i[^>]*data-bucket="${escaped}"[^>]*>`).exec(html)?.[0];
+  expect(tag, key).toBeDefined();
+  return tag!;
+}
+
 /** Exact markup of one balanced div, starting at its opening tag */
 function balancedDiv(html: string, startIndex: number): string {
   const tags = /<div\b|<\/div>/g;
@@ -457,6 +465,84 @@ describe("overview trend", () => {
     expect(html).toMatch(/data-bucket="2026-12-17 09:00"[^>]*style="height:100%"/);
   });
 
+  it("marks the current local hour bucket and no other bar on the day grid", () => {
+    const dayBuckets = Array.from({ length: 24 }, (_, hour) => ({
+      key: `2026-12-17 ${String(hour).padStart(2, "0")}:00`,
+      tokens: hour === 9 ? 500 : 100,
+      input: 0,
+      output: 0,
+      cached: 0,
+      requests: 1,
+      cost: null,
+    }));
+    const html = renderToStaticMarkup(
+      <OverviewTrend
+        locale="en"
+        snapshot={usageSnapshot({ buckets: dayBuckets })}
+        now={new Date(2026, 11, 17, 9, 30).getTime()}
+      />,
+    );
+    expect(barTag(html, "2026-12-17 09:00")).toContain("qp-bar-current");
+    expect((html.match(/qp-bar-current/g) || []).length).toBe(1);
+    expect(barTag(html, "2026-12-17 08:00")).not.toContain("qp-bar-current");
+  });
+
+  it("marks today's bucket on day grids and highlights nothing when no bucket matches", () => {
+    const weekBuckets = Array.from({ length: 7 }, (_, index) => ({
+      key: `2026-12-${String(14 + index).padStart(2, "0")}`,
+      tokens: 100 + index,
+      input: 0,
+      output: 0,
+      cached: 0,
+      requests: 1,
+      cost: null,
+    }));
+    const week = usageSnapshot({ period: "week", bucketKind: "day", buckets: weekBuckets });
+
+    const today = renderToStaticMarkup(
+      <OverviewTrend locale="en" snapshot={week} now={new Date(2026, 11, 17, 23, 45).getTime()} />,
+    );
+    expect(barTag(today, "2026-12-17")).toContain("qp-bar-current");
+    expect((today.match(/qp-bar-current/g) || []).length).toBe(1);
+
+    const outsideRange = renderToStaticMarkup(
+      <OverviewTrend locale="en" snapshot={week} now={new Date(2026, 11, 24, 0, 5).getTime()} />,
+    );
+    expect(outsideRange).not.toContain("qp-bar-current");
+
+    const outsideYear = renderToStaticMarkup(
+      <OverviewTrend locale="en" snapshot={week} now={new Date(2027, 0, 1, 0, 5).getTime()} />,
+    );
+    expect(outsideYear).not.toContain("qp-bar-current");
+  });
+
+  it("labels every bar accessibly and shows the exact value in a styled tip instead of a native title", () => {
+    const buckets = [
+      { key: "2026-12-17 00:00", tokens: 0, input: 0, output: 0, cached: 0, requests: 0, cost: null },
+      { key: "2026-12-17 08:00", tokens: 1234567, input: 0, output: 0, cached: 0, requests: 1, cost: null },
+      { key: "2026-12-17 09:00", tokens: 2000, input: 0, output: 0, cached: 0, requests: 1, cost: null },
+    ];
+    const html = renderToStaticMarkup(
+      <OverviewTrend
+        locale="en"
+        snapshot={usageSnapshot({ buckets })}
+        now={new Date(2026, 11, 17, 8, 30).getTime()}
+      />,
+    );
+
+    expect(html).not.toContain(" title=");
+    expect(html).not.toContain("qp-bar-label");
+    for (const [key, tip] of [
+      ["2026-12-17 00:00", "00:00 · 0"],
+      ["2026-12-17 08:00", "08:00 · 1,234,567"],
+      ["2026-12-17 09:00", "09:00 · 2,000"],
+    ]) {
+      const tag = barTag(html, key);
+      expect(tag).toContain(`data-tip="${tip}"`);
+      expect(tag).toContain(`aria-label="${tip}"`);
+    }
+  });
+
   it("changes the bucket grid and axis labels with the selected period", () => {
     const dayBuckets = Array.from({ length: 24 }, (_, hour) => ({
       key: `2026-12-17 ${String(hour).padStart(2, "0")}:00`,
@@ -734,10 +820,32 @@ describe("overview wiring guards", () => {
     expect(slots).not.toContain("buckets.length");
   });
 
-  it("draws the overview trend lower than the usage grid and labels its axis", () => {
+  it("draws the overview trend on a 79px three-line grid with no bottom border", () => {
     const css = read("src/panel/pages/quick-panel/usage/usage.css");
-    expect(css).toMatch(/\.qp-trend-compact\s*\{[^}]*height:\s*60px/);
+    const compact = /\.qp-trend-compact\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(compact).toMatch(/height:\s*79px/);
+    expect(compact).toMatch(/border-bottom:\s*(0|none)/);
+    expect(compact).toContain("repeating-linear-gradient");
+    expect(compact).toMatch(/transparent\s+0\s+25px/);
+    expect(compact).toMatch(/var\(--qp-border\)\s+25px\s+26px/);
     expect(css).toContain(".qp-trend-axis");
+  });
+
+  it("paints compact bars teal with accent current and hover states and a styled hover tip", () => {
+    const css = read("src/panel/pages/quick-panel/usage/usage.css");
+    const bar = /\.qp-trend-compact \.qp-bar\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(bar).toMatch(/background:\s*#86c7bb/);
+    expect(css).toMatch(
+      /\.qp-trend-compact \.qp-bar-current,\s*\.qp-trend-compact \.qp-bar:hover\s*\{[^}]*background:\s*var\(--qp-ink\)/,
+    );
+
+    const tip = /\.qp-trend-compact \.qp-bar:hover::after\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(tip).toMatch(/content:\s*attr\(data-tip\)/);
+    expect(tip).toMatch(/position:\s*absolute/);
+    expect(tip).toMatch(/top:\s*0/);
+    expect(tip).toMatch(/right:\s*0/);
+    expect(tip).toMatch(/background:\s*var\(--qp-text\)/);
+    expect(tip).toMatch(/color:\s*var\(--qp-surface\)/);
   });
 
   it("renders both trend grids through one bar strip and one exact formatter", () => {
@@ -747,7 +855,8 @@ describe("overview wiring guards", () => {
     const formatter = read("src/panel/pages/quick-panel/format.ts");
 
     expect(bars).toContain("export function TrendBars");
-    expect(bars).toContain('className={empty ? "qp-bar qp-bar-empty" : "qp-bar"}');
+    expect(bars).toContain("qp-bar-empty");
+    expect(bars).toContain("qp-bar-current");
     for (const source of [overview, usage]) {
       expect(source).toContain("<TrendBars");
       expect(source).not.toContain('"qp-bar qp-bar-empty"');

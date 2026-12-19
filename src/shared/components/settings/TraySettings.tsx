@@ -10,7 +10,6 @@
 // each as its own group, so every tray switch stays in one place.
 import {
   Group,
-  Notice,
   Row,
   SectionBody,
   SectionHeader,
@@ -18,7 +17,6 @@ import {
   Switch,
 } from "./parts";
 import { QuickPanelRefreshSettingsRows } from "./QuickPanelRefreshSettings";
-import { QuickPanelNotifySettings, type NotifyPermissionState } from "./QuickPanelNotifySettings";
 import { QUICK_PANEL_REFRESH_SETTINGS_EVENT } from "@/panel/pages/quick-panel/useQuickPanelRefresh";
 
 /** Fields of the shell settings snapshot this section reads */
@@ -34,22 +32,10 @@ export interface TraySettingsShell {
   quickPanelRememberPage?: boolean;
   quickPanelAutoRefresh?: boolean;
   quickPanelRefreshInterval?: string;
-  /** Canonical global shortcut chord such as `Ctrl+Shift+O`; empty means unbound */
-  quickPanelShortcut?: string;
   /** Running platform from the payload, not persisted: macos / windows / linux */
   platform?: string;
   /** Local session collection switch; the tray numbers stay zero while it is off */
   agentUsageEnabled?: boolean;
-  /** System notification switch, off by default and only raised on an escalation */
-  quickPanelNotifications?: boolean;
-  /** Live OS notification permission: granted / denied / unknown (payload field) */
-  notifyPermission?: string;
-}
-
-/** Error returned after the shell rejects a binding: code selects the copy, message aids diagnosis */
-export interface ShortcutErrorInfo {
-  code: string;
-  message?: string;
 }
 
 export interface TraySettingsProps {
@@ -57,8 +43,6 @@ export interface TraySettingsProps {
   shell?: TraySettingsShell;
   /** Callback that writes a shell setting back */
   onSettingChange?: (key: string, value: unknown) => void | Promise<void>;
-  /** Last failed shortcut write, passed in by the host after setSetting throws */
-  shortcutError?: ShortcutErrorInfo | null;
   /** Opens watched quota management in the main window; the entry is inert when absent */
   onManageQuota?: () => void;
 }
@@ -75,8 +59,6 @@ export const TRAY_GROUPS = [
   "metrics",
   "trayUsage",
   "quickPanel",
-  "notifications",
-  "shortcuts",
 ] as const;
 
 /**
@@ -88,72 +70,6 @@ export const TRAY_GROUPS = [
  * already takes effect.
  */
 export const TRAY_RESERVED_GROUPS: readonly string[] = [];
-
-// `key` values produced while only a modifier is held. They do not form a
-// chord, so recording must not turn "the user pressed Ctrl" into a binding.
-const MODIFIER_KEYS = ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"];
-
-/**
- * Normalize one keydown event into the chord string the shell parses.
- *
- * The rules match the canonical form in the shell's `shortcut_spec`: modifiers
- * are ordered Ctrl, Alt, Shift, Command and a single-character key is upper
- * case. A bare key or a modifier-only press yields an empty string, because the
- * shell rejects such a binding and the frontend must not send it.
- *
- * @param {object} event keyboard event; only `key` and the four modifier flags are read
- * @returns {string} chord string, empty when the press is not a usable chord
- * @author wei
- * @since 2026-12-17
- */
-export function acceleratorFromEvent(event: {
-  key?: string;
-  ctrlKey?: boolean;
-  altKey?: boolean;
-  shiftKey?: boolean;
-  metaKey?: boolean;
-}): string {
-  const key = event.key ?? "";
-  if (!key || MODIFIER_KEYS.includes(key)) return "";
-  const parts: string[] = [];
-  if (event.ctrlKey) parts.push("Ctrl");
-  if (event.altKey) parts.push("Alt");
-  if (event.shiftKey) parts.push("Shift");
-  if (event.metaKey) parts.push("Command");
-  if (parts.length === 0) return "";
-  // The space bar reports a single space, which would render an unreadable
-  // "Ctrl+ " chord
-  const main = key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key;
-  parts.push(main);
-  return parts.join("+");
-}
-
-/**
- * Turn a shell error code into a readable message.
- *
- * The copy lives here rather than in the shell: the shell only carries a stable
- * code plus an English message, so the panel renders it in the active language
- * without touching the Rust string tables.
- *
- * @param {string} code error code returned by the shell
- * @returns {string} message for the active language
- * @author wei
- * @since 2026-12-17
- */
-export function shortcutErrorNotice(code: string): string {
-  switch (code) {
-    case "shortcut_invalid":
-      return "快捷键至少需要一个修饰键（Ctrl/Alt/Shift/Command），且只能有一个主键";
-    case "shortcut_unsupported":
-      return "这个按键不支持作为全局快捷键，请换一个";
-    case "shortcut_conflict":
-      return "这个组合已被其他应用占用，原绑定保持不变，请换一个组合";
-    case "shortcut_unavailable":
-      return "系统拒绝了这次注册，原绑定保持不变，请稍后重试";
-    default:
-      return "快捷键保存失败，原绑定保持不变";
-  }
-}
 
 // Left click actions, mirroring TRAY_LEFT_CLICK_ACTIONS in the shell
 const LEFT_CLICK_OPTIONS = [
@@ -181,13 +97,6 @@ const TRAY_PERIOD_OPTIONS = [
   { value: "all", label: "All" },
 ];
 
-// Tray usage refresh intervals, mirroring TRAY_USAGE_INTERVALS in the shell
-const TRAY_INTERVAL_OPTIONS = [
-  { value: "30s", label: "30s" },
-  { value: "1min", label: "1 min" },
-  { value: "5min", label: "5 min" },
-];
-
 // Tray data sources, mirroring TRAY_USAGE_SOURCES in the shell
 const TRAY_SOURCE_OPTIONS = [
   { value: "gateway", label: "Orlaya" },
@@ -213,7 +122,6 @@ const DEFAULT_PAGE_OPTIONS = [
 export default function TraySettings({
   shell,
   onSettingChange,
-  shortcutError,
   onManageQuota,
 }: TraySettingsProps) {
   // A saved panel preference must reach an already open quick panel window,
@@ -254,25 +162,15 @@ export default function TraySettings({
   const defaultPage = DEFAULT_PAGE_OPTIONS.some((o) => o.value === shell?.quickPanelDefaultPage)
     ? (shell?.quickPanelDefaultPage as string)
     : "overview";
-  // The binding in effect. The shell only reports the canonical value, and a
-  // failed write leaves the snapshot untouched, so the input naturally shows the
-  // previous binding without the frontend caching a last good value
-  const shortcut = shell?.quickPanelShortcut ?? "";
-  // Only an explicit "denied" is a hint: an unknown state means the OS has not
-  // been asked yet, and a granted one needs no explanation
-  const notifyPermission: NotifyPermissionState =
-    shell?.notifyPermission === "denied"
-      ? "denied"
-      : shell?.notifyPermission === "granted"
-        ? "granted"
-        : "unknown";
+
+
 
   if (!trayAvailable) return null;
 
   return (
     <>
       <SectionHeader
-        title="Menu bar & tray"
+        title="Tray & Quick Panel"
         description="Tray behavior and quick panel preferences"
       />
       <SectionBody>
@@ -321,70 +219,25 @@ export default function TraySettings({
           </Group>
         )}
 
-        {/* Tray usage display: reuses the existing controls and platform gating */}
-        <Group>
-          <Row
-            label="Tray Token Usage"
-            hint="Show token usage next to the tray icon (macOS only)"
-          >
-            <Switch
-              name="trayUsageEnabled"
-              label="Tray Token Usage"
-              checked={shell?.trayUsageEnabled === true}
-              disabled={trayUnsupported}
-              onChange={(v: boolean) => onSettingChange?.("trayUsageEnabled", v)}
-            />
-          </Row>
-          {/* Other platforms disable the switch itself, so the reason has to stay visible */}
-          {trayUnsupported ? (
-            <div className="px-4 py-3">
-              <Notice tone="info">
-                Tray usage display is available on macOS only
-              </Notice>
-            </div>
-          ) : null}
-          {shell?.trayUsageEnabled === true ? (
-            <>
-              <Row
-                label="Tray data source"
-                hint="Which source the tray number shows"
-              >
-                <Segmented
-                  options={TRAY_SOURCE_OPTIONS}
-                  value={traySource}
-                  onChange={(v: string) => onSettingChange?.("trayUsageSource", v)}
-                  group="tray-source"
-                  disabled={trayUnsupported}
-                />
-              </Row>
-              <Row label="Display period" hint="Usage window to display">
-                <Segmented
-                  options={TRAY_PERIOD_OPTIONS}
-                  value={shell?.trayUsagePeriod || "day"}
-                  onChange={(v: string) => onSettingChange?.("trayUsagePeriod", v)}
-                  group="tray-period"
-                  disabled={trayUnsupported}
-                />
-              </Row>
-              <Row label="Refresh interval" hint="How often to update the number">
-                <Segmented
-                  options={TRAY_INTERVAL_OPTIONS}
-                  value={shell?.trayUsageInterval || "1min"}
-                  onChange={(v: string) => onSettingChange?.("trayUsageInterval", v)}
-                  group="tray-interval"
-                  disabled={trayUnsupported}
-                />
-              </Row>
-              {!trayUnsupported && traySource === "local" && shell?.agentUsageEnabled === false ? (
-                <div className="px-4 py-3">
-                  <Notice tone="info">
-                    Local session collection is off, so the tray number reads 0
-                  </Notice>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </Group>
+        {/* Shared tray and menu bar data settings */}
+        {metric !== "icon" ? (
+          <Group>
+            <Row label="Tray data source" hint="Which source the tray number shows">
+              <Segmented options={TRAY_SOURCE_OPTIONS} value={traySource} onChange={(v: string) => onSettingChange?.("trayUsageSource", v)} group="tray-source" />
+            </Row>
+            <Row label="Display period" hint="Usage window to display">
+              <Segmented options={TRAY_PERIOD_OPTIONS} value={shell?.trayUsagePeriod || "day"} onChange={(v: string) => onSettingChange?.("trayUsagePeriod", v)} group="tray-period" />
+            </Row>
+            <Row label="Refresh interval" hint="Shared menu bar and quick panel interval">
+              <Segmented
+                options={[{ value: "15s", label: "15 s" }, { value: "30s", label: "30 s" }, { value: "1min", label: "1 min" }, { value: "5min", label: "5 min" }]}
+                value={shell?.trayUsageInterval || shell?.quickPanelRefreshInterval || "30s"}
+                onChange={(v: string) => { onSettingChange?.("trayUsageInterval", v); onSettingChange?.("quickPanelRefreshInterval", v); }}
+                group="tray-interval"
+              />
+            </Row>
+          </Group>
+        ) : null}
 
         {/* Quick panel preferences: landing page and auto refresh */}
         <Group>
@@ -419,57 +272,6 @@ export default function TraySettings({
           />
         </Group>
 
-        {/* Notifications are off by default and only raise on an escalation. A
-            denied permission is reported as such rather than leaving a switch that
-            looks on while the system drops every alert */}
-        <QuickPanelNotifySettings
-          shell={{ quickPanelNotifications: shell?.quickPanelNotifications }}
-          onSettingChange={changeSetting}
-          permission={notifyPermission}
-        />
-
-        {/* Global shortcut: a recording input, where a pressed chord is written and clear writes an empty string */}
-        <Group>
-          <Row
-            label="Global shortcut"
-            hint="Show or hide the quick panel from anywhere; needs at least one modifier"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                data-settings-input="quickPanelShortcut"
-                aria-label="Global shortcut"
-                value={shortcut}
-                placeholder="Not set"
-                onKeyDown={(event: any) => {
-                  // Recording: the pressed chord becomes the new binding, and a
-                  // press that is not a usable chord sends nothing
-                  const next = acceleratorFromEvent(event);
-                  if (!next) return;
-                  event.preventDefault();
-                  changeSetting("quickPanelShortcut", next);
-                }}
-                className="w-[168px] rounded-[8px] border border-border-subtle bg-surface-2 px-2 py-1 text-[12px] text-text-main"
-              />
-              {shortcut ? (
-                <button
-                  type="button"
-                  data-settings-clear="quickPanelShortcut"
-                  onClick={() => changeSetting("quickPanelShortcut", "")}
-                  className="rounded-[8px] border border-border-subtle px-2 py-1 text-[12px] text-text-muted"
-                >
-                  Clear shortcut
-                </button>
-              ) : null}
-            </div>
-          </Row>
-          {shortcutError ? (
-            <div className="px-4 py-3">
-              <Notice tone="error">{shortcutErrorNotice(shortcutError.code)}</Notice>
-            </div>
-          ) : null}
-        </Group>
       </SectionBody>
     </>
   );

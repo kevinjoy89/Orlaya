@@ -19,7 +19,7 @@ import {
 /** Shell settings snapshot fields this block reads. */
 export interface QuickPanelRefreshShell {
   quickPanelAutoRefresh?: boolean;
-  /** Shell representation of the interval: 15s / 30s / 60s */
+  /** Shared shell interval: 15s / 30s / 1min / 5min */
   quickPanelRefreshInterval?: string;
 }
 
@@ -41,7 +41,7 @@ export interface QuickPanelRefreshSettingsRowsProps {
  */
 const INTERVAL_OPTIONS = QUICK_PANEL_REFRESH_INTERVALS.map((seconds) => ({
   value: `${seconds}s`,
-  label: `${seconds} s`,
+  label: seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`,
 }));
 
 /**

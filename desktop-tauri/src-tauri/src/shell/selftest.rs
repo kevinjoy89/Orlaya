@@ -33,9 +33,7 @@
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-placement  # multi-monitor work-area placement and content-height selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry collapses, main window section=tray
-//! ORLAYA_SHELL_SELFTEST=quick-panel-shortcut   # global shortcut: register, trigger, rebind, unbind, conflict rollback
 //! ORLAYA_SHELL_SELFTEST=tray-metric            # menu bar metric titles: icon clears, each metric keeps its own shape
-//! ORLAYA_SHELL_SELFTEST=quick-panel-notify    # anomaly notifications: default off, denied permission, repeat suppression, escalation, recovery
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -93,7 +91,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-placement / quick-panel-settings / quick-panel-notify）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-placement / quick-panel-settings）");
         return;
     };
 
@@ -123,14 +121,8 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
         Scenario::QuickPanelSettings => {
             super::quick_panel::run_settings_selftest(app);
         }
-        Scenario::QuickPanelShortcut => {
-            super::shortcut::run_selftest(app);
-        }
         Scenario::TrayMetric => {
             super::tray_usage::run_metric_selftest(app);
-        }
-        Scenario::QuickPanelNotify => {
-            super::notify::run_selftest(app);
         }
     }
 }
@@ -146,9 +138,7 @@ pub enum Scenario {
     QuickPanel,
     QuickPanelPlacement,
     QuickPanelSettings,
-    QuickPanelShortcut,
     TrayMetric,
-    QuickPanelNotify,
 }
 
 #[cfg(debug_assertions)]
@@ -162,9 +152,7 @@ pub fn parse(spec: &str) -> Option<Scenario> {
         "quick-panel" => Some(Scenario::QuickPanel),
         "quick-panel-placement" => Some(Scenario::QuickPanelPlacement),
         "quick-panel-settings" => Some(Scenario::QuickPanelSettings),
-        "quick-panel-shortcut" => Some(Scenario::QuickPanelShortcut),
         "tray-metric" => Some(Scenario::TrayMetric),
-        "quick-panel-notify" => Some(Scenario::QuickPanelNotify),
         other => other.strip_prefix("open-settings:").and_then(|section| {
             // 空分段不当作合法场景：`open-settings:` 静默变成"无分段"会掩盖脚本里的拼写错误。
             if section.is_empty() {
@@ -207,29 +195,6 @@ mod tests {
         assert_eq!(parse("quit:now"), None);
         // 空分段也算未知：避免 `open-settings:` 静默退化成"无分段"
         assert_eq!(parse("open-settings:"), None);
-    }
-
-    /// The quick panel settings scenario is its own entry so the verify script
-    /// can assert the hand-off without the multi-monitor prerequisites. The
-    /// global shortcut scenario is its own entry: it needs no multi-monitor
-    /// prerequisite, only a gateway so the panel can be opened
-    #[test]
-    fn parses_the_quick_panel_shortcut_scenario() {
-        assert_eq!(
-            parse("quick-panel-shortcut"),
-            Some(Scenario::QuickPanelShortcut)
-        );
-    }
-
-    #[test]
-    fn parses_the_quick_panel_notify_scenario() {
-        assert_eq!(
-            parse("quick-panel-notify"),
-            Some(Scenario::QuickPanelNotify)
-        );
-        assert_eq!(parse("  quick-panel-notify  "), Some(Scenario::QuickPanelNotify));
-        // A near miss must not silently degrade to another scenario
-        assert_eq!(parse("quick-panel-notifications"), None);
     }
 
     #[test]

@@ -299,7 +299,6 @@ fn reveal(app: &AppHandle, window: &tauri::WebviewWindow) {
 ///
 /// Repeated calls remain visible and focused, which is the tray left-click
 /// contract. The toggle entry point below remains available to the menu and
-/// global shortcut, whose existing semantics are unchanged.
 pub(super) fn show(app: &AppHandle) {
     if let Some(existing) = window(app) {
         reveal(app, &existing);
@@ -684,7 +683,7 @@ fn tray_defaults_value(settings: &crate::settings::ShellSettings) -> serde_json:
         "source": settings.tray_usage_source,
         "period": settings.tray_usage_period,
         "autoRefresh": settings.quick_panel_auto_refresh,
-        "refreshInterval": settings.quick_panel_refresh_interval,
+        "refreshInterval": settings.tray_usage_interval,
         "defaultPage": settings.quick_panel_default_page,
         "rememberPage": settings.quick_panel_remember_page,
     })
@@ -1836,7 +1835,7 @@ mod tests {
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
         // Seven narrow panel permissions (hide, open-main, tray-defaults,
-        // set-content-height and the three anomaly-notification commands) plus
+        // set-content-height) plus
         // the read-only local quota snapshot
         assert_eq!(block.matches(".permission(").count(), 8, "the panel permission set is a closed list");
         for allowed in [
@@ -1845,9 +1844,6 @@ mod tests {
             "\"allow-quick-panel-tray-defaults\"",
             "\"allow-quick-panel-set-content-height\"",
             "\"allow-local-agent-quota-snapshot\"",
-            "\"allow-quick-panel-notify-preference\"",
-            "\"allow-quick-panel-notify-request-permission\"",
-            "\"allow-quick-panel-notify-alert\"",
         ] {
             assert!(block.contains(allowed), "quick panel needs {allowed}");
         }
@@ -1915,7 +1911,7 @@ mod tests {
         settings.tray_usage_source = "local".into();
         settings.tray_usage_period = "month".into();
         settings.quick_panel_auto_refresh = false;
-        settings.quick_panel_refresh_interval = "15s".into();
+        settings.tray_usage_interval = "15s".into();
         settings.quick_panel_default_page = "quota".into();
         settings.quick_panel_remember_page = true;
         assert_eq!(
@@ -1941,7 +1937,7 @@ mod tests {
             crate::settings::settings_path(&dir),
             serde_json::json!({
                 "quickPanelAutoRefresh": false,
-                "quickPanelRefreshInterval": "15s",
+                "trayUsageInterval": "15s",
                 "quickPanelDefaultPage": "routing",
                 "quickPanelRememberPage": true,
                 "closeAction": "quit",
@@ -1952,7 +1948,7 @@ mod tests {
 
         let settings = crate::settings::read(&dir);
         assert!(!settings.quick_panel_auto_refresh);
-        assert_eq!(settings.quick_panel_refresh_interval, "15s");
+        assert_eq!(settings.tray_usage_interval, "15s");
         assert_eq!(settings.quick_panel_default_page, "routing");
         assert!(settings.quick_panel_remember_page);
 
@@ -1975,7 +1971,7 @@ mod tests {
             crate::settings::settings_path(&dir),
             serde_json::json!({
                 "quickPanelAutoRefresh": "yes",
-                "quickPanelRefreshInterval": "45s",
+                "trayUsageInterval": "45s",
                 "quickPanelDefaultPage": "settings",
                 "quickPanelRememberPage": 1,
             })

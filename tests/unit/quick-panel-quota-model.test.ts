@@ -237,7 +237,7 @@ describe("credit balance semantics", () => {
     const positive = buildOne({}, quota([
       { name: "Available Balance", isCreditBalance: true, remaining: 0, total: 0 },
       { name: "Dedicated Balance", isCreditBalance: true, remaining: 12, total: 12 },
-      { name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
+      { id: "frozen_balance", name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
     ]));
     expect(positive.level).toBe("normal");
     expect(positive.windows.map((window: any) => window.name)).toEqual(["Available Balance", "Dedicated Balance"]);
@@ -245,7 +245,7 @@ describe("credit balance semantics", () => {
     const depleted = buildOne({}, quota([
       { name: "Available Balance", isCreditBalance: true, remaining: 0, total: 0 },
       { name: "Dedicated Balance", isCreditBalance: true, remaining: 0, total: 0 },
-      { name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
+      { id: "frozen_balance", name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
     ]));
     expect(depleted.level).toBe("depleted");
     expect(depleted.worstPercent).toBeNull();
@@ -255,7 +255,7 @@ describe("credit balance semantics", () => {
     const item = buildOne({}, quota([
       { name: "Available Balance", isCreditBalance: true, remainingPercentage: 100 },
       { name: "Dedicated Balance", isCreditBalance: true, remainingPercentage: 0 },
-      { name: "Frozen Balance", isCreditBalance: true, remainingPercentage: 100 },
+      { id: "frozen_balance", name: "Frozen Balance", isCreditBalance: true, remainingPercentage: 100 },
     ]));
     expect(item.windows.map((window: any) => window.remainingPercent)).toEqual([100, 0]);
     expect(item.level).toBe("normal");

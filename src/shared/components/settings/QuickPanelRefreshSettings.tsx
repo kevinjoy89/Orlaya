@@ -20,7 +20,7 @@ import {
 export interface QuickPanelRefreshShell {
   quickPanelAutoRefresh?: boolean;
   /** Shared shell interval: 15s / 30s / 1min / 5min */
-  quickPanelRefreshInterval?: string;
+  trayUsageInterval?: string;
 }
 
 export interface QuickPanelRefreshSettingsRowsProps {
@@ -69,7 +69,7 @@ export function QuickPanelRefreshSettingsRows({
   if (!shell || !onSettingChange) return null;
   const normalized = parseQuickPanelRefreshSettings({
     autoRefresh: shell.quickPanelAutoRefresh,
-    intervalSeconds: shell.quickPanelRefreshInterval,
+    intervalSeconds: shell.trayUsageInterval,
   });
   const rows = (
     <>
@@ -89,14 +89,14 @@ export function QuickPanelRefreshSettingsRows({
             const seconds = normalizeQuickPanelRefreshInterval(next);
             if (seconds === null) return;
             // The shell stores the interval with its unit suffix
-            onSettingChange("quickPanelRefreshInterval", `${seconds}s`);
+            onSettingChange("trayUsageInterval", `${seconds}s`);
           }}
           group="quick-panel-refresh-interval"
           disabled={!normalized.autoRefresh}
         />
       </Row>
       <div className="px-4 py-3 text-[12px] leading-[1.5] text-text-muted">
-        The menu bar keeps its own refresh interval
+        Shared tray and quick panel refresh interval
       </div>
     </>
   );

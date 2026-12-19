@@ -132,6 +132,13 @@ export function getConnectionLabel(connection: any): string | null {
     || null;
 }
 
+/** Rows with reserved credit that cannot be spent by the account. */
+export function isFrozenBalanceQuota(row: QuotaRow | null | undefined): boolean {
+  if (!isCreditBalanceQuota(row)) return false;
+  const id = String(row?.id ?? "").trim().toLowerCase();
+  return ["frozen_balance", "frozen-balance", "frozenbalance", "consumed", "spent", "recharged"].includes(id);
+}
+
 export function getConnectionQuotaRemaining(connection: any, quotaData: any): number {
   const quota = quotaData[connection.id]?.quotas?.[0];
   if (!quota) return Number.POSITIVE_INFINITY;
@@ -145,7 +152,7 @@ export function getQuotaAvailabilityRank(connection: Pick<QuotaConnection, "id">
   if (quota?.noteType === "unlimited" || rows.some((row) => row?.unlimited === true)) return 0;
 
   const remainingValues = rows.flatMap((row) => {
-    if (isCreditBalanceQuota(row) && /frozen|consumed|spent|recharged/i.test(row.name || "")) return [];
+    if (isFrozenBalanceQuota(row)) return [];
     const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value);
     if (isCreditBalanceQuota(row)) {
       if (finite(row.actualRemaining)) return [row.actualRemaining];
@@ -702,10 +709,8 @@ export function getQuotaAccountStatus(
 
   const balances = rows.filter((row: QuotaRow) => isCreditBalanceQuota(row));
   if (balances.length) {
-    const spendable = balances.filter(
-      (row: QuotaRow) => !/frozen|consumed|spent|recharged/i.test(String(row.name || "")),
-    );
-    const targetRows = spendable.length > 0 ? spendable : balances;
+    const targetRows = balances.filter((row: QuotaRow) => !isFrozenBalanceQuota(row));
+    if (targetRows.length === 0) return { label: translate("Unknown"), tone: "muted" };
     const hasPositiveBalance = targetRows.some(
       (row: QuotaRow) => Number(row.remaining ?? row.total ?? 0) > 0,
     );

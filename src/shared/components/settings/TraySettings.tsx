@@ -6,8 +6,8 @@
 // shell's `ShellSettings` and copies its value whitelist, because the frontend
 // does not validate twice: the shell's normalize step falls back to defaults.
 //
-// The menu bar metric and the system notifications extend this section too,
-// each as its own group, so every tray switch stays in one place.
+// The menu bar metric extends this section too, so every tray switch stays in
+// one place.
 import {
   Group,
   Row,
@@ -128,7 +128,7 @@ export default function TraySettings({
   // which cannot read the shell settings itself; it re-reads on this event
   const changeSetting = (key: string, value: unknown) => {
     const result = onSettingChange?.(key, value);
-    if (key.startsWith("quickPanel")) {
+    if (key.startsWith("quickPanel") || key === "trayUsageInterval") {
       void Promise.resolve(result)
         .catch(() => {})
         .then(() => {

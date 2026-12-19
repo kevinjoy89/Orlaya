@@ -86,40 +86,6 @@ export const normalizeSectionKey = (key?: string) => {
 
 const NOOP_UNSUBSCRIBE = (_onStoreChange?: () => void) => () => {};
 
-/**
- * Turn a rejected write back into `{ code, message }`.
- *
- * Tauri returns command errors over IPC as strings, and a shortcut failure carries
- * the JSON string `{"code":"shortcut_conflict","message":"…"}`. The shell
- * deliberately uses codes instead of prose so the panel can render the message in
- * the active language. An unparseable error falls back to a generic code, so the
- * prompt still says the save failed and the old binding stands; nothing is
- * swallowed silently.
- *
- * @param {unknown} error error thrown by invoke
- * @returns {{code: string, message?: string}} error code and the original message
- * @author wei
- * @since 2026-12-17
- */
-export function parseShortcutError(error: unknown): { code: string; message?: string } {
-  const text = typeof error === "string" ? error : (error as Error)?.message ?? "";
-  const at = text.indexOf("{");
-  if (at !== -1) {
-    try {
-      const parsed = JSON.parse(text.slice(at)) as { code?: unknown; message?: unknown };
-      if (typeof parsed.code === "string") {
-        return {
-          code: parsed.code,
-          message: typeof parsed.message === "string" ? parsed.message : undefined,
-        };
-      }
-    } catch {
-      // Not a structured error: use the generic code
-    }
-  }
-  return { code: "shortcut_unavailable", message: text || undefined };
-}
-
 export default function ShellSettingsModal({ isOpen, onClose, initialSection }: any) {
   // 壳层探测：preload 注入了 window.orlayaShell 才是桌面壳内。外部系统读值，
   // 故用 useSyncExternalStore 而非 effect+setState（本仓该规则是 eslint error）。
@@ -129,10 +95,6 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
     () => false,
   );
   const [shell, setShell] = useState(null);
-  // A failed shortcut write: the shell rejects it and setSetting throws while the
-  // snapshot stays unchanged, so the control still shows the old binding and this
-  // state only carries the reason to display
-  const [shortcutError, setShortcutError] = useState(null);
   // The host remounts this component with a key when switching sections, so the
   // requested value only needs to seed the initial state; state is never set in an
   // effect because this repo treats react-hooks/set-state-in-effect as an error.
@@ -171,18 +133,8 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
 
   const applyShellSetting = async (key, value) => {
     if (!window.orlayaShell) return;
-    if (key !== "quickPanelShortcut") setShortcutError(null);
-    try {
-      const next = await window.orlayaShell.setSetting(key, value);
-      setShell(next);
-      if (key === "quickPanelShortcut") setShortcutError(null);
-    } catch (error) {
-      // Only a shortcut write fails on purpose and hands the reason to the user;
-      // other keys keep the existing behaviour, where a failed write only affects
-      // that one setting and raises no error banner.
-      if (key !== "quickPanelShortcut") throw error;
-      setShortcutError(parseShortcutError(error));
-    }
+    const next = await window.orlayaShell.setSetting(key, value);
+    setShell(next);
   };
 
   const shellReady = isShell && shell;

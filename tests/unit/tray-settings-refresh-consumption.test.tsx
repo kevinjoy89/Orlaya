@@ -26,7 +26,7 @@ const shell = (overrides: Record<string, unknown> = {}) => ({
   quickPanelDefaultPage: "overview",
   quickPanelRememberPage: false,
   quickPanelAutoRefresh: true,
-  quickPanelRefreshInterval: "30s",
+  trayUsageInterval: "30s",
   agentUsageEnabled: true,
   ...overrides,
 });
@@ -55,7 +55,7 @@ describe("tray section hosts one set of refresh controls", () => {
       React.createElement(TraySettings, { shell: shell(), onSettingChange: () => {} }),
     );
     expect((html.match(/data-settings-switch="quickPanelAutoRefresh"/g) || []).length).toBe(1);
-    expect((html.match(/data-settings-option="quick-panel-refresh-interval:/g) || []).length).toBe(3);
+    expect((html.match(/data-settings-option="quick-panel-refresh-interval:/g) || []).length).toBe(4);
   });
 
   it("keeps the section shell-only and the refresh rows in the quick panel group", () => {
@@ -122,7 +122,7 @@ describe("setSetting arguments and the save event", () => {
     const intervalButton = findByData(tree, "data-settings-option", "quick-panel-refresh-interval:60s");
     expect(intervalButton, "interval option").not.toBeNull();
     intervalButton.props.onClick();
-    expect(writes).toEqual([["quickPanelRefreshInterval", "60s"]]);
+    expect(writes).toEqual([["trayUsageInterval", "60s"]]);
 
     writes.length = 0;
     const switchButton = findByData(tree, "data-settings-switch", "quickPanelAutoRefresh");

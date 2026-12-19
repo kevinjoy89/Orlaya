@@ -52,12 +52,7 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "quickPanelDefaultPage",
     "quickPanelRememberPage",
     "quickPanelAutoRefresh",
-    "quickPanelRefreshInterval",
-    "quickPanelShortcut",
-    // The notification switch is a user preference. The prompt record
-    // (`quickPanelNotifyPermissionAsked`) is deliberately absent: only the
-    // shell knows whether it has shown the OS permission prompt.
-    "quickPanelNotifications",
+    "trayUsageInterval",
 ];
 
 /// Whether the panel may write this settings key.
@@ -87,23 +82,12 @@ pub async fn shell_set_settings(
         || key == "trayUsageSource"
         || key == "trayMetric";
     let is_agent_usage = key == "agentUsageEnabled";
-    let is_shortcut = key == "quickPanelShortcut";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;
     } else if !is_writable_setting_key(&key) {
         // Unknown keys are rejected: the updater cache (lastCheckAt /
         // lastCheckResult) and friends may only be written by the shell.
         return Err(format!("Unsupported settings key: {key}"));
-    } else if is_shortcut {
-        // The shortcut is applied to the system before it is persisted: a
-        // combination the OS refuses must not be written, otherwise the next
-        // launch reads a binding that never fires and the panel shows a lie.
-        let raw = value.as_str().unwrap_or_default().to_string();
-        let canonical = super::shortcut::apply_setting(&app, &raw).map_err(|e| e.to_json())?;
-        let data_dir = crate::gateway::resolve_data_dir(&app)?;
-        let mut patch = Map::new();
-        patch.insert(key, Value::String(canonical));
-        crate::settings::write(&data_dir, Value::Object(patch));
     } else {
         let data_dir = crate::gateway::resolve_data_dir(&app)?;
         let mut patch = Map::new();
@@ -118,8 +102,6 @@ pub async fn shell_set_settings(
     // `trayUsage*` 再走一条：立即拉一次用量（或清理显示），不等轮询兜底。
     if is_locale {
         super::set_app_locale(&app);
-    } else if is_shortcut {
-        // Nothing to refresh: the shortcut has no menu or tray representation.
     } else if is_tray_usage {
         super::tray_usage::reload(&app);
         super::tray::refresh(&app);
@@ -189,22 +171,6 @@ pub fn settings_payload(app: &AppHandle) -> Result<Value, String> {
     // while Orlaya was closed) keeps the file untouched but must not show a
     // shortcut that never fires - the panel would then report a feature that
     // does not exist.
-    if let Some(manager) = app.try_state::<super::shortcut::ShortcutManager>() {
-        map.insert(
-            "quickPanelShortcut".into(),
-            Value::String(manager.canonical()),
-        );
-    }
-    // Live notification permission, so the settings section can show an honest
-    // "blocked" hint instead of a switch that looks on while the OS drops every
-    // notification. Payload-only: the value is the OS state, not a preference.
-    if let Some(state) = app.try_state::<super::notify::NotificationState>() {
-        let permission = state.0.permission();
-        map.insert(
-            "notifyPermission".into(),
-            serde_json::to_value(permission).unwrap_or(Value::Null),
-        );
-    }
     let app_version = app.package_info().version.to_string();
     map.insert("appVersion".into(), Value::String(app_version.clone()));
     // 陈旧「有更新」的第二道防线（第一道在 `updater::checker` 的缓存失效里）
@@ -417,7 +383,7 @@ mod tests {
             "quickPanelDefaultPage",
             "quickPanelRememberPage",
             "quickPanelAutoRefresh",
-            "quickPanelRefreshInterval",
+            "trayUsageInterval",
         ] {
             assert!(
                 WRITABLE_SETTING_KEYS.contains(&key),

@@ -42,13 +42,9 @@ fn tmp(name: &str) -> std::path::PathBuf {
 /// 10 变 11 是托盘用量数据源 `trayUsageSource`（默认 gateway）。
 /// 11 -> 16 adds the tray and quick panel preferences: `trayLeftClickAction`,
 /// `quickPanelDefaultPage`, `quickPanelRememberPage`, `quickPanelAutoRefresh`
-/// and `quickPanelRefreshInterval`.
+/// and `trayUsageInterval`.
 /// 16 -> 17 adds the menu bar metric `trayMetric`, which now also decides
 /// `trayUsageEnabled`.
-/// 17 -> 18 adds the global quick panel shortcut `quickPanelShortcut` (empty
-/// string = unbound, which is the default).
-/// 18 -> 20 adds the anomaly notification switch `quickPanelNotifications`
-/// (default off) and the prompt record `quickPanelNotifyPermissionAsked`.
 /// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
 /// 那三个是**载荷**字段，不落盘。
 #[test]
@@ -69,11 +65,8 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
             "locale",
             "quickPanelAutoRefresh",
             "quickPanelDefaultPage",
-            "quickPanelNotifications",
-            "quickPanelNotifyPermissionAsked",
-            "quickPanelRefreshInterval",
+            "trayUsageInterval",
             "quickPanelRememberPage",
-            "quickPanelShortcut",
             "trayLeftClickAction",
             "trayMetric",
             "trayUsageEnabled",
@@ -107,22 +100,7 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
     assert_eq!(map["quickPanelDefaultPage"], json!("overview"));
     assert_eq!(map["quickPanelRememberPage"], json!(false));
     assert_eq!(map["quickPanelAutoRefresh"], json!(true));
-    assert_eq!(map["quickPanelRefreshInterval"], json!("30s"));
-    assert_eq!(
-        map["quickPanelShortcut"],
-        json!(""),
-        "the global shortcut starts unbound"
-    );
-    assert_eq!(
-        map["quickPanelNotifications"],
-        json!(false),
-        "OS notifications stay off until the user turns them on"
-    );
-    assert_eq!(
-        map["quickPanelNotifyPermissionAsked"],
-        json!(false),
-        "a fresh install has never shown the permission prompt"
-    );
+    assert_eq!(map["trayUsageInterval"], json!("30s"));
 }
 
 /// Tray left-click action: two accepted targets, illegal or missing input falls
@@ -164,7 +142,7 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     assert_eq!(defaults.quick_panel_default_page, "overview");
     assert!(!defaults.quick_panel_remember_page);
     assert!(defaults.quick_panel_auto_refresh);
-    assert_eq!(defaults.quick_panel_refresh_interval, "30s");
+    assert_eq!(defaults.tray_usage_interval, "30s");
 
     let bad = normalize(&json!({
         "quickPanelDefaultPage": "bogus",
@@ -175,7 +153,7 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     assert_eq!(bad.quick_panel_default_page, "overview");
     assert!(!bad.quick_panel_remember_page);
     assert!(bad.quick_panel_auto_refresh);
-    assert_eq!(bad.quick_panel_refresh_interval, "30s");
+    assert_eq!(bad.tray_usage_interval, "30s");
 
     // Every accepted value must survive; the allow-list matches the panel sections
     for page in ["overview", "quota", "usage", "routing"] {
@@ -186,7 +164,7 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     }
     for interval in ["15s", "30s", "60s"] {
         assert_eq!(
-            normalize(&json!({"quickPanelRefreshInterval": interval})).quick_panel_refresh_interval,
+            normalize(&json!({"quickPanelRefreshInterval": interval})).tray_usage_interval,
             interval
         );
     }
@@ -202,7 +180,7 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     assert_eq!(back.quick_panel_default_page, "quota");
     assert!(back.quick_panel_remember_page);
     assert!(!back.quick_panel_auto_refresh);
-    assert_eq!(back.quick_panel_refresh_interval, "60s");
+    assert_eq!(back.tray_usage_interval, "60s");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -246,7 +224,7 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
     assert_eq!(before.quick_panel_default_page, "overview");
     assert!(!before.quick_panel_remember_page);
     assert!(before.quick_panel_auto_refresh);
-    assert_eq!(before.quick_panel_refresh_interval, "30s");
+    assert_eq!(before.tray_usage_interval, "30s");
 
     // Write back even a patch that only touches a new key: it lands on disk and nothing else is lost
     write(&d, json!({"trayLeftClickAction": "mainWindow"}));
@@ -257,7 +235,7 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
         "quickPanelDefaultPage",
         "quickPanelRememberPage",
         "quickPanelAutoRefresh",
-        "quickPanelRefreshInterval",
+        "trayUsageInterval",
         "trayLeftClickAction",
     ] {
         assert!(map.contains_key(key), "the new key {key} must appear on disk after a write");
@@ -509,60 +487,4 @@ fn fresh_install_stays_icon_only() {
     assert_eq!(settings.tray_metric, "icon");
     assert!(!settings.tray_usage_enabled);
     let _ = std::fs::remove_dir_all(&d);
-}
-
-/// Quick panel notification preference: the switch and the permission flag.
-///
-/// Notifications default to off, which is what makes "no OS notification before
-/// the user asks for one" a property of the defaults rather than of every call
-/// site. `quickPanelNotifyPermissionAsked` records that the OS permission prompt
-/// has already been shown, so a denial is not re-prompted on every launch -
-/// macOS ignores repeat prompts, and asking again would look like a no-op.
-#[test]
-fn quick_panel_notification_keys_default_off_and_roundtrip() {
-    let defaults = normalize(&json!({}));
-    assert!(
-        !defaults.quick_panel_notifications,
-        "notifications must stay off until the user turns them on"
-    );
-    assert!(
-        !defaults.quick_panel_notify_permission_asked,
-        "a fresh install has never prompted for the permission"
-    );
-
-    // Only an explicit boolean true turns the switch on
-    for bad in [json!("yes"), json!(1), json!(null), json!([])] {
-        assert!(
-            !normalize(&json!({ "quickPanelNotifications": bad })).quick_panel_notifications,
-            "quickPanelNotifications={bad} must fall back to off"
-        );
-    }
-    assert!(
-        normalize(&json!({ "quickPanelNotifications": true })).quick_panel_notifications,
-        "an explicit true must be honoured"
-    );
-
-    let d = tmp("quick-panel-notifications-roundtrip");
-    write(&d, json!({
-        "quickPanelNotifications": true,
-        "quickPanelNotifyPermissionAsked": true,
-    }));
-    let back = read(&d);
-    assert!(back.quick_panel_notifications);
-    assert!(back.quick_panel_notify_permission_asked);
-    let _ = std::fs::remove_dir_all(&d);
-}
-
-/// The notification preference must be writable from the panel and the
-/// permission flag must not be: only the shell knows whether it prompted.
-#[test]
-fn quick_panel_notification_writable_keys_are_exactly_the_user_switch() {
-    assert!(
-        super::commands::is_writable_setting_key("quickPanelNotifications"),
-        "the settings switch must be writable from the panel"
-    );
-    assert!(
-        !super::commands::is_writable_setting_key("quickPanelNotifyPermissionAsked"),
-        "the prompt record is shell state and must not be renderer-writable"
-    );
 }

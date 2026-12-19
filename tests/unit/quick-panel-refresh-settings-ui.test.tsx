@@ -19,7 +19,7 @@ const dict = (locale: string) =>
 
 const shell = (overrides: Record<string, unknown> = {}) => ({
   quickPanelAutoRefresh: true,
-  quickPanelRefreshInterval: "30s",
+  trayUsageInterval: "30s",
   ...overrides,
 });
 
@@ -32,7 +32,7 @@ describe("quick panel refresh settings form", () => {
     });
     for (const value of ["15s", "30s", "60s", 15, "60"]) {
       expect(
-        readQuickPanelRefreshForm(shell({ quickPanelRefreshInterval: value })).intervalSeconds,
+        readQuickPanelRefreshForm(shell({ trayUsageInterval: value })).intervalSeconds,
         String(value),
       ).toBe(Number(String(value).replace("s", "")));
     }
@@ -61,7 +61,7 @@ describe("quick panel refresh settings form", () => {
   it("keeps the interval visible but disabled while auto refresh is off", () => {
     const html = renderToStaticMarkup(
       <QuickPanelRefreshSettingsRows
-        shell={shell({ quickPanelAutoRefresh: false, quickPanelRefreshInterval: "60s" })}
+        shell={shell({ quickPanelAutoRefresh: false, trayUsageInterval: "60s" })}
         onSettingChange={() => {}}
       />,
     );
@@ -85,7 +85,7 @@ describe("quick panel refresh settings form", () => {
       "utf8",
     );
     expect(source).toContain('"quickPanelAutoRefresh"');
-    expect(source).toContain('"quickPanelRefreshInterval"');
+    expect(source).toContain('"trayUsageInterval"');
     expect(source).toContain("${seconds}s");
     expect(source).not.toContain("/api/settings");
   });

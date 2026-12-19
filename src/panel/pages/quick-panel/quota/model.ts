@@ -10,6 +10,7 @@ import { agentToolName } from "@/shared/constants/agentTools";
 import {
   getConnectionLabel,
   isCreditBalanceQuota,
+  isFrozenBalanceQuota,
 } from "@/panel/pages/dashboard/usage/components/ProviderLimits/utils";
 import { getQuotaSource } from "@/panel/pages/dashboard/usage/components/ProviderLimits/quotaSources";
 import type {
@@ -97,10 +98,6 @@ function finiteNumber(value: unknown): number | null {
 
 function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, value));
-}
-
-function isFrozenBalance(row: QuotaRow): boolean {
-  return isCreditBalanceQuota(row) && /frozen|consumed|spent|recharged/i.test(String(row.name || ""));
 }
 
 function creditBalanceValue(row: QuotaRow): number | null {
@@ -221,7 +218,7 @@ export function buildQuotaItem(
   const noteType = typeof quota?.noteType === "string" ? quota.noteType : null;
   const authRequired = options.authRequired === true || noteType === "auth" || noteType === "credentials";
   const rawRows = Array.isArray(quota?.quotas)
-    ? (quota!.quotas as QuotaRowFlags[]).filter((row) => !isFrozenBalance(row))
+    ? (quota!.quotas as QuotaRowFlags[]).filter((row) => !isFrozenBalanceQuota(row))
     : [];
   let windows: QuotaWindowView[] = [];
   if (!authRequired) {

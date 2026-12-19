@@ -22,7 +22,6 @@ mod legacy_cleanup;
 mod local_agent_quota;
 mod settings;
 mod shell;
-mod shortcut_spec;
 mod speedtest;
 mod updater;
 
@@ -88,8 +87,7 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
 /// The quick panel is a remote-origin page just like the main window, but it
 /// receives only eight narrow commands: hide, hand off to the main window,
 /// read the tray data source and period, report content height, read the
-/// read-only local-agent quota snapshot and the three anomaly-notification
-/// commands. They are bound to the quick-panel window label and to the actual
+/// read-only local-agent quota snapshot. It is bound to the quick-panel window label and to the actual
 /// gateway port of this launch; no settings, updater, speedtest, check-in or
 /// context-menu command is reachable from it
 fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Result<()> {
@@ -103,10 +101,7 @@ fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resul
             .permission("allow-quick-panel-open-main")
             .permission("allow-quick-panel-tray-defaults")
             .permission("allow-local-agent-quota-snapshot")
-            .permission("allow-quick-panel-set-content-height")
-            .permission("allow-quick-panel-notify-preference")
-            .permission("allow-quick-panel-notify-request-permission")
-            .permission("allow-quick-panel-notify-alert"),
+            .permission("allow-quick-panel-set-content-height"),
     )
 }
 
@@ -141,18 +136,9 @@ fn main() {
             Some(vec!["--from-autostart"]),
         ))
         .plugin(tauri_plugin_shell::init())
-        // Global shortcut: the handler is attached per registration
-        // (`shell::shortcut`), so the plugin is built with no shortcuts and no
-        // global handler - a global handler would also fire for combinations
-        // the user never bound.
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         // 原生对话框：供 shell 的「检查更新…」结果提示（updater 保持无 UI）
         .plugin(tauri_plugin_dialog::init())
-        // System notifications for the quick panel anomaly alerts. The plugin
-        // owns the per-platform API; the shell decides *what* to send and
-        // whether the permission allows it (see shell::notify).
-        .plugin(tauri_plugin_notification::init())
         // ⚠️ 全应用**只能有一处** invoke_handler：tauri-2.12.1/src/app.rs:1727 是
         // `self.invoke_handler = Box::new(..)`（**覆盖式**）——shell 与 updater 各调一次，
         // 后一个会把前一批命令整批静默丢掉（面板只看到 Command not found）。因此在这里合并。
@@ -169,9 +155,6 @@ fn main() {
             shell::quick_panel::quick_panel_open_main,
             shell::quick_panel::quick_panel_tray_defaults,
             shell::quick_panel::quick_panel_set_content_height,
-            shell::notify::quick_panel_notify_preference,
-            shell::notify::quick_panel_notify_request_permission,
-            shell::notify::quick_panel_notify_alert,
             updater::commands::shell_check_update,
             updater::commands::shell_download_update,
             updater::commands::shell_cancel_download,

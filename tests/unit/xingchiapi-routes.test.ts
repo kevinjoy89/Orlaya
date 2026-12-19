@@ -695,7 +695,7 @@ describe("XingchiAPI check-in UI state & account status", () => {
       {
         quotas: [
           { name: "Available Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "USD" },
-          { id: "frozen_balance", name: "Frozen Balance", total: 5, remaining: 5, isCreditBalance: true, currency: "USD" },
+          { name: "Frozen Balance", total: 5, remaining: 5, isCreditBalance: true, currency: "USD" },
           { name: "Dedicated Balance", total: 8, remaining: 8, isCreditBalance: true, currency: "USD" },
         ],
       },

@@ -241,7 +241,7 @@ describe("配额查询方案 C：三类来源、每页5条分页与行布局单�
         layout="row"
         quotas={[
           { name: "Available Balance", total: 50.4828, remaining: 50.4828, isCreditBalance: true, currency: "CNY" },
-          { id: "frozen_balance", name: "Frozen Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
+          { name: "Frozen Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
           { name: "Total Recharged", total: 2.6, remaining: 2.6, isCreditBalance: true, currency: "CNY" },
           { name: "Total Consumed", total: 0.7172, remaining: 0.7172, isCreditBalance: true, currency: "CNY" },
         ]}

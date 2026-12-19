@@ -336,7 +336,7 @@ describe("FunTokenAPI card UI helpers & CNY panel rendering", () => {
       React.createElement(QuotaDialPanel, {
         quotas: [
           { name: "Available Balance", used: 0, total: 48.3828, remaining: 48.3828, isCreditBalance: true, currency: "CNY" },
-          { id: "frozen_balance", name: "Frozen Balance", used: 0, total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
+          { name: "Frozen Balance", used: 0, total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
           { name: "Total Recharged", used: 0, total: 2.6, remaining: 2.6, isCreditBalance: true, currency: "CNY" },
           { name: "Total Consumed", used: 0, total: 0.7172, remaining: 0.7172, isCreditBalance: true, currency: "CNY" },
         ],
@@ -412,8 +412,8 @@ describe("FunTokenAPI card UI helpers & CNY panel rendering", () => {
       {
         quotas: [
           { name: "Available Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
-          { id: "frozen_balance", name: "Frozen Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
-          { id: "consumed", name: "Total Consumed", total: 10, remaining: 10, isCreditBalance: true, currency: "CNY" },
+          { name: "Frozen Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
+          { name: "Total Consumed", total: 10, remaining: 10, isCreditBalance: true, currency: "CNY" },
         ],
       },
       null,

@@ -150,7 +150,7 @@ describe("菜单栏指标分区", () => {
     );
     expect(html).toContain('data-settings-option="tray-source:gateway"');
     expect(html).toContain('data-settings-option="tray-period:day"');
-    expect(html).toContain('data-settings-option="tray-interval:1min"');
+    expect(html).toContain('data-settings-option="quick-panel-refresh-interval:1min"');
   });
 });
 

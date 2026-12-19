@@ -22,7 +22,6 @@ const shell = (overrides: Record<string, unknown> = {}) => ({
   trayUsageEnabled: true,
   trayUsageSource: "gateway",
   trayUsagePeriod: "day",
-  trayUsageInterval: "1min",
   quickPanelDefaultPage: "overview",
   quickPanelRememberPage: false,
   quickPanelAutoRefresh: true,
@@ -119,10 +118,10 @@ describe("setSetting arguments and the save event", () => {
     const writes: Array<[string, unknown]> = [];
     const tree = renderTree((key, value) => writes.push([key, value]));
 
-    const intervalButton = findByData(tree, "data-settings-option", "quick-panel-refresh-interval:60s");
+    const intervalButton = findByData(tree, "data-settings-option", "quick-panel-refresh-interval:1min");
     expect(intervalButton, "interval option").not.toBeNull();
     intervalButton.props.onClick();
-    expect(writes).toEqual([["trayUsageInterval", "60s"]]);
+    expect(writes).toEqual([["trayUsageInterval", "1min"]]);
 
     writes.length = 0;
     const switchButton = findByData(tree, "data-settings-switch", "quickPanelAutoRefresh");

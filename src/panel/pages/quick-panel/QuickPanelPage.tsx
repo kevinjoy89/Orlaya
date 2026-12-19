@@ -239,6 +239,8 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
   }, [refresh, overview]);
 
+  // Keep alerts in the panel so rendering a new quota snapshot has no OS side effects
+  // The overview already shows depleted quotas in its reminder block
   // The quota hint must describe the same scope the reminder block describes, so
   // the worst level is reduced from the watched projects rather than from every
   // known project

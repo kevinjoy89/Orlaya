@@ -31,7 +31,6 @@ export interface TraySettingsShell {
   quickPanelDefaultPage?: string;
   quickPanelRememberPage?: boolean;
   quickPanelAutoRefresh?: boolean;
-  quickPanelRefreshInterval?: string;
   /** Running platform from the payload, not persisted: macos / windows / linux */
   platform?: string;
   /** Local session collection switch; the tray numbers stay zero while it is off */
@@ -227,14 +226,6 @@ export default function TraySettings({
             </Row>
             <Row label="Display period" hint="Usage window to display">
               <Segmented options={TRAY_PERIOD_OPTIONS} value={shell?.trayUsagePeriod || "day"} onChange={(v: string) => onSettingChange?.("trayUsagePeriod", v)} group="tray-period" />
-            </Row>
-            <Row label="Refresh interval" hint="Shared menu bar and quick panel interval">
-              <Segmented
-                options={[{ value: "15s", label: "15 s" }, { value: "30s", label: "30 s" }, { value: "1min", label: "1 min" }, { value: "5min", label: "5 min" }]}
-                value={shell?.trayUsageInterval || shell?.quickPanelRefreshInterval || "30s"}
-                onChange={(v: string) => { onSettingChange?.("trayUsageInterval", v); onSettingChange?.("quickPanelRefreshInterval", v); }}
-                group="tray-interval"
-              />
             </Row>
           </Group>
         ) : null}

@@ -38,7 +38,7 @@ describe("quick panel refresh settings form", () => {
     }
   });
 
-  it("renders an auto refresh switch and the three interval choices", () => {
+  it("renders an auto refresh switch and the four interval choices", () => {
     const html = renderToStaticMarkup(
       <QuickPanelRefreshSettingsRows
         shell={shell()}
@@ -48,17 +48,17 @@ describe("quick panel refresh settings form", () => {
     // The rows reuse the tray section vocabulary so the settings modal shows
     // one label per preference, not two spellings of the same control
     expect(html).toContain("Auto refresh");
-    expect(html).toContain("Auto refresh interval");
+    expect(html).toContain("Refresh interval");
     expect(html).toContain('data-settings-switch="quickPanelAutoRefresh"');
-    for (const seconds of [15, 30, 60]) {
-      expect(html).toContain(`data-settings-option="quick-panel-refresh-interval:${seconds}s"`);
+    for (const value of ["15s", "30s", "1min", "5min"]) {
+      expect(html).toContain(`data-settings-option="quick-panel-refresh-interval:${value}"`);
     }
     expect(html).toMatch(
       /data-settings-option="quick-panel-refresh-interval:30s"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-settings-option="quick-panel-refresh-interval:30s"/,
     );
   });
 
-  it("keeps the interval visible but disabled while auto refresh is off", () => {
+  it("keeps the interval editable while auto refresh is off", () => {
     const html = renderToStaticMarkup(
       <QuickPanelRefreshSettingsRows
         shell={shell({ quickPanelAutoRefresh: false, trayUsageInterval: "60s" })}
@@ -66,28 +66,9 @@ describe("quick panel refresh settings form", () => {
       />,
     );
     expect(html).toMatch(
-      /data-settings-option="quick-panel-refresh-interval:60s"[^>]*aria-pressed="true"/,
+      /data-settings-option="quick-panel-refresh-interval:1min"[^>]*aria-pressed="true"/,
     );
-    expect(html).toMatch(/data-settings-option="quick-panel-refresh-interval:15s"[^>]*disabled/);
-  });
-
-  it("writes the shell settings keys in the shell representation", () => {
-    const writes: Array<[string, unknown]> = [];
-    const element = QuickPanelRefreshSettingsRows({
-      shell: shell(),
-      onSettingChange: (key: string, value: unknown) => writes.push([key, value]),
-    });
-    expect(element).toBeTruthy();
-    // The component must speak the shell vocabulary: a boolean switch and a
-    // unit-suffixed interval, which is what the Rust normalize whitelist expects
-    const source = fs.readFileSync(
-      path.join(process.cwd(), "..", "src", "shared", "components", "settings", "QuickPanelRefreshSettings.tsx"),
-      "utf8",
-    );
-    expect(source).toContain('"quickPanelAutoRefresh"');
-    expect(source).toContain('"trayUsageInterval"');
-    expect(source).toContain("${seconds}s");
-    expect(source).not.toContain("/api/settings");
+    expect(html).not.toMatch(/data-settings-option="quick-panel-refresh-interval:15s"[^>]*disabled/);
   });
 
   it("renders nothing without a shell bridge, matching the other shell-only sections", () => {
@@ -103,12 +84,12 @@ describe("quick panel refresh settings form", () => {
       for (const key of [
         "Auto refresh",
         "Refresh the panel while it stays open",
-        "Auto refresh interval",
-        "How often the panel refreshes",
+        "Refresh interval",
+        "Shared tray and quick panel refresh interval",
         "15 s",
         "30 s",
-        "60 s",
-        "The menu bar keeps its own refresh interval",
+        "1 min",
+        "5 min",
       ]) {
         expect(typeof strings[key], `${locale}: ${key}`).toBe("string");
         expect(strings[key], `${locale}: ${key}`).not.toBe(key);

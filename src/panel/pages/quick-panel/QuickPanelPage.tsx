@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
 import { CostHints, CostSection } from "./cost/CostSection";
-import { UsageCostPanel } from "./cost/UsageCostPanel";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
 import { AlertHints } from "./alerts/AlertHints";
@@ -362,13 +361,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             store={topModelsStore}
             onSelectSource={overview.selectSource}
             onSelectPeriod={overview.selectPeriod}
-            onOpenMain={openMain}
-          />
-          <UsageCostPanel
-            locale={locale}
-            source={overview.state.source}
-            period={overview.state.period}
-            state={cost.state}
           />
         </>
       ) : activeTab === "quota" ? (

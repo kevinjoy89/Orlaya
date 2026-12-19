@@ -175,7 +175,6 @@ function viewProps(overrides: Partial<UsageViewProps> = {}): UsageViewProps {
     onSelectMetric: () => {},
     onSelectDimension: () => {},
     onRetry: () => {},
-    onOpenAnalytics: () => {},
     ...overrides,
   };
 }
@@ -191,10 +190,11 @@ describe("usage page selection ownership", () => {
     expect(source).toContain("onSelectPeriod={onSelectPeriod}");
     expect(source).not.toContain("createUsageStore(");
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
-    const usage = page.slice(page.indexOf("<UsagePage"), page.indexOf("<UsageCostPanel"));
+    const usage = page.slice(page.indexOf("<UsagePage"));
     expect(usage).toContain("store={topModelsStore}");
     expect(usage).toContain("onSelectSource={overview.selectSource}");
     expect(usage).toContain("onSelectPeriod={overview.selectPeriod}");
+    expect(page).not.toContain("<UsageCostPanel");
   });
 });
 
@@ -264,6 +264,7 @@ describe("usage view", () => {
     });
     expect(empty).toContain('data-testid="qp-usage-empty"');
     expect(empty).toContain("Today");
+    expect(empty).not.toContain("Open Usage Analytics");
 
     const loading = renderView({ state: { ...viewProps().state, status: "loading", snapshot: null } });
     expect(loading).toContain('data-testid="qp-usage-loading"');

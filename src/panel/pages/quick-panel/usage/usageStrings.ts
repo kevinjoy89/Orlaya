@@ -48,7 +48,6 @@ export const USAGE_STRINGS = {
   },
   topModelsTitle: { en: "Model ranking", "zh-CN": "模型排行", "zh-TW": "模型排行" },
   viewAll: { en: "View all", "zh-CN": "查看全部", "zh-TW": "查看全部" },
-  openAnalytics: { en: "Open Usage Analytics", "zh-CN": "前往用量分析", "zh-TW": "前往用量分析" },
 } satisfies Record<string, Entry>;
 
 export type UsageStringKey = keyof typeof USAGE_STRINGS;

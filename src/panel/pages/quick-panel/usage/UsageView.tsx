@@ -60,7 +60,6 @@ export interface UsageViewProps {
   onSelectMetric: (metric: UsageMetric) => void;
   onSelectDimension: (dimension: UsageDimension) => void;
   onRetry: () => void;
-  onOpenAnalytics: () => void;
 }
 
 function formatMoney(amount: number, currency: UsageCurrency): string {
@@ -101,7 +100,6 @@ export function UsageView({
   onSelectMetric,
   onSelectDimension,
   onRetry,
-  onOpenAnalytics,
 }: UsageViewProps) {
   const t = (key: UsageStringKey) => usageText(locale, key);
   const qp = (key: "overviewPeriodLabel" | "overviewSourceLabel") => quickPanelText(locale, key);
@@ -178,9 +176,6 @@ export function UsageView({
         <div className="qp-empty" data-testid="qp-usage-empty">
           <h3>{t("emptyTitle")}</h3>
           <p>{t("emptyBody")}</p>
-          <button type="button" className="qp-link" onClick={onOpenAnalytics}>
-            {t("openAnalytics")} ↗
-          </button>
         </div>
       ) : (
         <>
@@ -306,11 +301,6 @@ export function UsageView({
             )}
           </section>
 
-          <div className="qp-overview-actions">
-            <button type="button" className="qp-link" data-testid="qp-usage-analytics" onClick={onOpenAnalytics}>
-              {t("openAnalytics")} ↗
-            </button>
-          </div>
         </>
       )}
     </div>

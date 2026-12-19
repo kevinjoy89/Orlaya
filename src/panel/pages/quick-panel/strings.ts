@@ -46,6 +46,7 @@ export const QUICK_PANEL_STRINGS = {
   tab_routing: { en: "Routing", "zh-CN": "路由", "zh-TW": "路由" },
   tabListLabel: { en: "Quick panel sections", "zh-CN": "快捷面板页面", "zh-TW": "快捷面板頁面" },
   openMain: { en: "Open Orlaya", "zh-CN": "打开 Orlaya", "zh-TW": "開啟 Orlaya" },
+  exit: { en: "Exit Orlaya", "zh-CN": "退出 Orlaya", "zh-TW": "退出 Orlaya" },
   openSettings: {
     en: "Open settings in the main window",
     "zh-CN": "打开主窗口设置",

@@ -85,10 +85,32 @@ describe("quick panel shell wiring", () => {
     expect(rust).toContain("pub async fn quick_panel_open_main");
   });
 
+  it("uses the footer as an exit action in every supported locale", () => {
+    const view = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
+    const strings = read("src/panel/pages/quick-panel/strings.ts");
+    const bridge = read("src/panel/pages/quick-panel/bridge.ts");
+    expect(view).toContain("onExit?.()");
+    expect(view).not.toContain("data-open-target={tabMainTarget(activeTab)}");
+    expect(strings).toContain('en: "Exit Orlaya"');
+    expect(strings).toContain('"zh-CN": "退出 Orlaya"');
+    expect(strings).toContain('"zh-TW": "退出 Orlaya"');
+    expect(bridge).toContain('invoke<void>("quick_panel_exit")');
+  });
+
+  it("routes quick panel exit through the idempotent shell quit lifecycle", () => {
+    const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+    const main = read("desktop-tauri/src-tauri/src/main.rs");
+    expect(rust).toContain("pub fn quick_panel_exit(app: AppHandle)");
+    expect(rust).toContain("super::window::quit(&app)");
+    expect(main).toContain("shell::quick_panel::quick_panel_exit");
+    expect(main).toContain('"allow-quick-panel-exit"');
+  });
+
   it("only exposes the narrow quick panel bridge calls", () => {
     const bridge = read("src/panel/pages/quick-panel/bridge.ts");
     const commands = [...bridge.matchAll(/invoke<[^>]*>\(\s*"([^"]+)"/g)].map((m) => m[1]);
     expect(commands.sort()).toEqual([
+      "quick_panel_exit",
       "quick_panel_hide",
       "quick_panel_notify_alert",
       "quick_panel_notify_preference",

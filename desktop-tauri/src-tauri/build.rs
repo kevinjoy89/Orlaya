@@ -38,6 +38,7 @@ fn main() {
             "shell_context_menu",
             "tray_usage_refresh",
             "quick_panel_hide",
+            "quick_panel_exit",
             "quick_panel_open_main",
             "quick_panel_tray_defaults",
             "quick_panel_set_content_height",

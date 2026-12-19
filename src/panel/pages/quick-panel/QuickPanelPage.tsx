@@ -125,6 +125,10 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     quickPanelBridge.openMain(target).catch(() => {});
   }, []);
 
+  const exit = useCallback(() => {
+    quickPanelBridge.exit().catch(() => {});
+  }, []);
+
   const changeTab = useCallback((tab: QuickPanelTab) => {
     refreshSettings.cancelOpening();
     lastTabRef.current = tab;
@@ -298,6 +302,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       onTabChange={changeTab}
       onRefresh={handleRefresh}
       onOpenMain={openMain}
+      onExit={exit}
       mainRef={mainRef}
       updatedAt={freshness.updatedAt}
       refreshing={freshness.refreshing}

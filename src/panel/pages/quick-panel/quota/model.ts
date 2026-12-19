@@ -99,6 +99,14 @@ function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, value));
 }
 
+function isFrozenBalance(row: QuotaRow): boolean {
+  return isCreditBalanceQuota(row) && /frozen|consumed|spent|recharged/i.test(String(row.name || ""));
+}
+
+function creditBalanceValue(row: QuotaRow): number | null {
+  return finiteNumber(row.remaining ?? row.total);
+}
+
 /**
  * Derive the remaining percentage from a normalized quota row.
  *
@@ -114,8 +122,8 @@ export function getQuotaPercent(row: QuotaRow | null | undefined, noteType?: str
   const remainingPercentage = finiteNumber(row.remainingPercentage);
   if (remainingPercentage !== null) return clampPercent(remainingPercentage);
 
-  // A credit balance row carries an amount, not a quota ceiling — treating its
-  // remaining amount as a percentage would mis-order the account.
+  // Credit balances only have a percentage when the provider explicitly supplies one.
+  // Absolute balances are displayed as amounts and remain outside percentage ordering.
   if (isCreditBalanceQuota(row)) return null;
 
   const remaining = finiteNumber(row.remaining);
@@ -212,7 +220,9 @@ export function buildQuotaItem(
       : "provider";
   const noteType = typeof quota?.noteType === "string" ? quota.noteType : null;
   const authRequired = options.authRequired === true || noteType === "auth" || noteType === "credentials";
-  const rawRows = Array.isArray(quota?.quotas) ? (quota!.quotas as QuotaRowFlags[]) : [];
+  const rawRows = Array.isArray(quota?.quotas)
+    ? (quota!.quotas as QuotaRowFlags[]).filter((row) => !isFrozenBalance(row))
+    : [];
   let windows: QuotaWindowView[] = [];
   if (!authRequired) {
     if (rawRows.length > 0) {
@@ -238,11 +248,21 @@ export function buildQuotaItem(
   if (authRequired) {
     level = "auth";
   } else if (windows.length > 0) {
-    const known = windows
-      .map((window) => window.level)
-      .filter((value) => value !== "unknown");
-    if (known.length > 0) {
-      level = known.reduce((worst, current) =>
+    const balances = rawRows.filter((row) => isCreditBalanceQuota(row));
+    const limits = rawRows.filter((row) => !isCreditBalanceQuota(row));
+    const knownBalanceValues = balances.map(creditBalanceValue).filter((value): value is number => value !== null);
+    const hasPositiveBalance = knownBalanceValues.some((value) => value > 0);
+    const allKnownBalancesEmpty = balances.length > 0 && knownBalanceValues.length === balances.length && !hasPositiveBalance;
+    const knownWindowLevels = windows.map((window) => window.level).filter((value) => value !== "unknown");
+    if (hasPositiveBalance || (balances.length > 0 && !allKnownBalancesEmpty && knownWindowLevels.some((value) => value !== "depleted"))) {
+      level = "normal";
+    } else if (allKnownBalancesEmpty && limits.every((row) => {
+      const value = getQuotaPercent(row, noteType);
+      return value !== null && value <= 0;
+    })) {
+      level = "depleted";
+    } else if (knownWindowLevels.length > 0) {
+      level = knownWindowLevels.reduce((worst, current) =>
         QUOTA_LEVEL_ORDER.indexOf(current) < QUOTA_LEVEL_ORDER.indexOf(worst) ? current : worst,
       );
     }

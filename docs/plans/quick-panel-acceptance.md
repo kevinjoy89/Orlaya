@@ -2,7 +2,7 @@
 
 本文件记录快捷面板（托盘/菜单栏呼出的受限窗口）的跨平台集成验收结果：验收矩阵、性能实测、实机覆盖范围、安全回归与已知限制。验收在集成分支上执行，环境为 macOS（Apple Silicon），使用 debug 构建的真实二进制与真实网关 sidecar。
 
-> 变更注记：面板不再支持固定与拖动，始终停靠托盘图标所在显示器；A7/A8 的场景名与通过项数已按移除后的范围更新。
+> 当前记录以临时快捷面板为准。面板每次显示都贴靠触发图标，隐藏后复用窗口，验收证据区分浏览器渲染、壳层自动化和 macOS 实机行为。
 
 复跑方式：先 `npm --prefix desktop-tauri run gateway:build` 生成负载，再把二进制与 `orlaya-node` 放进非软链目录（`/tmp` 是符号链接，Tauri 会拒绝启动 sidecar），然后逐场景执行。
 
@@ -16,34 +16,54 @@ node desktop-tauri/scripts/verify-shell.mjs --bin <非软链目录>/Orlaya --sce
 
 | 工单 | 验收重点 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| T01 托盘点击 | 单击即时、双击撤销、快速连击抑制、菜单重建后仍生效 | 通过 | `verify-shell --scenario A5`（passed=5）、`shell::tray_click` 的单元测试 |
-| T02 基础窗口 | 按需创建、复用不重建、失焦收起、Esc 分层、登录过期与离线降级、外部导航拒绝、最小 ACL | 通过 | `verify-shell --scenario A6`（passed=12）、`tests/unit/quick-panel-*` |
-| T03 定位与高度 | 图标所在显示器、工作区几何、内容高度自适应、离屏恢复 | 部分通过：macOS 通过，Windows 未实机 | `verify-shell --scenario A7`（passed=4） |
-| T04 设置分组 | 「菜单栏与托盘」位于用量之下、面板收起、关闭返回主窗口、主窗口隐藏时直达 tray、旧配置升级、三语 | 通过 | `verify-shell --scenario A8`（passed=3，含隐藏主窗口路径）、`tests/unit/tray-settings-*`、`shell-settings-i18n` |
-| T05 全局快捷键 | 默认不绑定、可绑定/改绑/解绑、重启恢复、冲突回滚保留旧绑定、与托盘共用 toggle | 部分通过：注册与触发通过，物理按键与真实冲突未自动验证 | `verify-shell --scenario A10`（passed=8） |
-| T06 双数据源概览 | 双源互斥不叠加、切换不写回、总 Token=输入+输出、失败数、缓存命中率、加载/错误/空态 | 通过 | `tests/unit/quick-panel-overview-*`、`usage-tray-summary`、`agent-usage-tray-summary` |
-| T07 成本与计价 | 参考成本、渠道成本与折扣、可比较数、缺价不当 0、缺汇率保留原币、显示币种 | 通过 | `tests/unit/quick-panel-cost-*`、`usage-costs`、`usage-cost-display`、`usage-exchange-rates` |
-| T08 趋势与排行 | 24 小时桶与本地日分桶、空缺补零、三维度联动、维度回退与记忆 | 通过 | `tests/unit/quick-panel-usage-*`（含 `usage-model`、`usage-summary`） |
-| T09 刷新与缓存 | 身份+筛选键控缓存、并发合并、旧响应丢弃、失败保留旧值与时间、登录失效清空、收起停轮询 | 通过 | `tests/unit/quick-panel-refresh-*`、`quick-panel-cache`、`quick-panel-refresh-simulation` |
-| T10 供应商与本地额度 | 阈值 0/10/30 边界、排序、重置/到期/永久/未知、账户脱敏、限频刷新 | 通过 | `tests/unit/quick-panel-quota-*` |
-| T11 关注额度 | 默认关注启用可获额度项、星标持久化、最低剩余额度取最小值、未知不扩大范围、概览最多三项提醒 | 通过 | `tests/unit/quick-panel-watchlist-*`（含 scenario） |
-| T12 菜单栏指标 | 五种指标、未知清空标题不为 0、成本遵循显示币种、最低额度遵循关注范围、非 macOS 隐藏 | 部分通过：标题文本已验证，明暗菜单栏外观未实机核对 | `verify-shell --scenario A9`（passed=6）、`tray-settings-metric` |
-| T13 异常提醒与通知 | 五类提示各带恢复入口、默认关闭、仅升级提醒、同级抑制、权限拒绝、恢复再布防、脱敏文案 | 通过 | `verify-shell --scenario A11`（passed=8）、`quick-panel-alerts-*` |
-| T14 实时请求观察 | 脱敏汇总、401、SSE 断线保留与重订阅去重、耗时统计 | 通过 | `tests/unit/quick-panel-routing-*` |
-| T15 回退链路追踪 | 按真实请求关联尝试、并发隔离、零 Token 失败保留、仅内存 100 条淘汰、重启清空、无追踪不推断 | 通过 | `tests/unit/quick-panel-routing-trace-*`、`routing-trace-memory-feed` |
-| T16 跨平台验收 | 缺陷修复、全场景实机、性能、口径核对、文档 | 部分通过：六个缺陷已修且 macOS 全场景通过，Windows/Linux 未实机 | 本文件、`verify-shell` 全场景与 `quick-panel-acceptance/` 截图 |
+| T01 托盘点击 | 按配置目标直接执行，重复点击幂等，菜单重建后仍生效 | 历史集成证据，当前 GUI 未执行 | `verify-shell --scenario A5` 的历史日志、`shell::tray` 的单元测试；当前脚本契约由 `quick-panel-shell.test.ts` 验证 |
+| T02 基础窗口 | 按需创建、复用不重建、失焦收起、Esc 分层、登录过期与离线降级、外部导航拒绝、最小 ACL | 历史集成证据，当前 GUI 未执行 | `verify-shell --scenario A6` 的历史 passed=12 日志、`tests/unit/quick-panel-*` |
+| T03 定位与高度 | 图标所在显示器、工作区几何、内容高度自适应、离屏恢复 | 当前源码/单测证据，Windows 未实机 | 历史 `verify-shell --scenario A7`（passed=4）、Rust 与面板单测 |
+| T04 设置分组 | 「菜单栏与托盘」位于用量之下、面板收起、关闭返回主窗口、主窗口隐藏时直达 tray、旧配置升级、三语 | 当前源码/单测证据，真实桌面未执行 | 历史 `verify-shell --scenario A8`（passed=3）、`tests/unit/tray-settings-*`、`shell-settings-i18n` |
+| T05 全局快捷键 | 默认不绑定、可绑定/改绑/解绑、重启恢复、冲突回滚保留旧绑定、与托盘共用 toggle | 当前源码/单测证据，物理按键未验证 | 历史 `verify-shell --scenario A10`（passed=8）与快捷键单测 |
+| T06 双数据源概览 | 双源互斥不叠加、切换不写回、总 Token=输入+输出、失败数、缓存命中率、加载/错误/空态 | 当前源码/自动化证据 | `tests/unit/quick-panel-overview-*`、`usage-tray-summary`、`agent-usage-tray-summary` |
+| T07 成本与计价 | 参考成本、渠道成本与折扣、可比较数、缺价不当 0、缺汇率保留原币、显示币种 | 当前源码/自动化证据 | `tests/unit/quick-panel-cost-*`、`usage-costs`、`usage-cost-display`、`usage-exchange-rates` |
+| T08 趋势与排行 | 24 小时桶与本地日分桶、空缺补零、三维度联动、维度回退与记忆 | 当前源码/自动化证据 | `tests/unit/quick-panel-usage-*`（含 `usage-model`、`usage-summary`） |
+| T09 刷新与缓存 | 身份+筛选键控缓存、并发合并、旧响应丢弃、失败保留旧值与时间、登录失效清空、收起停轮询 | 当前源码/自动化证据 | `tests/unit/quick-panel-refresh-*`、`quick-panel-cache`、`quick-panel-refresh-simulation` |
+| T10 供应商与本地额度 | 阈值 0/10/30 边界、排序、重置/到期/永久/未知、账户脱敏、限频刷新 | 当前源码/自动化证据 | `tests/unit/quick-panel-quota-*` |
+| T11 关注额度 | 默认关注启用可获额度项、星标持久化、最低剩余额度取最小值、未知不扩大范围、概览最多三项提醒 | 当前源码/自动化证据 | `tests/unit/quick-panel-watchlist-*`（含 scenario） |
+| T12 菜单栏指标 | 五种指标、未知清空标题不为 0、成本遵循显示币种、最低额度遵循关注范围、非 macOS 隐藏 | 历史壳层证据，菜单栏外观未实机核对 | 历史 `verify-shell --scenario A9`（passed=6）、`tray-settings-metric` |
+| T13 异常提醒与通知 | 五类提示各带恢复入口、默认关闭、仅升级提醒、同级抑制、权限拒绝、恢复再布防、脱敏文案 | 历史壳层证据，真实 GUI 未执行 | 历史 `verify-shell --scenario A11`（passed=8）、`quick-panel-alerts-*` |
+| T14 实时请求观察 | 脱敏汇总、401、SSE 断线保留与重订阅去重、耗时统计 | 当前源码/自动化证据 | `tests/unit/quick-panel-routing-*` |
+| T15 回退链路追踪 | 按真实请求关联尝试、并发隔离、零 Token 失败保留、仅内存 100 条淘汰、重启清空、无追踪不推断 | 当前源码/自动化证据 | `tests/unit/quick-panel-routing-trace-*`、`routing-trace-memory-feed` |
+| T16 跨平台验收 | 状态 fixture、规格清理、macOS 证据和 Windows/Linux 可执行范围验证 | 自动化证据完成，macOS GUI/Windows/Linux 实机未执行 | `tests/fixtures/quick-panel-scenarios.ts`、`tests/unit/quick-panel-acceptance-fixtures.test.tsx`、本文件和 `verify-shell` |
 
-全量自动化门禁：
+证据边界：
+
+- 历史集成记录覆盖 A1–A11 的真实二进制链路。它们来自此前可运行的集成环境，不能作为本次 macOS GUI 验收的替代证据。
+- 当前源码与自动化证据包括 fixture、组件、壳层单测、类型检查、ESLint、Vitest、回归门禁、Rust 测试和截图几何检查。具体数字以 ticket 08 的实际运行记录为准。
+- 本次未执行 macOS GUI selftest、真实桌面交互或截图。现有 Orlaya 实例占用单实例锁，因此本次不把 A6 或其他真实桌面场景标为通过。
+- Windows 和 Linux 实机、交叉编译以及平台上的真实视觉验收仍未执行。
+
+自动化证据摘要（ticket 08 记录）：
 
 ```text
-npx tsc --noEmit                      → 通过
-npx eslint .                          → 0 error / 18 warning（全部为既有文件）
-vitest run（全量）                     → 5852 用例，5752 通过，0 失败，0 集合错误
-verify-no-regression.mjs              → ✅ No regression（now fails=0, baseline known=0）
-cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
+TypeScript、ESLint、Vitest、回归门禁、Rust 和截图几何检查：见 ticket 08 的实际运行结果
+macOS GUI selftest、真实桌面交互与截图：本次未执行
+Windows/Linux 实机与交叉编译：未执行
 ```
 
-## 二、性能实测
+## 二、状态复现入口
+
+开发与测试使用 `tests/fixtures/quick-panel-scenarios.ts` 中的公开 fixture，并通过现有面板组件渲染 seam 验证用户可见状态。fixture 名称与覆盖范围如下。
+
+| Fixture | 覆盖状态 | 观察入口 |
+| --- | --- | --- |
+| `quotaDepleted` | 额度耗尽 | 额度提醒行的 `depleted` 状态 |
+| `noData` | 无数据 | 概览空态及用量分析入口 |
+| `refreshFailed` | 刷新失败 | 保留上次成功数据并显示失败提示 |
+| `gatewayOffline` | 网关离线 | 面板离线降级和恢复入口 |
+| `sessionExpired` | 登录过期 | 清理受保护数据并显示登录入口 |
+| `routingFallback` | 路由回退 | 真实尝试顺序、脱敏账户和最终成功状态 |
+
+正式快捷面板不读取场景参数，不渲染场景选择器、模拟主题控件或模拟托盘条。`quick-panel-acceptance-fixtures.test.tsx` 同时检查这些边界。
+
+## 三、性能实测
 
 测量点在面板自检里：冷启动从托盘 toggle 开始，分别记到「窗口可见」与「页面 URL 就绪」（后者作为「可接受输入」的可观测代理）；重开从 toggle 开始记到复用窗口重新可见。四次独立冷启动采样：
 
@@ -74,7 +94,7 @@ cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
 
 「页面报告会话态」是比 URL 就绪更严格的可交互代理：页面已经完成首次数据装载并可以把焦点交给输入。四组数据都在预算内。
 
-## 三、实机覆盖范围
+## 四、实机覆盖范围
 
 | 项目 | macOS（Apple Silicon） | Windows | Linux |
 | --- | --- | --- | --- |
@@ -86,23 +106,23 @@ cargo test --bin orlaya               → 544 通过 / 0 失败 / 2 忽略
 | 系统通知投递 | 通过（自检用 recording transport 避免打扰本机通知中心；真实授权状态另经 `UNUserNotificationCenter` 读取） | 未验证 | 未验证 |
 | 手动关闭系统通知后的回归 | **未验证**：自动化只能读取授权状态，无法替用户改动系统设置 | — | — |
 
-全部壳层场景在真实二进制与真实网关上逐场景通过：A1 更新对话框、A2 打开更新设置、A3 退出、A4 仅信号退出、A5 托盘点击、A6 面板生命周期、A7 定位与高度、A8 设置直达、A9 菜单栏指标、A10 全局快捷键、A11 异常通知。每个场景收尾都断言壳退出、`orlaya-node` 消失、端口释放与 `.gateway.pid` 清理。
+此前集成记录中的真实二进制与真实网关证据覆盖 A1 更新对话框、A2 打开更新设置、A3 退出、A4 仅信号退出、A5 托盘点击、A6 面板生命周期、A7 定位与高度、A8 设置直达、A9 菜单栏指标、A10 全局快捷键、A11 异常通知；每个场景收尾都断言壳退出、`orlaya-node` 消失、端口释放与 `.gateway.pid` 清理。本次 ticket 08 在当前环境重新尝试 A6 时检测到现有 Orlaya 实例占用单实例 socket，未终止该进程，故没有把本次运行记为新的实机通过证据。
 
-界面渲染证据在 `docs/plans/quick-panel-acceptance/`：概览、用量、额度、路由、路由尝试序列与设置托盘分组共十二张，覆盖浅色与深色。这些截图拍摄于图钉移除前，界面仍含图钉按钮，仅用于布局与主题对照；截图取自浏览器形态、数据写入临时 `DATA_DIR` 的模拟库里，只证明界面渲染、信息层级与两套主题的对比度，**不作为真实数据或壳内行为的证据**；设置弹窗的托盘分组在浏览器里只能读到「正在读取壳层设置」，与「未做壳内外观核对」的结论一致。2026-12-18 的残差收尾（额度提醒四列行、模型排行标题与入口、概览趋势网格与当前柱、hero 单位字号、18px 面板圆角、额度页首行文案）后，7 张必需面板图已按同一 936 宽 @2x 几何全部重拍（同样拍摄于图钉移除前）；本轮用一份临时合成额度 fixture 让提醒块与额度页显示可视内容，截图尺寸、来源、边界与保留的旧图见下节。
+界面渲染证据在 `docs/plans/quick-panel-acceptance/`：概览、用量、额度、路由、路由尝试序列与设置托盘分组共十二张，覆盖浅色与深色。截图取自浏览器形态，数据写入临时 `DATA_DIR` 的模拟库，只证明界面渲染、信息层级与两套主题的对比度，**不作为真实数据或壳内行为的证据**；设置弹窗的托盘分组在浏览器里只能读到「正在读取壳层设置」，与「未做壳内外观核对」的结论一致。截图尺寸、拍摄来源与保留的历史图见下节。
 
 ### 截图尺寸与来源
 
-- 窗口几何：面板窗口为 468 逻辑像素宽，高度随内容变化、最多 728（卡片 420 宽 + 每侧 24 像素阴影余量）；截图按同一窗口尺寸设置 `deviceScaleFactor=2`，宽度固定为 936（468 逻辑像素 @2x）。本轮 7 张必需图的高度都是 1456（936×1456）：新增的额度告警与提醒块、额度账户卡片让内容量达到窗口上限（重拍前概览 1164、额度 914 高，用量与路由已是 1456）；满高时 `.qp-main` 在窗口内滚动，截图只记录首屏。卡片在图中仍是 420 宽，外框 18px 圆角、1px 边框与外阴影都落在 24 像素余量内。
-- 覆盖范围：概览、用量、路由各拍浅色与深色，额度只拍浅色（与上一轮相同，必需名单没有深色额度图）；本轮七张全部重拍。概览的提醒块按「名称 · 窗口 / 剩余条 / 百分比 / 倒计时」四列显示 3 行，额度页显示 `剩余额度 · 重置倒计时` 与 `默认关注全部 · 最低剩余额度 9%`，不再是上一轮的空态。9% 的最低值来自临时 fixture，会让上一轮已有的 `AlertHints` 在四个页签顶部显示红色「额度即将耗尽」横幅。
-- 拍摄方式：`tools/capture-quick-panel.mjs` 通过 CDP 驱动无头 Chromium，登录临时网关后设置视口、语言、浅/深主题并逐页截图；每页先用页面的 `qp-measuring` 布局测量卡片自然高度，再按 `min(728, 卡片高度 + 48)` 调整视口，使窗口高度与实机的内容测量一致；窗口外层的青绿底色取自原型桌面，只用于显出透明窗口里的卡片圆角与阴影。本轮新增可选的 `--quota-fixture <json>`：用 CDP `Fetch` 拦截 `/api/quick-panel/quota`，放行 `?preferences=1` 走真实网关，用 fixture 应答连接列表与逐连接额度；有 fixture 时先打开额度页（让关注范围快照生效）再拍概览、用量、路由。不传该参数时保持上一轮的空态拍摄流程。
-- 数据来源：临时 `DATA_DIR` 中写入合成的 `usageHistory`、`usageDaily`、`requestDetails`、`routingOutcomes` 与 `agent_usage_events`，使概览能展示大字号总量（本轮 16.45M Token / $60.95）、24 小时趋势与模型排行；数据不含真实账号、密钥或请求正文。额度另由一份不入库的临时 fixture JSON 提供 3 个合成供应商连接与 6 个窗口（Claude Code 5 小时 18% / 每周 46%、OpenAI Codex 每周 9% / 5 小时 55%、DeepSeek 每日 24% / 每月 61%；重置时间按拍摄时刻锚定），只用于让提醒行和额度卡片有画面，不是任何真实账户的读数。
-- 已知边界：窗口透明与阴影目前只有浏览器形态截图与单元测试证据，尚未在真实 macOS 壳层实机核对；Windows 透明路径未实机验证。
+- 窗口几何：面板窗口为 468 逻辑像素宽，高度随内容变化、最多 728（卡片 420 宽 + 每侧 24 像素阴影余量）；截图按同一窗口尺寸设置 `deviceScaleFactor=2`，宽度固定为 936（468 逻辑像素 @2x），高度随页面内容在约 914–1456 之间，卡片在图中仍是 420 宽，圆角、1px 边框与外阴影都落在 24 像素余量内。
+- 覆盖范围：概览、用量、路由各拍浅色与深色；额度只拍浅色，且因浏览器形态的模拟库既没有供应商账户也没有本地 Agent 快照而停在空态。
+- 拍摄方式：`tools/capture-quick-panel.mjs` 通过 CDP 驱动无头 Chromium，登录临时网关后设置视口、语言、浅/深主题并逐页截图；每页先用页面的 `qp-measuring` 布局测量卡片自然高度，再按 `min(728, 卡片高度 + 48)` 调整视口，使窗口高度与实机的内容测量一致；窗口外层的青绿底色取自原型桌面，只用于显出透明窗口里的卡片圆角与阴影。
+- 数据来源：临时 `DATA_DIR` 中写入合成的 `usageHistory`、`usageDaily`、`requestDetails`、`routingOutcomes` 与 `agent_usage_events`，使概览能展示大字号总量、参考成本、24 小时趋势与模型排行；数据不含真实账号、密钥或请求正文。
+- 已知边界：窗口透明与阴影目前只有浏览器形态截图与单元测试证据，当前 ticket 08 未能新增真实 macOS 壳层截图或交互证据（现有实例占用单实例锁）；Windows 与 Linux 透明路径未实机验证。
 - 保留旧图：`panel-routing-list.png` 与 `panel-routing-trace-{light,dark}.png` 是路由请求卡片化（T20）之前、按 920 宽旧视口拍摄的历史证据，`settings-tray-{light,dark}.png` 是主窗口设置页的托盘分组而不是快捷面板窗口；两者都无法在 468 宽、内容驱动的面板几何下复现，因此保留并在此说明来源。
 - 复核：`node tools/check-quick-panel-acceptance.mjs` 从 Rust 的 `PANEL_WIDTH`/`PANEL_SHADOW_MARGIN` 与 CSS 的 `--qp-shadow-inset` 推出期望宽度，校验本目录的 7 张面板截图（旧图在允许名单内）；改窗口几何后这一步会点名需要重拍的图
 
 A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKWebView.URL()` 读取页面地址，wry 在窗口尚未挂上 URL 时对该值 `unwrap()`，崩溃发生在主线程并终止整个进程。现改为让页面自己回报 `location.href` 并给每次探测加超时，连续五次运行均通过。
 
-## 四、验收中修掉的缺陷
+## 五、验收中修掉的缺陷
 
 | 缺陷 | 表现 | 修复 |
 | --- | --- | --- |
@@ -113,7 +133,7 @@ A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKW
 | 路由摘要测试随运行时刻失败 | 日窗口上界取 fixture 正午，记录时间却是真实 `now`，过午即落在窗口外 | 记录携带 fixture 时间戳 |
 | 概览页出现两个用量分析入口 | 排行插槽组件自带一个「前往用量分析」，页面底部又渲染一个，同一屏出现两个相同入口 | 传入排行插槽时不再渲染页面级入口，并在测试中固定该行为 |
 
-## 五、安全回归
+## 六、安全回归
 
 | 检查项 | 结论 | 证据 |
 | --- | --- | --- |
@@ -125,7 +145,7 @@ A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKW
 | 登录失效清数据 | 会话失效时清空面板缓存与关注范围快照 | `quick-panel-cache`、`quick-panel-refresh-simulation` |
 | 通知脱敏 | 通知文案取自固定表，不做字符串插值，因此没有拼接注入面 | `shell::notify` 的单测与 A11 |
 
-## 六、数据口径核对
+## 七、数据口径核对
 
 对照主窗口逐项核对（均有对应单测）：
 
@@ -136,21 +156,9 @@ A8 此前存在偶发崩溃（约四次一失败）：旧实现通过原生 `WKW
 - 日趋势固定 24 个本地小时桶，空缺与未来小时补零；其他周期按本地日聚合。
 - 菜单栏指标与面板互不影响：菜单栏按自己的周期/数据源刷新，面板的临时筛选不写回设置。
 
-## 七、已知限制
+## 八、已知限制
 
 - Windows 与 Linux 未做实机验收，托盘菜单、通知投递与多显示器几何在这些平台仅有代码路径与单测覆盖。
 - 全局快捷键的物理按键触发与真实冲突（第二个应用长期占用同一组合）未自动验证；冲突路径由注入式注册器驱动。
 - 「最低剩余额度」依赖面板刷新时发布的关注范围快照，用户从不打开面板时菜单栏该项为空（未知），这是刻意的保守行为。
 - 面板能力依赖外部认证服务与本地 Agent 登录态，离线或未登录时显示锁定/离线提示而非部分数据。
-
-## 八、本轮截图未能用图证明的项
-
-本轮 7 张静态截图覆盖 zh-CN、默认动效、`今天` 周期与窗口封顶时的首屏；以下项未能靠这几张图证明，仍由上一节的矩阵与组件/逻辑测试负责：
-
-- 两个「查看全部 ›」入口（额度提醒、模型排行）及点按后的跳转目标；图里只可见入口文字。
-- 概览趋势的悬停浮层（`时间 · 精确值`）、读屏用的 `aria-label`，以及周/月/年/全部周期下「今天所在桶」的高亮规则和找不到桶时不高亮；本轮图只拍到「今天」17:00 当前小时桶的强调色柱。
-- 额度提醒的健康态、「需授权」、未知的「—」以及旧快照缺窗口名/重置时间时的退化（本轮 fixture 只覆盖 9%、18%、24% 三行提醒）。
-- 繁体中文与英文文案、「减少动态效果」下的表现，以及暗色主题下额度页（本轮额度只拍浅色）。
-- 窗口内滚动后的内容：概览「模型排行」只露出标题、右上「查看全部 ›」与前两行，第三行及其后的部分被首屏裁掉；底栏可见且未见第二个用量分析入口，但「底部已无前往用量分析」只能由测试断言。用量页排行只入镜第一行；「前往用量分析」入口、参考成本/请求子页签与供应商排行都不在本轮图中。
-- 额度页首屏容下 OpenAI Codex 整卡与 Claude Code 卡的大部分（它的两个窗口都在图中），DeepSeek 卡片及其余更下方内容未入镜（它的 24% 只出现在概览提醒行）。
-- 精确像素值：hero 后缀 22px、面板外框 18px 圆角在图中有肉眼对比，但像素级断言来自 CSS/SSR 单测，不能从这张按 2x 导出的 PNG 直接量得。

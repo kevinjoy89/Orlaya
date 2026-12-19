@@ -212,14 +212,12 @@ const SCENARIOS = [
   },
   {
     id: "A5", selftest: "tray-click", sigterm: true,
-    title: "tray-click：单击即时切换浮窗、双击打开主窗口、快速连击与菜单重建后的实际可见结果",
+    title: "tray-click：每次左键直接执行配置目标，重复操作幂等且菜单重建后仍生效",
     expect: [
-      "[selftest][tray] PASS single-click-shows-panel-fast",
-      "[selftest][tray] PASS single-click-toggles-panel-closed",
-      "[selftest][tray] PASS double-click-opens-main-without-panel",
-      "[selftest][tray] PASS rapid-clicks-open-main-once",
-      "[selftest][tray] PASS menu-rebuild-keeps-click",
-      "[selftest][tray] DONE passed=5 failed=0",
+      "[selftest][tray] PASS left-click-shows-panel-idempotently",
+      "[selftest][tray] PASS left-click-opens-main-idempotently",
+      "[selftest][tray] PASS menu-rebuild-keeps-left-click",
+      "[selftest][tray] DONE passed=3 failed=0",
     ],
   },
   {

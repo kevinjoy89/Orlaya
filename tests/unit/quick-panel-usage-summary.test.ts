@@ -85,6 +85,22 @@ afterAll(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+it("keeps 24 logical local hour labels across daylight-saving transitions", () => {
+  const originalTimezone = process.env.TZ;
+  process.env.TZ = "America/Los_Angeles";
+  try {
+    const start = new Date(2026, 2, 8, 0, 0, 0).getTime();
+    const keys = usageSummary.usageBucketKeys("day", start, 24);
+    expect(keys).toHaveLength(24);
+    expect(keys.map((key) => key.slice(-5))).toEqual(
+      Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`),
+    );
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  }
+});
+
 it("builds 24 local hour buckets for the day period and zero fills the gaps", async () => {
   gatewayRow({ hour: 8, prompt: 100, completion: 50, reference: 0.5 });
   gatewayRow({ hour: 8, minute: 30, prompt: 20, completion: 10, reference: 0.25 });

@@ -87,7 +87,7 @@ describe("TraySettings 渲染", () => {
     ]) {
       expect(html, text).toContain(text);
     }
-    // Defaults: single click toggles the panel, overview landing page, no page memory, auto refresh on, 30 s
+    // Defaults: left click shows the panel, overview landing page, no page memory, auto refresh on, 30 s
     expect(
       tagWith(html, 'data-settings-option="tray-left-click:quickPanel"'),
     ).toContain('aria-pressed="true"');

@@ -7,6 +7,30 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel: string) => readFileSync(join(REPO, rel), "utf8");
 
 describe("quick panel shell wiring", () => {
+  it("verifies the current A5 direct left-click selftest contract", () => {
+    const script = read("desktop-tauri/scripts/verify-shell.mjs");
+    const currentA5Markers = [
+      "[selftest][tray] PASS left-click-shows-panel-idempotently",
+      "[selftest][tray] PASS left-click-opens-main-idempotently",
+      "[selftest][tray] PASS menu-rebuild-keeps-left-click",
+      "[selftest][tray] DONE passed=3 failed=0",
+    ];
+    for (const marker of currentA5Markers) {
+      expect(script).toContain(marker);
+    }
+    const oldA5Log = [
+      "[selftest][tray] PASS single-click-shows-panel-fast",
+      "[selftest][tray] PASS single-click-toggles-panel-closed",
+      "[selftest][tray] PASS double-click-opens-main-without-panel",
+      "[selftest][tray] PASS rapid-clicks-open-main-once",
+      "[selftest][tray] PASS menu-rebuild-keeps-click",
+      "[selftest][tray] DONE passed=5 failed=0",
+    ].join("\\n");
+    expect(script).not.toContain("single-click-shows-panel-fast");
+    expect(script).not.toContain("double-click-opens-main-without-panel");
+    expect(script).not.toContain("DONE passed=5 failed=0");
+    expect(currentA5Markers.every((marker) => oldA5Log.includes(marker))).toBe(false);
+  });
   const css = read("src/panel/pages/quick-panel/quick-panel.css");
 
   it("uses the teal-green palette and a dark theme token block", () => {
@@ -97,5 +121,31 @@ describe("quick panel shell wiring", () => {
     expect(hook).toContain(".setContentHeight(");
     expect(css).toContain(".quick-panel.qp-measuring");
     expect(css).toMatch(/\.quick-panel\.qp-measuring\s*\{[^}]*height:\s*auto/);
+  });
+
+  it("keeps the lifecycle temporary and the shell permission surface narrow", () => {
+    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
+    const view = read("src/panel/pages/quick-panel/QuickPanelView.tsx");
+    const bridge = read("src/panel/pages/quick-panel/bridge.ts");
+    const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+    const state = read("desktop-tauri/src-tauri/src/shell/quick_panel_state.rs");
+    const main = read("desktop-tauri/src-tauri/src/main.rs");
+    const plan = read("docs/plans/quick-panel.md");
+    const adr = read("docs/adr/0002-quick-panel-window.md");
+
+    for (const source of [page, view, bridge, rust, state, main]) {
+      expect(source).not.toMatch(/QuickPanelPin|quick_panel_(?:pin_state|set_pinned|start_drag)/);
+      expect(source).not.toMatch(/is_pinned|set_always_on_top|start_dragging|dragged_position|PlacementIntent/);
+    }
+    expect(page).not.toContain("onHide");
+    expect(plan).not.toMatch(/固定后置顶可拖|未固定时|固定与拖动位置|固定与取消/);
+    expect(adr).not.toMatch(/置顶|拖动|固定状态|位置记忆/);
+
+    expect(rust).toContain("placement::place_panel");
+    expect(rust).toContain("pub(super) fn on_focus_lost");
+    expect(rust).toContain("hide(app)");
+    expect(main).toContain("allow-quick-panel-set-content-height");
+    expect(main).not.toContain("allow-quick-panel-set-pinned");
+    expect(main).not.toContain("allow-quick-panel-start-drag");
   });
 });

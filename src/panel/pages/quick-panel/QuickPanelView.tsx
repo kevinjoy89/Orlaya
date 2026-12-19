@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { BrandMark } from "@/shared/components/BrandMark";
 import {
   QUICK_PANEL_TABS,
@@ -15,6 +15,7 @@ import {
   quickPanelAgeSeconds,
   quickPanelFreshness,
 } from "./freshness";
+import { quickPanelTabKeyDown } from "./tabs";
 
 export type { QuickPanelLocale, QuickPanelTab, QuickPanelTarget, QuickPanelStatus };
 
@@ -25,7 +26,6 @@ export interface QuickPanelViewProps {
   /** Actual loopback port of the gateway this window is bound to */
   port?: number;
   onTabChange?: (tab: QuickPanelTab) => void;
-  onHide?: () => void;
   onRefresh?: () => void;
   onOpenMain?: (target: QuickPanelTarget) => void;
   /** Scroll container ref owned by the page wrapper */
@@ -98,7 +98,6 @@ export function QuickPanelView({
   activeTab,
   port,
   onTabChange,
-  onHide,
   onRefresh,
   onOpenMain,
   mainRef,
@@ -112,6 +111,7 @@ export function QuickPanelView({
   const t = (key: QuickPanelStringKey, vars?: Record<string, string | number>) =>
     quickPanelText(locale, key, vars);
   const openMain = (target: QuickPanelTarget) => onOpenMain?.(target);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // The footer keeps the last successful timestamp even when the refresh failed
   const stamp = (() => {
@@ -130,6 +130,9 @@ export function QuickPanelView({
         return t("updatedNever");
     }
   })();
+  const sessionStatus = t(STATUS_KEY[status]);
+  const refreshStatus = refreshing ? t("updating") : t("statusRunning");
+  const refreshErrorStatus = refreshError ? t("refreshFailedShort") : "";
 
   return (
     <section
@@ -139,6 +142,18 @@ export function QuickPanelView({
       aria-label={t("pageLabel")}
       ref={panelRef as RefObject<HTMLElement>}
     >
+      <div className="qp-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="qp-live-status">
+        {t("liveRefreshStatus", { status: refreshStatus })}
+      </div>
+      <div className="qp-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="qp-live-error">
+        {refreshErrorStatus ? t("liveErrorStatus", { status: refreshErrorStatus }) : ""}
+      </div>
+      <div className="qp-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="qp-live-session">
+        {t("liveSessionStatus", { status: sessionStatus })}
+      </div>
+      <div className="qp-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="qp-live-updated">
+        {t("liveUpdatedStatus", { status: stamp })}
+      </div>
       <header className="qp-header">
         <div className="qp-brand">
           <BrandMark size={22} title="" />
@@ -160,20 +175,20 @@ export function QuickPanelView({
         <button
           type="button"
           className="qp-icon-button"
-          aria-label={t("openSettings")}
-          title={t("openSettings")}
-          onClick={() => openMain("settings")}
-        >
-          <Icon path={ACTION_ICONS.settings} />
-        </button>
-        <button
-          type="button"
-          className="qp-icon-button"
           aria-label={t("openMain")}
           title={t("openMain")}
           onClick={() => openMain("dashboard")}
         >
           <Icon path={ACTION_ICONS.open} />
+        </button>
+        <button
+          type="button"
+          className="qp-icon-button"
+          aria-label={t("openSettings")}
+          title={t("openSettings")}
+          onClick={() => openMain("settings")}
+        >
+          <Icon path={ACTION_ICONS.settings} />
         </button>
       </header>
 
@@ -183,14 +198,24 @@ export function QuickPanelView({
           return (
             <button
               key={tab}
+              ref={(node) => {
+                tabRefs.current[QUICK_PANEL_TABS.indexOf(tab)] = node;
+              }}
               type="button"
               role="tab"
               id={`qp-tab-${tab}`}
               aria-selected={selected}
-              aria-controls={`qp-panel-${tab}`}
+              aria-controls={selected ? `qp-panel-${tab}` : undefined}
               tabIndex={selected ? 0 : -1}
               className={selected ? "qp-tab qp-tab-selected" : "qp-tab"}
               onClick={() => onTabChange?.(tab)}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLButtonElement>) => {
+                const result = quickPanelTabKeyDown(tab, event.key);
+                if (!result.handled || !result.tab) return;
+                event.preventDefault();
+                onTabChange?.(result.tab);
+                tabRefs.current[QUICK_PANEL_TABS.indexOf(result.tab)]?.focus();
+              }}
             >
               <Icon path={TAB_ICONS[tab]} size={15} />
               {t(`tab_${tab}` as QuickPanelStringKey)}
@@ -205,7 +230,6 @@ export function QuickPanelView({
         role="tabpanel"
         aria-labelledby={`qp-tab-${activeTab}`}
         ref={mainRef as RefObject<HTMLElement>}
-        aria-live="polite"
       >
         {status === "locked" ? (
           <div className="qp-notice" data-testid="qp-locked">
@@ -251,7 +275,7 @@ export function QuickPanelView({
           className="qp-stamp"
           data-testid="qp-updated"
           data-port={port ? String(port) : undefined}
-          aria-live="polite"
+          aria-hidden="true"
           // The exact time and the gateway port stay available on hover so the
           // footer keeps the freshness wording readable at the panel width
           title={[
@@ -268,21 +292,12 @@ export function QuickPanelView({
             className="qp-stamp-failure"
             data-testid="qp-refresh-failed"
             role="status"
+            aria-hidden="true"
             title={t("showingLastSuccessful")}
           >
             {t("refreshFailedShort")}
           </span>
         ) : null}
-        <button
-          type="button"
-          className="qp-icon-button qp-footer-refresh"
-          data-testid="qp-footer-refresh"
-          aria-label={t("refresh")}
-          title={t("refresh")}
-          onClick={() => onRefresh?.()}
-        >
-          <Icon path={ACTION_ICONS.refresh} size={15} />
-        </button>
         <span className="qp-spacer" />
         <button
           type="button"

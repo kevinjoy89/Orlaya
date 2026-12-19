@@ -224,6 +224,43 @@ describe("quick panel routing feed subscription lifecycle", () => {
     feed.detach();
   });
 
+  it("coalesces concurrent manual refreshes into one summary request", async () => {
+    const pending = Promise.withResolvers<any>();
+    const fetchImpl = vi.fn(() => pending.promise);
+    const { feed } = makeFeed({ fetchImpl });
+    feed.attach();
+
+    const first = feed.refresh();
+    const second = feed.refresh();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    pending.resolve({ ok: true, status: 200, json: async () => snapshot({ observedAt: "coalesced" }) });
+    await Promise.all([first, second]);
+    expect(feed.getState().snapshot.observedAt).toBe("coalesced");
+    feed.detach();
+  });
+
+  it("aborts an error probe when the panel is hidden", async () => {
+    const pending = Promise.withResolvers<any>();
+    const fetchImpl = vi.fn((_url: string, init: RequestInit) => {
+      expect(init.signal).toBeDefined();
+      return pending.promise;
+    });
+    const { feed, win } = makeFeed({ fetchImpl });
+    feed.attach();
+    const source = FakeEventSource.instances[0];
+    source.emitError();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const signal = fetchImpl.mock.calls[0][1].signal as AbortSignal;
+
+    win.dispatchEvent(new Event("orlaya:quick-panel-hidden"));
+    expect(signal.aborted).toBe(true);
+    pending.resolve({ ok: true, status: 200, json: async () => snapshot({ observedAt: "late" }) });
+    await flush();
+    expect(feed.getState()).toMatchObject({ status: "idle", snapshot: null });
+    feed.detach();
+  });
+
   it("treats a 403 summary answer as unauthorized and a network failure as offline when empty", async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) }));
     const { feed } = makeFeed({ fetchImpl });

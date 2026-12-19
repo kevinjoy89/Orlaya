@@ -157,7 +157,7 @@ export function shortcutErrorNotice(code: string): string {
 
 // Left click actions, mirroring TRAY_LEFT_CLICK_ACTIONS in the shell
 const LEFT_CLICK_OPTIONS = [
-  { value: "quickPanel", label: "Toggle quick panel" },
+  { value: "quickPanel", label: "Show quick panel" },
   { value: "mainWindow", label: "Open main window" },
 ];
 
@@ -276,11 +276,11 @@ export default function TraySettings({
         description="Tray behavior and quick panel preferences"
       />
       <SectionBody>
-        {/* Left click behaviour: what a single click on the tray icon does */}
+        {/* Left click behaviour: what a left click on the tray icon does */}
         <Group>
           <Row
             label="Left-click action"
-            hint="What a single click on the tray icon does"
+            hint="What a left click on the tray icon does"
           >
             <Segmented
               options={LEFT_CLICK_OPTIONS}

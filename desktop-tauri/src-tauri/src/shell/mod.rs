@@ -5,19 +5,22 @@
 //! `tauri.conf.json` 与 `capabilities/**` 归 packaging。
 //!
 //! 模块划分：
-//!   - `tray`     托盘图标 + 托盘菜单 + 点击/双击（`desktop/main.js:1483-1508`）
+//!   - `tray`     tray icon + tray menu + left-click target dispatch (`desktop/main.js:1483-1508`)
 //!   - `menus`    应用菜单（macOS 含 Edit）+ 右键菜单 + 全局菜单事件（`main.js:1321-1425, 521-545`）
 //!   - `commands` IPC：设置读写 + 右键菜单命令（`main.js:679-698, preload.js:10-25`）
 //!   - `window`   显隐 / Dock / 退出（`main.js:413-430, 2148-2154`）
 //!   - `i18n`     菜单文案（`main.js:900-1313`）
 //!   - `shim.js`  注入面板的 `window.orlayaShell` 桥 + 右键菜单触发脚本
 //!
-//! 三条已核实的硬事实（别按直觉写，出处见 `docs/plans/2026-10-07-tauri-shell-api-notes.md`）：
-//!   1. **macOS 上 Cmd/Ctrl+C/V/A 需要 Edit 菜单项**才生效——正确做法是**加菜单**，
-//!      不是重写 Electron 那 80 行 `before-input-event` shim（`main.js:512-560`）。
-//!   2. **Tauri v2 没有 Electron 那样的 context-menu 事件**——右键菜单用
-//!      `WebviewWindow::popup_menu_at`，触发靠壳注入的 init 脚本挂 DOM `contextmenu` 再 invoke 回来。
-//!   3. **`TrayIconEvent` 的 `DoubleClick` 是 Windows only**（macOS/Linux 用两次 Click 判时差）。
+//! Two verified platform facts (see `docs/plans/2026-10-07-tauri-shell-api-notes.md`):
+//!   1. **macOS needs Edit menu items for Cmd/Ctrl+C/V/A**. The correct fix is to
+//!      add the menu instead of rewriting Electron's 80-line `before-input-event`
+//!      shim (`main.js:512-560`).
+//!   2. **Tauri v2 has no Electron-style context-menu event**. The right-click
+//!      menu uses `WebviewWindow::popup_menu_at`, triggered by the injected init
+//!      script's DOM `contextmenu` listener and invoke call.
+//!   3. **Tray left clicks execute their configured target directly**. They do
+//!      not classify single and double clicks.
 //!
 //! 关闭行为对齐 `desktop/main.js:600-614` 的三档 closeAction；Tauri **没有** Electron 的
 //! `close` 事件 `preventDefault`，拦截靠 `RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. } }`
@@ -51,7 +54,6 @@ mod settings_contract;
 mod shortcut;
 mod signals;
 mod tray;
-mod tray_click;
 mod tray_usage;
 pub mod agent_usage;
 mod window;
@@ -80,9 +82,6 @@ pub const TRAY_ID: &str = "orlaya-tray";
 pub struct ShellState {
     /// 是否正在退出（对齐 `main.js:41` 的 `quitting`）：为真时关窗不再 prevent。
     quitting: AtomicBool,
-    /// Tray click arbitration state: turns raw left-button events into at most
-    /// one resolved gesture per physical action.
-    pub tray_click: Mutex<tray_click::TrayClickArbiter>,
     /// webview 缩放倍率（webview 没有 zoom getter，只能自己记账）。
     pub zoom: Mutex<f64>,
     /// 面板尚未加载完时暂存的 `shell:open-settings` 载荷（对齐 Electron 的
@@ -109,7 +108,6 @@ impl ShellState {
         let explicit = explicit_locale(app);
         Self {
             quitting: AtomicBool::new(false),
-            tray_click: Mutex::new(tray_click::TrayClickArbiter::default()),
             zoom: Mutex::new(1.0),
             pending_open: Mutex::new(None),
             locale: Mutex::new(resolve_app_locale(explicit, i18n::system_locale())),

@@ -39,7 +39,6 @@ export interface ParsedUsageQuery {
   error?: string;
 }
 
-const HOUR_MS = 3600000;
 const HOUR_BUCKET_COUNT = 24;
 
 /**
@@ -249,10 +248,11 @@ export function usageBucketKeys(
   bucketCount: number,
 ): string[] {
   if (period === "day") {
-    return Array.from({ length: HOUR_BUCKET_COUNT }, (_, index) => {
-      const at = new Date(startMs + index * HOUR_MS);
-      return `${localDay(at.getTime())} ${String(at.getHours()).padStart(2, "0")}:00`;
-    });
+    const day = localDay(startMs);
+    return Array.from(
+      { length: HOUR_BUCKET_COUNT },
+      (_, index) => `${day} ${String(index).padStart(2, "0")}:00`,
+    );
   }
   const keys: string[] = [];
   const start = new Date(startMs);

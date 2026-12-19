@@ -32,14 +32,11 @@ function pad2(value: number): string {
 }
 
 /**
- * Key of the bucket that contains the given instant
+ * Return the local bucket key containing an instant
  *
- * Hour grids use hourly keys in local time and every other grid uses local
- * day keys, matching the labels the gateway builds its buckets from
- *
- * @param bucketKind Grid granularity of the snapshot
- * @param now Timestamp in milliseconds since the epoch
- * @return Bucket key for the current local hour or local day
+ * @param bucketKind Snapshot bucket granularity
+ * @param now Timestamp in milliseconds
+ * @return Current local hour or day bucket key
  */
 export function currentBucketKey(
   bucketKind: QuickPanelUsageSnapshot["bucketKind"],

@@ -136,6 +136,13 @@ describe("RoutingTraceDetail", () => {
     expect(html).toMatch(/data-attempt-index="3"/);
   });
 
+  it("shows each recorded attempt's token count inside the expanded card", () => {
+    const html = render();
+    expect(html).toContain('data-attempt-index="3"');
+    expect(html).toMatch(/class="qp-routing-trace-attempt-tokens">0 Token</);
+    expect(html).toMatch(/class="qp-routing-trace-attempt-tokens">8\.2K Token</);
+  });
+
   it("keeps zero-token failed attempts visible instead of hiding them", () => {
     const html = render();
     const zeroRows = html.match(/data-total-tokens="0"/g) || [];

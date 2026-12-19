@@ -28,7 +28,6 @@ import {
 import {
   computeLowestRemaining,
   resolveWatchScope,
-  selectTightestWindow,
   toWatchlistItem,
   toggleStar as toggleStarInList,
   type LowestRemaining,
@@ -323,7 +322,6 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
       ...toWatchlistItem(account),
       providerLabel: account.providerLabel,
       accountLabel: maskAccountLabel(account.accountLabel),
-      ...selectTightestWindow(account.windows),
     }));
     try {
       deps.writeWatchSnapshot(entries);

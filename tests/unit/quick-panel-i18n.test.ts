@@ -48,6 +48,18 @@ describe("quick panel strings", () => {
     expect(quickPanelText("en", "offlineAction")).toBe("Open Orlaya");
   });
 
+  it("keeps live status announcements localized in all three locales", () => {
+    expect(quickPanelText("en", "liveRefreshStatus", { status: "Updating…" })).toBe(
+      "Refresh status: Updating…",
+    );
+    expect(quickPanelText("zh-CN", "liveSessionStatus", { status: "登录已过期" })).toBe(
+      "登录状态：登录已过期",
+    );
+    expect(quickPanelText("zh-TW", "liveUpdatedStatus", { status: "剛剛更新" })).toBe(
+      "最近成功更新時間：剛剛更新",
+    );
+  });
+
   it("falls back to English for an unknown locale", () => {
     expect(quickPanelText("fr" as any, "statusRunning")).toBe("Running");
   });

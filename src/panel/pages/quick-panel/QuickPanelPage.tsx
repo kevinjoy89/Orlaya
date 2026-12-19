@@ -218,7 +218,10 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   // The overview trend reuses the snapshot the top-models store already
   // requests for the selected source and period, so the first screen never
   // starts a second usage query of its own
-  const trendSnapshot = topModelsState.snapshot;
+  const snapshotMatchesSelection =
+    topModelsState.source === overview.state.source && topModelsState.period === overview.state.period;
+  const trendSnapshot = snapshotMatchesSelection ? topModelsState.snapshot : null;
+  const rankingRows = snapshotMatchesSelection ? topModelsState.snapshot?.rankings.model ?? [] : [];
 
   useLayoutEffect(() => {
     refreshDetails.current = () => {
@@ -297,7 +300,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       activeTab={activeTab}
       port={port}
       onTabChange={changeTab}
-      onHide={collapse}
       onRefresh={handleRefresh}
       onOpenMain={openMain}
       mainRef={mainRef}
@@ -348,7 +350,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             ranking: (
               <UsageTopModels
                 locale={locale}
-                rows={topModelsState.snapshot?.rankings.model ?? []}
+                rows={rankingRows}
                 onOpenUsage={openUsage}
               />
             ),

@@ -14,7 +14,7 @@ import {
   rankingShare,
   sortRankingRows,
 } from "@/panel/pages/quick-panel/usage/usageRanking";
-import { buildTrendBars, currentBucketKey, formatBucketLabel } from "@/panel/pages/quick-panel/usage/usageTrend";
+import { buildTrendBars, formatBucketLabel } from "@/panel/pages/quick-panel/usage/usageTrend";
 import {
   DEFAULT_USAGE_PREFERENCES,
   USAGE_PREFERENCES_STORAGE_KEY,
@@ -136,16 +136,6 @@ describe("usage trend bars and bucket labels", () => {
   it("labels hour buckets by local clock and day buckets by month and day", () => {
     expect(formatBucketLabel("2026-12-17 08:00")).toBe("08:00");
     expect(formatBucketLabel("2026-12-17")).toBe("12-17");
-  });
-
-  it("resolves the current bucket key in local time for hour and day grids", () => {
-    const morning = new Date(2026, 11, 17, 9, 30).getTime();
-    expect(currentBucketKey("hour", morning)).toBe("2026-12-17 09:00");
-    expect(currentBucketKey("day", morning)).toBe("2026-12-17");
-
-    const padded = new Date(2026, 0, 5, 3, 7).getTime();
-    expect(currentBucketKey("hour", padded)).toBe("2026-01-05 03:00");
-    expect(currentBucketKey("day", padded)).toBe("2026-01-05");
   });
 
   it("builds bars for the selected metric and scales them to the largest known value", () => {

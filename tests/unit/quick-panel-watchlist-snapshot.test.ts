@@ -28,8 +28,6 @@ const entry: WatchSnapshotEntry = {
   level: "normal",
   providerLabel: "Claude",
   accountLabel: "work@example.org",
-  windowName: "Weekly",
-  windowResetAt: "2026-12-20T00:00:00.000Z",
 };
 
 describe("watch snapshot", () => {
@@ -37,78 +35,6 @@ describe("watch snapshot", () => {
     const storage = memoryStorage();
     writeWatchSnapshot([entry], storage);
     expect(readWatchSnapshot(storage)).toEqual([entry]);
-  });
-
-  it("normalizes missing window fields from older snapshots to null", () => {
-    const storage = memoryStorage();
-    storage.setItem(WATCH_SNAPSHOT_KEY, JSON.stringify([
-      {
-        id: "legacy",
-        enabled: true,
-        quotaCapable: true,
-        source: "provider",
-        worstPercent: 42,
-        level: "normal",
-        providerLabel: "Claude",
-        accountLabel: null,
-      },
-    ]));
-    expect(readWatchSnapshot(storage)).toEqual([
-      {
-        id: "legacy",
-        enabled: true,
-        quotaCapable: true,
-        source: "provider",
-        worstPercent: 42,
-        level: "normal",
-        providerLabel: "Claude",
-        accountLabel: null,
-        windowName: null,
-        windowResetAt: null,
-      },
-    ]);
-  });
-
-  it("normalizes invalid window fields to null and keeps valid ones", () => {
-    const storage = memoryStorage();
-    storage.setItem(WATCH_SNAPSHOT_KEY, JSON.stringify([
-      {
-        ...entry,
-        id: "invalid-name",
-        windowName: 42,
-        windowResetAt: "not-a-date",
-      },
-      {
-        ...entry,
-        id: "blank-name",
-        windowName: "   ",
-        windowResetAt: 123,
-      },
-      {
-        ...entry,
-        id: "valid",
-        windowName: " Weekly ",
-        windowResetAt: "2026-12-20T00:00:00.000Z",
-      },
-    ]));
-    const result = readWatchSnapshot(storage);
-    expect(result.map((item) => [item.id, item.windowName, item.windowResetAt])).toEqual([
-      ["invalid-name", null, null],
-      ["blank-name", null, null],
-      ["valid", "Weekly", "2026-12-20T00:00:00.000Z"],
-    ]);
-  });
-
-  it("normalizes invalid window fields before writing them", () => {
-    const storage = memoryStorage();
-    writeWatchSnapshot(
-      [{ ...entry, windowName: 42 as unknown as string, windowResetAt: "not-a-date" }],
-      storage,
-    );
-    expect(readWatchSnapshot(storage)[0]).toMatchObject({
-      windowName: null,
-      windowResetAt: null,
-    });
   });
 
   it("returns an empty snapshot when nothing was stored", () => {

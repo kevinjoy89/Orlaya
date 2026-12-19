@@ -56,6 +56,9 @@ export class QuickPanelRoutingFeed {
   private source: RoutingEventSource | null = null;
   private attached = false;
   private probing = false;
+  private probeController: AbortController | null = null;
+  private refreshController: AbortController | null = null;
+  private refreshInFlight: Promise<void> | null = null;
   private readonly env: RoutingFeedEnvironment;
 
   constructor(env: RoutingFeedEnvironment = {}) {
@@ -97,7 +100,7 @@ export class QuickPanelRoutingFeed {
     return !doc || doc.visibilityState !== "hidden";
   }
 
-  private fetchSummary = async (): Promise<FetchResult> => {
+  private fetchSummary = async (signal?: AbortSignal): Promise<FetchResult> => {
     const fetchImpl = this.env.fetchImpl ?? (globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined);
     if (!fetchImpl) return { kind: "error" };
     try {
@@ -106,6 +109,7 @@ export class QuickPanelRoutingFeed {
         cache: "no-store",
         credentials: "same-origin",
         headers: { accept: "application/json" },
+        signal,
       });
       if (response.status === 401 || response.status === 403) return { kind: "locked" };
       if (!response.ok) return { kind: "error" };
@@ -118,6 +122,10 @@ export class QuickPanelRoutingFeed {
   };
 
   private closeSource(): void {
+    this.probeController?.abort();
+    this.probeController = null;
+    this.refreshController?.abort();
+    this.refreshController = null;
     const source = this.source;
     this.source = null;
     if (!source) return;
@@ -175,8 +183,11 @@ export class QuickPanelRoutingFeed {
   private async probeAfterStreamError(): Promise<void> {
     if (this.probing) return;
     this.probing = true;
+    const controller = new AbortController();
+    this.probeController = controller;
     try {
-      const result = await this.fetchSummary();
+      const result = await this.fetchSummary(controller.signal);
+      if (controller.signal.aborted || !this.attached || !this.isVisible()) return;
       if (result.kind === "locked") {
         this.lock();
       } else if (result.kind === "snapshot") {
@@ -186,6 +197,7 @@ export class QuickPanelRoutingFeed {
         this.setState({ snapshot: result.snapshot, updatedAt: this.now() });
       }
     } finally {
+      if (this.probeController === controller) this.probeController = null;
       this.probing = false;
     }
   }
@@ -245,19 +257,30 @@ export class QuickPanelRoutingFeed {
    * @return Resolves once the fetch result has been folded into the state
    */
   async refresh(): Promise<void> {
-    const result = await this.fetchSummary();
-    if (result.kind === "locked") {
-      this.lock();
-      return;
-    }
-    if (result.kind === "snapshot") {
-      this.setState({ snapshot: result.snapshot, updatedAt: this.now() });
-      if (!this.source && this.attached && this.isVisible() && this.state.status !== "locked") {
-        this.ensureSource();
+    if (this.refreshInFlight) return this.refreshInFlight;
+    const controller = new AbortController();
+    this.refreshController = controller;
+    const operation = (async () => {
+      const result = await this.fetchSummary(controller.signal);
+      if (controller.signal.aborted || !this.attached || !this.isVisible()) return;
+      if (result.kind === "locked") {
+        this.lock();
+        return;
       }
-      return;
+      if (result.kind === "snapshot") {
+        this.setState({ snapshot: result.snapshot, updatedAt: this.now() });
+        if (!this.source && this.state.status !== "locked") this.ensureSource();
+        return;
+      }
+      if (!this.state.snapshot) this.setState({ status: "offline" });
+    })();
+    this.refreshInFlight = operation;
+    try {
+      await operation;
+    } finally {
+      if (this.refreshController === controller) this.refreshController = null;
+      if (this.refreshInFlight === operation) this.refreshInFlight = null;
     }
-    if (!this.state.snapshot) this.setState({ status: "offline" });
   }
 }
 

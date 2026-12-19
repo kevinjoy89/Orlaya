@@ -229,7 +229,10 @@ export function buildQuotaItem(
     }
   }
 
-  const worstPercent = tightestWindowOf(windows)?.remainingPercent ?? null;
+  const percentValues = windows
+    .map((window) => window.remainingPercent)
+    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const worstPercent = percentValues.length > 0 ? Math.min(...percentValues) : null;
 
   let level: QuotaLevel = "unknown";
   if (authRequired) {
@@ -257,31 +260,6 @@ export function buildQuotaItem(
     worstPercent: authRequired ? null : worstPercent,
     windows,
   };
-}
-
-/**
- * Find the window that decides the lowest known remaining percentage
- *
- * Ties keep the first window in display order, and windows without a finite
- * percentage never win
- *
- * @param windows Quota windows in display order
- * @return The winning window, or null when no window has a comparable percentage
- */
-export function tightestWindowOf(
-  windows: QuotaWindowView[] | null | undefined,
-): QuotaWindowView | null {
-  let tightest: QuotaWindowView | null = null;
-  let lowest: number | null = null;
-  for (const window of Array.isArray(windows) ? windows : []) {
-    const percent = window?.remainingPercent;
-    if (typeof percent !== "number" || !Number.isFinite(percent)) continue;
-    if (lowest === null || percent < lowest) {
-      tightest = window;
-      lowest = percent;
-    }
-  }
-  return tightest;
 }
 
 /**

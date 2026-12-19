@@ -2,12 +2,10 @@
 //!
 //! ## One toggle path
 //!
-//! A shortcut press must behave exactly like a tray single click: same window,
-//! same placement, same collapse rules. The handler therefore calls
-//! `quick_panel::toggle`, which is the same entry the tray gesture and the
-//! panel's own hide command use. Anything else would give the shortcut its own
-//! visibility rules and the panel would start behaving differently depending on
-//! how it was opened.
+//! A shortcut press keeps its existing toggle semantics for the quick panel,
+//! including placement and collapse rules. The handler calls
+//! `quick_panel::toggle`, while tray left clicks use their independently
+//! configured direct target.
 //!
 //! ## Why rebinding is not "unregister then register"
 //!

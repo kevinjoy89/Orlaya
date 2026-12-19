@@ -4,11 +4,7 @@ import {
   buildOverviewReminders,
   type ReminderInput,
 } from "@/panel/pages/quick-panel/watchlist/reminders";
-import {
-  resolveWatchScope,
-  selectTightestWindow,
-} from "@/panel/pages/quick-panel/watchlist/model";
-import type { QuotaWindowView } from "@/panel/pages/quick-panel/quota/model";
+import { resolveWatchScope } from "@/panel/pages/quick-panel/watchlist/model";
 
 function item(
   id: string,
@@ -30,8 +26,6 @@ function item(
     level: options.level || (percent === null ? "unknown" : "normal"),
     providerLabel: options.providerLabel || id,
     accountLabel: options.accountLabel === undefined ? null : options.accountLabel,
-    windowName: null,
-    windowResetAt: null,
   };
 }
 
@@ -146,68 +140,5 @@ describe("overview quota reminders", () => {
     const scope = resolveWatchScope(items, []);
     const reminders = buildOverviewReminders(items, []);
     expect(reminders.watchedCount).toBe(scope.watched.length);
-  });
-});
-
-describe("tightest window selection", () => {
-  function quotaWindow(
-    name: string,
-    remainingPercent: number | null,
-    resetAt: string | null = null,
-  ): QuotaWindowView {
-    return {
-      id: name,
-      name,
-      remainingPercent,
-      level: remainingPercent === null ? "unknown" : "normal",
-      kind: "recurring",
-      resetAt,
-    };
-  }
-
-  it("picks the window that decides the lowest remaining percentage", () => {
-    const selected = selectTightestWindow([
-      quotaWindow("5h", 45, "2026-12-17T05:00:00.000Z"),
-      quotaWindow("Weekly", 8, "2026-12-20T00:00:00.000Z"),
-    ]);
-    expect(selected).toEqual({
-      windowName: "Weekly",
-      windowResetAt: "2026-12-20T00:00:00.000Z",
-    });
-  });
-
-  it("keeps the first window when the lowest percentages tie", () => {
-    const selected = selectTightestWindow([
-      quotaWindow("first", 20, "2026-12-17T05:00:00.000Z"),
-      quotaWindow("second", 20, "2026-12-18T05:00:00.000Z"),
-    ]);
-    expect(selected.windowName).toBe("first");
-    expect(selected.windowResetAt).toBe("2026-12-17T05:00:00.000Z");
-  });
-
-  it("does not let windows with an unknown percentage win", () => {
-    const selected = selectTightestWindow([
-      quotaWindow("Unknown", null, "2026-12-17T05:00:00.000Z"),
-      quotaWindow("Known", 30, "2026-12-18T05:00:00.000Z"),
-    ]);
-    expect(selected).toEqual({
-      windowName: "Known",
-      windowResetAt: "2026-12-18T05:00:00.000Z",
-    });
-  });
-
-  it("returns nulls when there is no comparable window", () => {
-    expect(selectTightestWindow([])).toEqual({ windowName: null, windowResetAt: null });
-    expect(selectTightestWindow([quotaWindow("Unknown", null)])).toEqual({
-      windowName: null,
-      windowResetAt: null,
-    });
-  });
-
-  it("normalizes an empty window name and an invalid reset time to null", () => {
-    const selected = selectTightestWindow([
-      quotaWindow("  ", 5, "not-a-date"),
-    ]);
-    expect(selected).toEqual({ windowName: null, windowResetAt: null });
   });
 });

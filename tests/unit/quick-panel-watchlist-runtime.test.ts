@@ -176,8 +176,6 @@ describe("quota runtime watch scope", () => {
     expect(b.worstPercent).toBe(4);
     expect(b.level).toBe("tight");
     expect(b.providerLabel).toBeTruthy();
-    expect(b.windowName).toBe("session");
-    expect(b.windowResetAt).toBe(FUTURE);
   });
 
   it("clears the overview snapshot when the session locks", async () => {
@@ -190,7 +188,7 @@ describe("quota runtime watch scope", () => {
   });
 });
 
-it("keeps the masked account label on the snapshot and omits it from reminder rows", async () => {
+it("never publishes the original account label in masked reminders", async () => {
   const writeWatchSnapshot = vi.fn();
   const { runtime } = harness({
     fetchProviderConnections: async () => [connection("b", "claude", { name: "private@example.invalid" })],
@@ -205,10 +203,8 @@ it("keeps the masked account label on the snapshot and omits it from reminder ro
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { QuotaReminders } = await import("@/panel/pages/quick-panel/watchlist/QuotaReminders");
   const html = renderToStaticMarkup(createElement(QuotaReminders, { items, locale: "en", stars: [] }));
+  expect(html).toContain("p***@example.invalid");
   expect(html).not.toContain("private@example.invalid");
-  expect(html).not.toContain("p***@example.invalid");
-  expect(html).toContain("session");
-  expect(html).toContain("4%");
 });
 
 it("does not republish a signed-out account after a delayed star write", async () => {

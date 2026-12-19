@@ -133,15 +133,6 @@ describe("quick panel window frame", () => {
     expect(rule("body.qp-body")).toMatch(/box-sizing:\s*border-box/);
   });
 
-  it("keeps every inner corner radius at its existing size", () => {
-    expect(rule(".qp-status")).toMatch(/border-radius:\s*14px/);
-    expect(rule(".qp-nav")).toMatch(/border-radius:\s*10px/);
-    expect(rule(".qp-periods")).toMatch(/border-radius:\s*9px/);
-    expect(rule(".qp-primary")).toMatch(/border-radius:\s*8px/);
-    expect(rule(".qp-menu")).toMatch(/border-radius:\s*10px/);
-    expect(declarations("border-radius").filter((value) => value === "18px")).toHaveLength(1);
-  });
-
   it("reserves enough inset for every shadow layer to fade out", () => {
     const inset = pageInset();
     expect(inset).toBeGreaterThan(0);

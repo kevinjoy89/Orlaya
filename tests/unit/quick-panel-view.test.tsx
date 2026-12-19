@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   QuickPanelView,
   type QuickPanelStatus,
-  type QuickPanelTab,
 } from "@/panel/pages/quick-panel/QuickPanelView";
 
 function render(overrides: Partial<React.ComponentProps<typeof QuickPanelView>> = {}) {
@@ -14,7 +13,6 @@ function render(overrides: Partial<React.ComponentProps<typeof QuickPanelView>> 
       status="ready"
       activeTab="overview"
       onTabChange={() => {}}
-      onHide={() => {}}
       onRefresh={() => {}}
       onOpenMain={() => {}}
       {...overrides}
@@ -51,12 +49,23 @@ describe("QuickPanelView foundation", () => {
     expect(html).toContain('data-active-tab="usage"');
   });
 
-  it("uses a scrollable middle region between fixed header and footer", () => {
-    const html = render();
+  it("keeps the main content static and exposes focused live status regions", () => {
+    const html = render({ refreshError: true, refreshing: true, status: "locked" });
     expect(html.indexOf('class="qp-header"')).toBeGreaterThanOrEqual(0);
     expect(html.indexOf('class="qp-main"')).toBeGreaterThan(html.indexOf('class="qp-header"'));
     expect(html.indexOf('class="qp-footer"')).toBeGreaterThan(html.indexOf('class="qp-main"'));
-    expect(html).toContain('aria-live="polite"');
+    expect(html).toMatch(/class="qp-main"[^>]*role="tabpanel"/);
+    expect(html).not.toMatch(/class="qp-main"[^>]*aria-live=/);
+    for (const testId of ["qp-live-status", "qp-live-error", "qp-live-session", "qp-live-updated"]) {
+      expect(html).toContain(`data-testid="${testId}"`);
+    }
+    expect((html.match(/role="status" aria-live="polite"/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("uses a roving tab index for the selected tab", () => {
+    const html = render({ activeTab: "usage" });
+    expect(html).toMatch(/id="qp-tab-usage"[^>]*aria-selected="true"[^>]*tabindex="0"/);
+    expect(html).toMatch(/id="qp-tab-overview"[^>]*aria-selected="false"[^>]*tabindex="-1"/);
   });
 
   it("shows the offline fallback with an entry back to the main window", () => {
@@ -116,11 +125,22 @@ describe("QuickPanelView foundation", () => {
     expect(render({ activeTab: "routing" })).toContain('data-open-target="routing"');
   });
 
-  it("labels the header actions in the active locale", () => {
+  it("orders the header actions as refresh, main window, then settings", () => {
     const html = render({ locale: "zh-TW" });
-    expect(html).toContain('aria-label="重新整理"');
-    expect(html).toContain('aria-label="開啟主視窗設定"');
-    expect(html).toContain('aria-label="開啟 Orlaya"');
+    const refresh = html.indexOf('aria-label="重新整理"');
+    const main = html.indexOf('aria-label="開啟 Orlaya"');
+    const settings = html.indexOf('aria-label="開啟主視窗設定"');
+    expect(refresh).toBeGreaterThanOrEqual(0);
+    expect(main).toBeGreaterThan(refresh);
+    expect(settings).toBeGreaterThan(main);
+  });
+
+  it("keeps footer freshness and main-window entry without a duplicate refresh action", () => {
+    const html = render({ locale: "en", refreshError: true });
+    expect(html).toContain('data-testid="qp-updated"');
+    expect(html).toContain('data-testid="qp-refresh-failed"');
+    expect(html).toContain('data-open-target="dashboard"');
+    expect(html).not.toContain('data-testid="qp-footer-refresh"');
   });
 });
 
@@ -135,12 +155,10 @@ describe("quick panel status labels", () => {
     expect(render({ status })).toContain(label);
   });
 
-  it("renders every tab id", () => {
-    const tabs: QuickPanelTab[] = ["overview", "quota", "usage", "routing"];
-    for (const tab of tabs) {
-      const html = render({ activeTab: tab });
-      expect(html).toContain(`id="qp-tab-${tab}"`);
-      expect(html).toContain(`aria-controls="qp-panel-${tab}"`);
-    }
+  it("associates only the active tab with the rendered panel", () => {
+    const html = render({ activeTab: "usage" });
+    expect(html).toContain('id="qp-tab-usage" aria-selected="true" aria-controls="qp-panel-usage"');
+    expect(html).not.toMatch(/id="qp-tab-(overview|quota|routing)"[^>]*aria-controls=/);
+    expect(html).toContain('id="qp-panel-usage"');
   });
 });

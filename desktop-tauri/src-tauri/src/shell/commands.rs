@@ -52,7 +52,6 @@ const WRITABLE_SETTING_KEYS: &[&str] = &[
     "quickPanelDefaultPage",
     "quickPanelRememberPage",
     "quickPanelAutoRefresh",
-    "trayUsageInterval",
 ];
 
 /// Whether the panel may write this settings key.
@@ -81,6 +80,10 @@ pub async fn shell_set_settings(
         || key == "trayUsageInterval"
         || key == "trayUsageSource"
         || key == "trayMetric";
+    let panel_preferences_changed = matches!(
+        key.as_str(),
+        "trayUsageInterval" | "quickPanelAutoRefresh" | "quickPanelDefaultPage" | "quickPanelRememberPage"
+    );
     let is_agent_usage = key == "agentUsageEnabled";
     if key == "launchAtLogin" {
         set_autostart(&app, value.as_bool() == Some(true))?;
@@ -94,6 +97,12 @@ pub async fn shell_set_settings(
         patch.insert(key, value);
         // 唯一实现对：`crate::settings`（Lead 持有，行为逐条对齐 desktop/settings.js）。
         crate::settings::write(&data_dir, Value::Object(patch));
+        // The main window's DOM events cannot reach the separate panel webview
+        if panel_preferences_changed {
+            if let Some(panel) = super::quick_panel::window(&app) {
+                let _ = panel.eval("window.dispatchEvent(new Event('orlaya:quick-panel-refresh-settings-changed'))");
+            }
+        }
     }
     // 对齐 main.js:692 的 `updateTrayMenu()`：设置变化后刷新托盘（幂等、便宜）。
     //

@@ -45,7 +45,7 @@ pub const DEFAULT_TRAY_USAGE_PERIOD: &str = "day";
 
 /// 托盘用量刷新间隔档位（面板发字符串，拉取线程换算毫秒）。
 pub const TRAY_USAGE_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"];
-pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
+pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "30s";
 
 /// 托盘用量数据源（面板「托盘数据源」分段选项一一对应）。
 ///   gateway — 网关转发统计；local — 本机 Agent 会话事件合计
@@ -72,11 +72,6 @@ pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
 /// Page the quick panel opens on; values match the panel's section keys.
 pub const QUICK_PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
 pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
-
-/// Quick panel auto-refresh interval steps; the page converts them to
-/// milliseconds itself.
-pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"];
-pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
 
 /// Quick panel preference defaults. Kept as constants so "auto-refresh on,
 /// page not remembered" is expressed once; both `Default` and `normalize`
@@ -202,16 +197,20 @@ fn read_raw(data_dir: &Path) -> Value {
 /// 取值校验：非法/缺失一律回退默认。对应 `desktop/settings.js:44-63` 的 `normalize`。
 pub fn normalize(raw: &Value) -> ShellSettings {
     let base = ShellSettings::default();
-    let Value::Object(raw_map) = raw else {
+    let Value::Object(map) = raw else {
         return base;
     };
-    let mut migrated = raw_map.clone();
-    if !migrated.contains_key("trayUsageInterval") {
-        if let Some(value) = migrated.get("quickPanelRefreshInterval").cloned() {
-            migrated.insert("trayUsageInterval".into(), value);
-        }
-    }
-    let map = &migrated;
+    // Prefer the shared key and recover old panel values expressed in seconds
+    let interval = ["trayUsageInterval", "quickPanelRefreshInterval"]
+        .iter()
+        .filter_map(|key| map.get(*key)?.as_str())
+        .map(|value| match value {
+            "60s" => "1min",
+            "300s" => "5min",
+            other => other,
+        })
+        .find(|value| TRAY_USAGE_INTERVALS.contains(value))
+        .unwrap_or(DEFAULT_TRAY_USAGE_INTERVAL);
     let mut next = ShellSettings {
         close_action: map
             .get("closeAction")
@@ -294,14 +293,7 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             "quickPanelAutoRefresh",
             base.quick_panel_auto_refresh,
         ),
-        // Read the old quick-panel key only for migration. New writes use the
-        // shared tray interval field.
-        tray_usage_interval: enum_value(
-            map,
-            "trayUsageInterval",
-            &QUICK_PANEL_REFRESH_INTERVALS,
-            DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
-        ),
+        tray_usage_interval: interval.to_string(),
     };
     next.tray_usage_enabled = next.tray_metric != "icon";
     next
@@ -518,7 +510,7 @@ mod tests {
         }));
         assert!(!s.tray_usage_enabled);
         assert_eq!(s.tray_usage_period, "day");
-        assert_eq!(s.tray_usage_interval, "1min");
+        assert_eq!(s.tray_usage_interval, "30s");
         assert_eq!(s.tray_usage_source, "gateway");
 
         // 合法取值全部保留并写盘往返

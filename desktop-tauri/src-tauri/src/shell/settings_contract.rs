@@ -36,19 +36,13 @@ fn tmp(name: &str) -> std::path::PathBuf {
 /// The JS suite deep-compares every key with `toEqual`; the Rust equivalent is
 /// "serializing yields exactly these keys with the right values".
 ///
-/// ⚠️ 键数从 6 变 9 是本仓新增的 `locale`（见 `settings.rs` 头注）与
-/// 托盘用量三键 `trayUsageEnabled` / `trayUsagePeriod` / `trayUsageInterval`；
-/// 9 变 10 是本机 Agent 用量开关 `agentUsageEnabled`（默认 true）；
-/// 10 变 11 是托盘用量数据源 `trayUsageSource`（默认 gateway）。
-/// 11 -> 16 adds the tray and quick panel preferences: `trayLeftClickAction`,
-/// `quickPanelDefaultPage`, `quickPanelRememberPage`, `quickPanelAutoRefresh`
-/// and `trayUsageInterval`.
-/// 16 -> 17 adds the menu bar metric `trayMetric`, which now also decides
-/// `trayUsageEnabled`.
-/// 它们与 `commands.rs::settings_payload` 额外插入的 `launchAtLogin` / `appVersion` / `platform` 不同——
-/// 那三个是**载荷**字段，不落盘。
+/// The tray and panel share one persisted interval and the metric determines
+/// the legacy enabled flag. Old panel intervals are migration inputs only
+///
+/// The payload adds launchAtLogin, appVersion and platform at runtime
+/// so none of those keys belongs in the settings file
 #[test]
-fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
+fn js_case_02_default_shape_is_exactly_the_sixteen_known_keys() {
     let value = serde_json::to_value(ShellSettings::default()).unwrap();
     let map = value.as_object().expect("设置必须是 JSON 对象");
     let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
@@ -65,7 +59,6 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
             "locale",
             "quickPanelAutoRefresh",
             "quickPanelDefaultPage",
-            "trayUsageInterval",
             "quickPanelRememberPage",
             "trayLeftClickAction",
             "trayMetric",
@@ -74,7 +67,7 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
             "trayUsagePeriod",
             "trayUsageSource"
         ],
-        "the key set must be exactly these 20 (an extra key is unregistered; a missing one reads as undefined in the panel)"
+        "the key set must be exactly these 16 (an extra key is unregistered; a missing one reads as undefined in the panel)"
     );
     assert_eq!(map["closeAction"], json!("dock"));
     assert_eq!(map["checkUpdates"], json!(true));
@@ -85,7 +78,6 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
     assert_eq!(map["trayMetric"], json!("icon"), "默认仅图标，与既有 trayUsageEnabled=false 等价");
     assert_eq!(map["trayUsageEnabled"], json!(false), "托盘用量默认关闭");
     assert_eq!(map["trayUsagePeriod"], json!("day"));
-    assert_eq!(map["trayUsageInterval"], json!("1min"));
     assert_eq!(
         map["trayUsageSource"],
         json!("gateway"),
@@ -95,7 +87,7 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
     assert_eq!(
         map["trayLeftClickAction"],
         json!("quickPanel"),
-        "the tray left click toggles the panel by default (existing behaviour)"
+        "the tray left click shows the panel by default"
     );
     assert_eq!(map["quickPanelDefaultPage"], json!("overview"));
     assert_eq!(map["quickPanelRememberPage"], json!(false));
@@ -162,11 +154,19 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
             page
         );
     }
-    for interval in ["15s", "30s", "60s"] {
+    for (interval, expected) in [("15s", "15s"), ("30s", "30s"), ("60s", "1min"), ("300s", "5min")] {
         assert_eq!(
             normalize(&json!({"quickPanelRefreshInterval": interval})).tray_usage_interval,
-            interval
+            expected
         );
+    }
+
+    for (current, expected) in [("5min", "5min"), ("invalid", "15s")] {
+        let settings = normalize(&json!({
+            "trayUsageInterval": current,
+            "quickPanelRefreshInterval": "15s",
+        }));
+        assert_eq!(settings.tray_usage_interval, expected);
     }
 
     let d = tmp("quick-panel-prefs-roundtrip");
@@ -180,7 +180,10 @@ fn quick_panel_preference_keys_fall_back_and_roundtrip() {
     assert_eq!(back.quick_panel_default_page, "quota");
     assert!(back.quick_panel_remember_page);
     assert!(!back.quick_panel_auto_refresh);
-    assert_eq!(back.tray_usage_interval, "60s");
+    assert_eq!(back.tray_usage_interval, "1min");
+    let stored: serde_json::Value = serde_json::from_slice(&std::fs::read(settings_path(&d)).unwrap()).unwrap();
+    assert_eq!(stored["trayUsageInterval"], "1min");
+    assert!(stored.get("quickPanelRefreshInterval").is_none());
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -224,7 +227,6 @@ fn legacy_eleven_key_file_upgrades_without_losing_values() {
     assert_eq!(before.quick_panel_default_page, "overview");
     assert!(!before.quick_panel_remember_page);
     assert!(before.quick_panel_auto_refresh);
-    assert_eq!(before.tray_usage_interval, "30s");
 
     // Write back even a patch that only touches a new key: it lands on disk and nothing else is lost
     write(&d, json!({"trayLeftClickAction": "mainWindow"}));

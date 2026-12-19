@@ -68,6 +68,10 @@ pub(crate) fn last_title() -> Option<String> {
         .clone()
 }
 
+/// Wake the single polling loop when settings change, including during a fetch
+#[cfg(target_os = "macos")]
+static RELOAD: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 /// 拉取循环入口，由 `shell::init` 调用。
 ///
 /// 非 macOS 直接返回（`set_title` 是 macOS only，拉了也显示不出来）。
@@ -78,7 +82,10 @@ pub fn start(app: &AppHandle) {
         tauri::async_runtime::spawn(async move {
             loop {
                 let sleep = tick(&app).await;
-                tokio::time::sleep(sleep).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(sleep) => {},
+                    _ = RELOAD.notified() => {},
+                }
             }
         });
     }
@@ -88,21 +95,12 @@ pub fn start(app: &AppHandle) {
     }
 }
 
-/// 设置变化后的即时钩子：立刻拉一次（或清理），不等下一轮。
-/// 由 `shell_set_settings` 在写入 `trayUsage*` 键后调用。
-/// 连续改三个键会触发三次，拉取本身幂等且便宜，不做防抖。
-pub fn reload(app: &AppHandle) {
+/// Start a new polling period immediately and coalesce pending refreshes
+///
+/// @param _app Desktop handle retained for the cross-platform refresh API
+pub fn reload(_app: &AppHandle) {
     #[cfg(target_os = "macos")]
-    {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tick(&app).await;
-        });
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = app;
-    }
+    RELOAD.notify_one();
 }
 
 /// Refresh the tray from a panel request, at most once every five seconds.
@@ -159,21 +157,7 @@ async fn tick(app: &AppHandle) -> Duration {
     let period = settings.tray_usage_period.as_str();
     let source = settings.tray_usage_source.as_str();
 
-    // `icon` never needs a number, but the tooltip still describes the period
-    if metric == "icon" {
-        let Some(summary_all) = fetch_summary(app, source).await else {
-            clear(app);
-            return IDLE_POLL;
-        };
-        let Some(summary) = summary_all.get(period) else {
-            clear(app);
-            return IDLE_POLL;
-        };
-        set_title(app, "");
-        set_tooltip(app, &build_tooltip(source, period, super::locale(app), summary));
-        return interval_ms(&settings.tray_usage_interval);
-    }
-
+    let delay = interval_ms(&settings.tray_usage_interval);
     // Cost and the lowest quota are answered by the metric endpoint; the two
     // usage counters come from the tray summary so one refresh fills both the
     // title and the tooltip.
@@ -184,12 +168,12 @@ async fn tick(app: &AppHandle) -> Duration {
             // Gateway not ready or request failed: keep the icon alone with no placeholder,
             // because a number appears only once it is real, and restore the default tooltip
             clear(app);
-            return IDLE_POLL;
+            return delay;
         };
         let Some(summary) = summary_all.get(period) else {
             log::warn!("托盘用量：响应缺少周期 {period}");
             clear(app);
-            return IDLE_POLL;
+            return delay;
         };
         let title = summary_metric_title(metric, summary);
         // The tooltip has three lines: source and period, the abbreviated token total
@@ -211,8 +195,7 @@ async fn tick(app: &AppHandle) -> Duration {
         }
     }
 
-    // 刷新间隔按当前配置换算。
-    interval_ms(&settings.tray_usage_interval)
+    delay
 }
 
 /// Ask the gateway for the menu bar title of a metric that needs its own
@@ -612,9 +595,10 @@ fn trim_zeros(s: String) -> String {
 #[cfg(target_os = "macos")]
 fn interval_ms(v: &str) -> Duration {
     match v {
-        "30s" => Duration::from_secs(30),
+        "15s" => Duration::from_secs(15),
+        "1min" => Duration::from_secs(60),
         "5min" => Duration::from_secs(300),
-        _ => Duration::from_secs(60),
+        _ => Duration::from_secs(30),
     }
 }
 
@@ -654,6 +638,20 @@ fn set_tooltip(app: &AppHandle, tooltip: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Check the actual polling delay after settings normalization
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tray_polling_follows_the_shared_interval_with_panel_refresh_off() {
+        for (value, seconds) in [("15s", 15), ("30s", 30), ("1min", 60), ("5min", 300)] {
+            let settings = crate::settings::normalize(&serde_json::json!({
+                "trayUsageInterval": value,
+                "quickPanelAutoRefresh": false,
+                "trayMetric": "tokens"
+            }));
+            assert_eq!(interval_ms(&settings.tray_usage_interval), Duration::from_secs(seconds));
+        }
+    }
 
     /// 与 `formatCompactNumber.js` 的 19 个边界用例同源（视觉契约）。
     #[test]

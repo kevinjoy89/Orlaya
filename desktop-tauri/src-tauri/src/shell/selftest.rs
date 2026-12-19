@@ -33,7 +33,7 @@
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-placement  # multi-monitor work-area placement and content-height selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry collapses, main window section=tray
-//! ORLAYA_SHELL_SELFTEST=tray-metric            # menu bar metric titles: icon clears, each metric keeps its own shape
+//! ORLAYA_SHELL_SELFTEST=tray-metric            # macOS menu bar titles and icon-only cleanup
 //! ```
 //!
 //! 触发时机**统一在网关就绪后**：即主窗口加载到面板页（host = 127.0.0.1）完成时
@@ -91,7 +91,7 @@ pub fn on_panel_ready(app: &AppHandle, webview_label: &str) {
 
     log::info!("[selftest] 网关就绪，触发场景 {spec:?}");
     let Some(scenario) = parse(&spec) else {
-        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-placement / quick-panel-settings）");
+        log::warn!("[selftest] 无法识别的场景 {spec:?}（可用：update-dialog / quit / open-settings[:section] / tray-click / quick-panel / quick-panel-placement / quick-panel-settings / tray-metric）");
         return;
     };
 

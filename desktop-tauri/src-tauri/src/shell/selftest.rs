@@ -29,7 +29,7 @@
 //! ORLAYA_SHELL_SELFTEST=quit                   # 就绪后走 window::quit（正常退出路径，等价托盘「退出」）
 //! ORLAYA_SHELL_SELFTEST=open-settings:updates  # 就绪后走 open_settings(Some("updates"))（补发/分段）
 //! ORLAYA_SHELL_SELFTEST=open-settings          # 同上，不带分段
-//! ORLAYA_SHELL_SELFTEST=tray-click             # tray click arbitration selftest (single / double / rapid / menu rebuild)
+//! ORLAYA_SHELL_SELFTEST=tray-click             # tray left-click target selftest (panel / main window / menu rebuild)
 //! ORLAYA_SHELL_SELFTEST=quick-panel            # restricted quick panel window lifecycle, auth, offline and navigation selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-placement  # multi-monitor work-area placement and content-height selftest
 //! ORLAYA_SHELL_SELFTEST=quick-panel-settings   # panel settings entry collapses, main window section=tray

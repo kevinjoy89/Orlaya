@@ -94,11 +94,17 @@ html.dark .qp-routing-trace {
   font-weight: 600;
 }
 
+.qp-routing-trace-attempt-tokens,
 .qp-routing-trace-duration {
   flex-shrink: 0;
   min-width: 52px;
+  color: var(--qp-muted);
   text-align: right;
   font-size: 11px;
+}
+
+.qp-routing-trace-attempt-tokens {
+  min-width: 66px;
 }
 
 @media (max-width: 400px) {

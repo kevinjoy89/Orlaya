@@ -63,10 +63,9 @@ pub const DEFAULT_TRAY_USAGE_SOURCE: &str = "gateway";
 pub const TRAY_METRICS: [&str; 5] = ["icon", "tokens", "cost", "requests", "lowestQuota"];
 pub const DEFAULT_TRAY_METRIC: &str = "icon";
 
-/// Tray left-click action, the persisted key behind "restore single-click to
-/// the main window".
-///   quickPanel - toggle the quick panel (default, the existing behaviour);
-///   mainWindow - open the main window directly
+/// Tray left-click action, the persisted target for every left-button click.
+///   quickPanel - show and focus the quick panel;
+///   mainWindow - open and focus the main window
 pub const TRAY_LEFT_CLICK_ACTIONS: [&str; 2] = ["quickPanel", "mainWindow"];
 pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
 

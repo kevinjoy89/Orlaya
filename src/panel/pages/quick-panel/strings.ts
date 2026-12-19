@@ -135,6 +135,26 @@ export const QUICK_PANEL_STRINGS = {
   updatedNever: { en: "Not updated yet", "zh-CN": "尚未更新", "zh-TW": "尚未更新" },
   updating: { en: "Updating…", "zh-CN": "正在更新…", "zh-TW": "正在更新…" },
   refreshFailedShort: { en: "Refresh failed", "zh-CN": "刷新失败", "zh-TW": "重新整理失敗" },
+  liveRefreshStatus: {
+    en: "Refresh status: {status}",
+    "zh-CN": "刷新状态：{status}",
+    "zh-TW": "重新整理狀態：{status}",
+  },
+  liveErrorStatus: {
+    en: "Error: {status}",
+    "zh-CN": "错误：{status}",
+    "zh-TW": "錯誤：{status}",
+  },
+  liveSessionStatus: {
+    en: "Session status: {status}",
+    "zh-CN": "登录状态：{status}",
+    "zh-TW": "登入狀態：{status}",
+  },
+  liveUpdatedStatus: {
+    en: "Last successful update: {status}",
+    "zh-CN": "最近成功更新时间：{status}",
+    "zh-TW": "最近成功更新時間：{status}",
+  },
   showingLastSuccessful: {
     en: "Showing the last successful data",
     "zh-CN": "显示上次成功的数据",

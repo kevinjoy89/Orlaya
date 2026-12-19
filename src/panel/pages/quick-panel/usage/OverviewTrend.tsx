@@ -16,7 +16,7 @@ export interface OverviewTrendProps {
   locale: QuickPanelLocale;
   /** Snapshot of the current source and period, or null while it loads */
   snapshot: QuickPanelUsageSnapshot | null;
-  /** Timestamp used to pick the current bucket; defaults to the render time */
+  /** Timestamp used to determine the highlighted current bucket */
   now?: number;
 }
 
@@ -52,7 +52,7 @@ export function OverviewTrend({ locale, snapshot, now = Date.now() }: OverviewTr
   const bars = buildTrendBars(snapshot.buckets, "tokens");
   const axis = axisIndexes(bars.length).map((index) => bars[index]);
   const hourGrid = snapshot.bucketKind === "hour";
-  const currentKey = currentBucketKey(snapshot.bucketKind, now);
+  const activeBucketKey = currentBucketKey(snapshot.bucketKind, now);
   const classes = ["qp-trend", "qp-trend-compact"];
   if (hourGrid) classes.push("qp-trend-hour");
   if (bars.length > DENSE_BUCKETS) classes.push("qp-trend-dense");
@@ -66,7 +66,7 @@ export function OverviewTrend({ locale, snapshot, now = Date.now() }: OverviewTr
       role="group"
     >
       <div className={classes.join(" ")}>
-        <TrendBars bars={bars} currentKey={currentKey} showTooltip />
+        <TrendBars bars={bars} currentKey={activeBucketKey} showTooltip />
       </div>
       <div className="qp-trend-axis" aria-hidden="true">
         {axis.map((bar) => (

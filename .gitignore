@@ -81,6 +81,7 @@ ecosystem.config.*
 .script/
 .codegraph/
 .PR/
+.scratch/
 
 # Kiro local workspace state
 .kiro/

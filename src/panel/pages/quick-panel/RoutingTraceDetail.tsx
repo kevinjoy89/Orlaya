@@ -50,6 +50,9 @@ function AttemptRow({
       >
         {outcome}
       </span>
+      <small className="qp-routing-trace-attempt-tokens">
+        {formatTraceTokens(attempt.totalTokens)}
+      </small>
       <small className="qp-routing-trace-duration">{formatDuration(attempt.durationMs)}</small>
     </li>
   );

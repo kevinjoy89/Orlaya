@@ -295,14 +295,14 @@ fn reveal(app: &AppHandle, window: &tauri::WebviewWindow) {
     }
 }
 
-/// Toggle the quick panel: hide when visible, otherwise create or reveal it.
-pub(super) fn toggle(app: &AppHandle) {
+/// Show and focus the quick panel, creating it on first use.
+///
+/// Repeated calls remain visible and focused, which is the tray left-click
+/// contract. The toggle entry point below remains available to the menu and
+/// global shortcut, whose existing semantics are unchanged.
+pub(super) fn show(app: &AppHandle) {
     if let Some(existing) = window(app) {
-        if existing.is_visible().unwrap_or(false) {
-            hide(app);
-        } else {
-            reveal(app, &existing);
-        }
+        reveal(app, &existing);
         return;
     }
     match ensure_window(app) {
@@ -310,6 +310,19 @@ pub(super) fn toggle(app: &AppHandle) {
         Ok(None) => log::warn!("快捷面板：网关或守卫令牌尚未就绪，无法创建窗口"),
         Err(e) => log::error!("创建快捷面板窗口失败：{e}"),
     }
+}
+
+/// Toggle the quick panel: hide when visible, otherwise create or reveal it.
+pub(super) fn toggle(app: &AppHandle) {
+    if let Some(existing) = window(app) {
+        if existing.is_visible().unwrap_or(false) {
+            hide(app);
+        } else {
+            show(app);
+        }
+        return;
+    }
+    show(app);
 }
 
 /// Hide the quick panel without touching the main window.
@@ -511,13 +524,6 @@ pub(super) fn on_scale_factor_changed(app: &AppHandle) {
     if let Some(window) = window(app) {
         layout_window(app, &window);
     }
-}
-
-/// A double click on the tray always lands on the main window and must not
-/// leave the floating panel behind.
-pub(super) fn open_main_window(app: &AppHandle) {
-    hide(app);
-    super::window::show_window(app);
 }
 
 /// Debug selftest switch: background-launched test processes are not the
@@ -1158,8 +1164,8 @@ pub(super) fn run_placement_selftest(app: &AppHandle) {
             return;
         }
 
-        // Pin the anchor to a deterministic point on the current monitor's bar
-        // edge so cursor movement during the selftest cannot change placement.
+        // Use a deterministic point on the current monitor's bar edge so cursor
+        // movement during the selftest cannot change placement.
         std::thread::sleep(Duration::from_millis(350));
         let monitors = collect_monitors(&app);
         let Some((_, _, scale)) = geometry() else {
@@ -1171,7 +1177,7 @@ pub(super) fn run_placement_selftest(app: &AppHandle) {
             .and_then(|w| w.current_monitor().ok().flatten())
             .map(|m| monitor_area(&m))
             .or_else(|| monitors.first().copied());
-        let fixed_anchor = anchor_monitor.map(|m| {
+        let test_anchor = anchor_monitor.map(|m| {
             let bar_y = if m.work_area.y > m.bounds.y + 2.0 {
                 (m.bounds.y + m.work_area.y) / 2.0
             } else {
@@ -1182,7 +1188,7 @@ pub(super) fn run_placement_selftest(app: &AppHandle) {
                 y: bar_y,
             }
         });
-        if let Some(anchor) = fixed_anchor {
+        if let Some(anchor) = test_anchor {
             update_memory(&app, |memory| memory.set_anchor(anchor));
             if let Some(w) = panel() {
                 layout_window(&app, &w);
@@ -1216,7 +1222,7 @@ pub(super) fn run_placement_selftest(app: &AppHandle) {
             || (card_width < placement::PANEL_WIDTH && fits);
         let height_ok = card_height <= placement::PANEL_MAX_HEIGHT + 1.5
             && card_height >= placement::PANEL_MIN_HEIGHT - 1.0;
-        let matches_plan = match (current_monitor, fixed_anchor, memory_snapshot(&app)) {
+        let matches_plan = match (current_monitor, test_anchor, memory_snapshot(&app)) {
             (Some(monitor), Some(anchor), Some(memory)) => {
                 let planned = placement::place_panel(&monitor, Some(anchor), memory.desired_height());
                 (position.x - planned.x).abs() <= 2
@@ -1230,7 +1236,7 @@ pub(super) fn run_placement_selftest(app: &AppHandle) {
             "geometry-matches-work-area",
             width_ok && height_ok && fits && matches_plan,
             format!(
-                "pos=({},{}) size={}x{} scale={scale} window={window_width:.1}x{window_height:.1} card={card_width:.1}x{card_height:.1} fits={fits} matches_plan={matches_plan} anchor={fixed_anchor:?} work={:?}",
+                "pos=({},{}) size={}x{} scale={scale} window={window_width:.1}x{window_height:.1} card={card_width:.1}x{card_height:.1} fits={fits} matches_plan={matches_plan} anchor={test_anchor:?} work={:?}",
                 position.x, position.y, size.width, size.height, current_monitor.map(|m| m.work_area)
             ),
         ));
@@ -2020,11 +2026,14 @@ mod tests {
     }
 
     #[test]
-    fn tray_gestures_drive_the_quick_panel() {
+    fn tray_left_clicks_show_or_open_the_configured_target_without_gesture_arbitration() {
         let tray = include_str!("tray.rs");
-        assert!(tray.contains("quick_panel::toggle(app)"));
-        assert!(tray.contains("quick_panel::open_main_window(app)"));
-        assert!(!tray.contains("on_timeout("), "the delayed single-click timer must be gone");
+        assert!(tray.contains("quick_panel::show(app)"));
+        assert!(tray.contains("window::show_window(app)"));
+        assert!(!tray.contains("quick_panel::toggle(app)"));
+        assert!(!tray.contains("TrayClickArbiter"));
+        assert!(!tray.contains("DoubleClick"));
+        assert!(!tray.contains("on_timeout("));
         assert!(!tray.contains("arm_single_click_timeout"));
     }
 

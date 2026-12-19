@@ -125,11 +125,10 @@ fn js_case_02_default_shape_is_exactly_the_twenty_known_keys() {
     );
 }
 
-/// Tray left-click action: two accepted values, illegal or missing input falls
+/// Tray left-click action: two accepted targets, illegal or missing input falls
 /// back to `quickPanel`.
 ///
-/// This is the persisted key behind "restore single-click to the main window";
-/// the default keeps the existing toggle-the-panel behaviour.
+/// The default target shows and focuses the quick panel on every click.
 #[test]
 fn tray_left_click_action_falls_back_and_roundtrips() {
     assert_eq!(

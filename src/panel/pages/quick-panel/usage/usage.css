@@ -126,13 +126,13 @@
 
 /* The current bucket and the hovered bucket share the accent state */
 .qp-trend-compact .qp-bar-current,
-.qp-trend-compact .qp-bar:hover {
+.qp-trend-compact .qp-bar:hover,
+.qp-trend-compact .qp-bar:focus-visible {
   background: var(--qp-ink);
 }
 
-/* The compact grid has no native titles; anchor the floating tip to the
-   top-right corner of the grid, matching the prototype */
-.qp-trend-compact .qp-bar:hover::after {
+.qp-trend-compact .qp-bar:hover::after,
+.qp-trend-compact .qp-bar:focus-visible::after {
   content: attr(data-tip);
   position: absolute;
   top: 0;

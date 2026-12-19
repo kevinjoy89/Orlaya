@@ -9,9 +9,9 @@ export interface TrendBarsProps {
   bars: UsageTrendBar[];
   /** Render the bucket label inside each bar; only the taller usage grid has room */
   showLabels?: boolean;
-  /** Key of the bucket that holds the current instant; only that bar gets the current state */
+  /** Bucket key that contains the current instant */
   currentKey?: string | null;
-  /** Render the styled hover tip and accessible bar label instead of a native title */
+  /** Use an accessible label and CSS hover tip for compact overview bars */
   showTooltip?: boolean;
 }
 
@@ -19,10 +19,9 @@ export interface TrendBarsProps {
  * Render one bar per trend bucket.
  *
  * A null or zero bucket stays at zero height instead of drawing a baseline
- * bar, and an unpriced bucket keeps an unknown tip. The usage grid keeps its
- * native title; the compact overview grid uses a styled tip and an aria-label
+ * bar, and an unpriced bucket keeps an unknown title.
  *
- * @param props Bars in chronological order, label and tooltip modes and the current bucket
+ * @param props Bars in chronological order and whether to show in-bar labels
  * @return The bar strip markup
  */
 export function TrendBars({
@@ -50,6 +49,7 @@ export function TrendBars({
             style={{ height: `${Math.max(empty ? 0 : 4, Math.round(bar.ratio * 100))}%` }}
             title={showTooltip ? undefined : tip}
             data-tip={showTooltip ? tip : undefined}
+            role={showTooltip ? "img" : undefined}
             aria-label={showTooltip ? tip : undefined}
           >
             {showLabels ? <span className="qp-bar-label">{bar.label}</span> : null}

@@ -14,7 +14,6 @@ function render(overrides: Partial<React.ComponentProps<typeof QuickPanelView>> 
       status="ready"
       activeTab="overview"
       onTabChange={() => {}}
-      onHide={() => {}}
       onRefresh={() => {}}
       onOpenMain={() => {}}
       {...overrides}
@@ -70,9 +69,9 @@ describe("quick panel footer freshness", () => {
     expect(html).toContain("Showing the last successful data");
   });
 
-  it("offers a manual refresh next to the timestamp", () => {
+  it("keeps the footer free of a duplicate refresh action", () => {
     const html = render({ updatedAt: at("2026-12-17T10:04:05Z") });
-    expect(html).toContain('data-testid="qp-footer-refresh"');
+    expect(html).not.toContain('data-testid="qp-footer-refresh"');
     expect(html).toContain('aria-label="Refresh"');
   });
 

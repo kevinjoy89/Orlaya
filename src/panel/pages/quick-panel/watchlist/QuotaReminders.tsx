@@ -22,8 +22,6 @@ export interface QuotaRemindersProps {
   stars: string[];
   /** Precomputed reminders; recomputed from items and stars when omitted */
   reminders?: OverviewReminders;
-  /** Open the full quota page in the quick panel */
-  onOpenQuota?: () => void;
 }
 
 /**
@@ -37,7 +35,6 @@ export function QuotaReminders({
   items,
   stars,
   reminders,
-  onOpenQuota,
 }: QuotaRemindersProps) {
   const t = (key: WatchlistStringKey, vars?: Record<string, string | number>) =>
     watchlistText(locale, key, vars);
@@ -97,14 +94,6 @@ export function QuotaReminders({
           </ul>
         </>
       )}
-      <button
-        type="button"
-        className="qp-quota-reminders-open qp-link"
-        data-testid="qp-quota-reminders-open"
-        onClick={() => onOpenQuota?.()}
-      >
-        {t("openQuota")} ↗
-      </button>
     </section>
   );
 }

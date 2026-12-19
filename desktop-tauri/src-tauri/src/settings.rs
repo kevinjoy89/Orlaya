@@ -75,7 +75,7 @@ pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
 
 /// Quick panel auto-refresh interval steps; the page converts them to
 /// milliseconds itself.
-pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
+pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"];
 pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
 
 /// Quick panel preference defaults. Kept as constants so "auto-refresh on,

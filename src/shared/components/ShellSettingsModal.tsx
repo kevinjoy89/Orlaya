@@ -44,7 +44,7 @@ export const SECTIONS = [
   {
     key: "tray",
     icon: "dock",
-    label: "Menu bar & tray",
+    label: "Tray & Quick Panel",
     shellOnly: true,
   },
   { key: "network", icon: "lan", label: "Network" },
@@ -239,7 +239,6 @@ export default function ShellSettingsModal({ isOpen, onClose, initialSection }: 
           <TraySettings
             shell={shell}
             onSettingChange={applyShellSetting}
-            shortcutError={shortcutError}
             onManageQuota={manageQuota}
           />
         );

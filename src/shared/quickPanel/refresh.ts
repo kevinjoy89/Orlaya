@@ -8,7 +8,7 @@
 // panel preference.
 
 /** Supported quick panel visible refresh intervals in seconds. */
-export const QUICK_PANEL_REFRESH_INTERVALS = [15, 30, 60] as const;
+export const QUICK_PANEL_REFRESH_INTERVALS = [15, 30, 60, 300] as const;
 
 export type QuickPanelRefreshInterval = (typeof QUICK_PANEL_REFRESH_INTERVALS)[number];
 
@@ -44,7 +44,8 @@ export function normalizeQuickPanelRefreshInterval(
   if (typeof value === "string") {
     // The desktop shell stores the interval with a unit suffix ("15s"), while
     // the gateway settings row stores the bare number
-    const parsed = Number(value.trim().replace(/s$/i, ""));
+    const normalized = value.trim().toLowerCase().replace(/min$/, "00").replace(/s$/, "");
+    const parsed = Number(normalized);
     if (isQuickPanelRefreshInterval(parsed)) return parsed;
   }
   return null;

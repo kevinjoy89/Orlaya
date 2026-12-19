@@ -1,3 +1,4 @@
+import { quotaBarClass, quotaTone } from "@/panel/pages/dashboard/usage/components/ProviderLimits/utils";
 import { useState } from "react";
 import type { QuickPanelLocale } from "../strings";
 import {
@@ -92,13 +93,11 @@ function QuotaWindowRow({
 }) {
   const t = (key: QuotaStringKey, vars?: Record<string, string | number>) => quotaText(locale, key, vars);
   const name = window.name || t("windowFallback");
-  const percent =
-    window.kind === "permanent" && window.remainingPercent === null
-      ? t("unlimited")
-      : formatQuotaPercent(window.remainingPercent);
-  const barWidth = window.remainingPercent === null
-    ? null
-    : `${Math.max(0, Math.min(100, window.remainingPercent))}%`;
+  const display = window.remainingPercent === null ? null : Math.round(window.remainingPercent);
+  const tone = display === null ? null : quotaTone(display);
+  const percent = window.kind === "permanent" && display === null
+    ? t("unlimited")
+    : formatQuotaPercent(display);
   return (
     <li
       className={`qp-quota-window qp-quota-window-${window.level}`}
@@ -108,11 +107,14 @@ function QuotaWindowRow({
     >
       <div className="qp-quota-window-head">
         <span className="qp-quota-window-name">{name}</span>
-        <span className="qp-quota-window-percent">{percent}</span>
+        <span className={`qp-quota-window-percent ${tone === "err" ? "text-danger" : "text-text-main"}`}>
+          {window.balance && display !== null ? `${window.balance} · ` : ""}
+          {display === null && window.balance ? window.balance : percent}
+        </span>
       </div>
-      {barWidth !== null ? (
+      {tone !== null ? (
         <div className="qp-quota-bar" aria-hidden="true">
-          <span className="qp-quota-bar-fill" style={{ width: barWidth }} />
+          <span className={`qp-quota-bar-fill ${quotaBarClass(tone)}`} style={{ width: `${display}%` }} />
         </div>
       ) : null}
       <div className="qp-quota-window-time">{describeWindow(window, now, locale)}</div>

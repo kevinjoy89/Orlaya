@@ -77,7 +77,7 @@ describe("配额仪表盘渲染测试", () => {
       <QuotaDialPanel
         quotas={[
           { name: "Available Balance", used: 0, total: 12.5, remaining: 12.5, isCreditBalance: true, currency: "USD" },
-          { id: "frozen_balance", name: "Frozen Balance", used: 0, total: 1.25, remaining: 1.25, isCreditBalance: true, currency: "USD" },
+          { name: "Frozen Balance", used: 0, total: 1.25, remaining: 1.25, isCreditBalance: true, currency: "USD" },
           { name: "Dedicated Balance", used: 0, total: 8.75, remaining: 8.75, isCreditBalance: true, currency: "USD" },
         ]}
       />,
@@ -100,7 +100,7 @@ describe("配额仪表盘渲染测试", () => {
       <QuotaDialPanel
         quotas={[
           { name: "Available Balance", used: 0, total: 50.4828, remaining: 50.4828, isCreditBalance: true, currency: "CNY" },
-          { id: "frozen_balance", name: "Frozen Balance", used: 0, total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
+          { name: "Frozen Balance", used: 0, total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
           { name: "Total Recharged", used: 0, total: 2.6, remaining: 2.6, isCreditBalance: true, currency: "CNY" },
           { name: "Total Consumed", used: 0, total: 0.7172, remaining: 0.7172, isCreditBalance: true, currency: "CNY" },
         ]}

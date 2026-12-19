@@ -42,8 +42,8 @@ describe("菜单栏指标与快捷面板的隔离", () => {
     expect(rust).toContain('"30s" => Duration::from_secs(30)');
     expect(rust).toContain('"5min" => Duration::from_secs(300)');
     const settings = read("desktop-tauri/src-tauri/src/settings.rs");
-    expect(settings).toContain('pub const TRAY_USAGE_INTERVALS: [&str; 3] = ["30s", "1min", "5min"]');
-    expect(settings).toContain('pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"]');
+    expect(settings).toContain('pub const TRAY_USAGE_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"]');
+    expect(settings).toContain('pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"]');
   });
 
   it("模板图标仍在，指标只改文字", () => {

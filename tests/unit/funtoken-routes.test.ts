@@ -413,7 +413,7 @@ describe("FunTokenAPI card UI helpers & CNY panel rendering", () => {
         quotas: [
           { name: "Available Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
           { id: "frozen_balance", name: "Frozen Balance", total: 0, remaining: 0, isCreditBalance: true, currency: "CNY" },
-          { name: "Total Consumed", total: 10, remaining: 10, isCreditBalance: true, currency: "CNY" },
+          { id: "consumed", name: "Total Consumed", total: 10, remaining: 10, isCreditBalance: true, currency: "CNY" },
         ],
       },
       null,

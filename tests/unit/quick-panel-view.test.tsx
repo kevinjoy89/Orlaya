@@ -118,11 +118,10 @@ describe("QuickPanelView foundation", () => {
     expect(html).not.toContain("No data yet");
   });
 
-  it("sends the footer entry to the main-window page matching the active tab", () => {
-    expect(render({ activeTab: "overview" })).toContain('data-open-target="dashboard"');
-    expect(render({ activeTab: "quota" })).toContain('data-open-target="quota"');
-    expect(render({ activeTab: "usage" })).toContain('data-open-target="usage"');
-    expect(render({ activeTab: "routing" })).toContain('data-open-target="routing"');
+  it("keeps the footer exit action without duplicating main-window navigation", () => {
+    const html = render({ activeTab: "overview" });
+    expect(html).toContain("Exit Orlaya");
+    expect(html).not.toContain('data-open-target=');
   });
 
   it("orders the header actions as refresh, main window, then settings", () => {
@@ -139,7 +138,7 @@ describe("QuickPanelView foundation", () => {
     const html = render({ locale: "en", refreshError: true });
     expect(html).toContain('data-testid="qp-updated"');
     expect(html).toContain('data-testid="qp-refresh-failed"');
-    expect(html).toContain('data-open-target="dashboard"');
+    expect(html).not.toContain('data-open-target=');
     expect(html).not.toContain('data-testid="qp-footer-refresh"');
   });
 });

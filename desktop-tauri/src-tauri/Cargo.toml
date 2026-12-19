@@ -74,17 +74,6 @@ tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 # 托盘/菜单「检查更新…」的原生结果对话框（shell 模块用；Rust 侧调用不需要 capability）
 tauri-plugin-dialog = "2"
-# Global shortcut for summoning and dismissing the quick panel. The official plugin
-# wraps global-hotkey, which uses RegisterEventHotKey on macOS and registers and
-# unregisters synchronously on the main thread; reimplementing that layer would copy
-# its platform quirks without its "combination already taken" error.
-tauri-plugin-global-shortcut = "2"
-# System notifications for the quick panel anomaly alerts. The plugin wraps the
-# per-platform APIs (UNUserNotificationCenter on macOS, WinRT toast on Windows,
-# notify-rust on Linux) and owns the permission prompt, which we must not
-# reimplement: a permission request has to come from the bundled app bundle or
-# macOS refuses it outright.
-tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 更新器：GitHub Releases 检查 + 产物下载。
@@ -107,20 +96,6 @@ sys-locale = "0.3"
 # 进程树回收（SIGTERM/SIGKILL）。仅 Unix 需要：Windows 走 taskkill /T /F，见 gateway.rs。
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-# The notification plugin's desktop permission API answers Granted
-# unconditionally, so it cannot tell "the user turned Orlaya notifications off
-# in System Settings" from "everything is fine". Reading the real authorization
-# status is the only way to show an honest hint in the settings and to report a
-# refused permission instead of a silent no-op. macOS only: Windows and Linux
-# expose no equivalent per-app status.
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-user-notifications = "0.3"
-objc2-foundation = { version = "0.3", features = ["NSObject"] }
-# The completion handlers receive the Objective-C BOOL wrapper, so the objc2
-# runtime has to be named directly rather than only through the framework crates
-objc2 = "0.6"
-block2 = "0.6"
 
 # 磁盘约束：本机余量只有 ~15 GiB，而 Tauri 首次构建要编译近千个 crate。
 # 因此从一开始就关掉 debug 符号并 strip —— 这两项对 target/ 体积的影响最大。

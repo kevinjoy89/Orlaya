@@ -27,12 +27,11 @@ describe("quick panel page refresh wiring", () => {
     expect(page).toContain('state.status === "locked"');
   });
 
-  it("keeps the footer stamp on an offline page and the alert off the tab switch", () => {
+  it("keeps the footer stamp on an offline page and shares visible errors with the hints", () => {
     // A page whose details are not being fetched still shows the last success,
     // so an empty details list must not erase the stamp
     expect(page).toContain('state.status === "ready" ? details : [overview.state]');
-    expect(page).toContain("alertFreshness.retainedError");
-    expect(page).toContain("const alertFreshness = visibleUsageFreshness(");
+    expect(page.match(/refreshError=\{freshness\.error\}/g)).toHaveLength(2);
   });
 
   it("keeps the routing page mounted while the panel is hidden", () => {
@@ -41,7 +40,7 @@ describe("quick panel page refresh wiring", () => {
     expect(page).not.toContain('activeTab === "routing" && panelVisible');
   });
 
-  it("keeps the menu bar interval out of the panel refresh preference", () => {
+  it("reads the shared interval only through tray defaults", () => {
     // The tray interval is a desktop shell setting; the panel must never read
     // or write it from the panel window
     expect(page).not.toContain("trayUsageInterval");
@@ -86,7 +85,7 @@ describe("quick panel refresh settings live in the desktop shell", () => {
   it("is served to the panel by the narrow read-only shell command", () => {
     const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
     expect(rust).toContain("quickPanelAutoRefresh");
-    expect(rust).toContain("quickPanelRefreshInterval");
+    expect(rust).toContain('"refreshInterval": settings.tray_usage_interval');
     // The panel ACL grants only the narrow commands; the settings command is
     // still listed as forbidden in the same module's capability assertion
     expect(rust).toContain("allow-shell-get-settings");

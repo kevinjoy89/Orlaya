@@ -12,7 +12,7 @@ import {
 describe("quick panel refresh settings defaults", () => {
   it("enables auto refresh every 30 seconds by default", () => {
     expect(DEFAULT_QUICK_PANEL_REFRESH).toEqual({ autoRefresh: true, intervalSeconds: 30 });
-    expect(QUICK_PANEL_REFRESH_INTERVALS).toEqual([15, 30, 60]);
+    expect(QUICK_PANEL_REFRESH_INTERVALS).toEqual([15, 30, 60, 300]);
     expect(quickPanelRefreshIntervalMs(DEFAULT_QUICK_PANEL_REFRESH)).toBe(30000);
   });
 
@@ -28,7 +28,7 @@ describe("quick panel refresh settings defaults", () => {
     expect(quickPanelRefreshIntervalMs({ autoRefresh: true, intervalSeconds: 60 })).toBe(60000);
   });
 
-  it("only accepts 15, 30 and 60 seconds and falls back to 30", () => {
+  it("only accepts the shared refresh intervals and falls back to 30", () => {
     for (const value of [15, 30, 60]) {
       expect(parseQuickPanelRefreshSettings({ autoRefresh: true, intervalSeconds: value }))
         .toEqual({ autoRefresh: true, intervalSeconds: value });
@@ -83,7 +83,7 @@ describe("quick panel refresh settings from a settings payload", () => {
     expect(
       readQuickPanelRefreshSettings({
         quickPanelAutoRefresh: false,
-        quickPanelRefreshInterval: 15,
+        trayUsageInterval: 15,
         usagePeriodMode: "rolling",
       }),
     ).toEqual({ autoRefresh: false, intervalSeconds: 15 });
@@ -91,7 +91,7 @@ describe("quick panel refresh settings from a settings payload", () => {
     expect(
       readQuickPanelRefreshSettings({
         quickPanelAutoRefresh: false,
-        quickPanelRefreshInterval: "60s",
+        trayUsageInterval: "60s",
       }),
     ).toEqual({ autoRefresh: false, intervalSeconds: 60 });
   });

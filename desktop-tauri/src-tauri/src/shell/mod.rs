@@ -46,12 +46,10 @@ pub(crate) mod quick_panel;
 mod quick_panel_placement;
 mod quick_panel_state;
 mod menus;
-pub(crate) mod notify;
 mod selftest;
 // 只测不改：`crate::settings`（Lead 持有）的契约用例，见文件头 why。
 #[cfg(test)]
 mod settings_contract;
-mod shortcut;
 mod signals;
 mod tray;
 mod tray_usage;
@@ -153,14 +151,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     // 先 `manage` 再读：反了的话 `try_state` 会失败，于是这里算一遍系统 locale、
     // `ShellState::new` 里再算一遍（值相同，但白跑一次）。
     app.manage(ShellState::new(app));
-    // The notification sink keeps the escalation memory across panel reloads,
-    // so a reload cannot replay a notification the user already saw.
-    app.manage(notify::NotificationState::new(app));
     quick_panel::init(app);
-    // Global shortcut: registered from the settings file so a binding survives
-    // a restart. The plugin itself is registered in main.rs, which owns the
-    // builder; this only binds the stored combination.
-    shortcut::init(app);
     log::info!(
         "菜单语言检测：{:?}（{}）",
         locale(app),

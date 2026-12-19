@@ -144,8 +144,7 @@ describe("quick panel cost wiring guards", () => {
     expect(page).toContain('variant="overview"');
 
     expect(page).toContain('activeTab === "usage"');
-    expect(page).toContain("<UsageCostPanel");
-    expect(page).toContain("state={cost.state}");
+    expect(page).not.toContain("<UsageCostPanel");
 
     const hook = readFileSync(join(repo, "src/panel/pages/quick-panel/cost/useUsageCost.ts"), "utf8");
     expect(hook).toContain("store.load(source, period)");

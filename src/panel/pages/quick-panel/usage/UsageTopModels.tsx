@@ -12,7 +12,6 @@ export interface UsageTopModelsProps {
   locale: QuickPanelLocale;
   /** Model rows in server order; only the first three are rendered */
   rows: UsageRankingRow[];
-  onOpenUsage?: () => void;
 }
 
 /**
@@ -21,7 +20,7 @@ export interface UsageTopModelsProps {
  * @param props Locale, model rows and the usage page handoff
  * @return The top-model list, or an empty string when there is no row
  */
-export function UsageTopModels({ locale, rows, onOpenUsage }: UsageTopModelsProps) {
+export function UsageTopModels({ locale, rows }: UsageTopModelsProps) {
   const top = rows.slice(0, 3);
   if (top.length === 0) return null;
   const total = top.reduce((sum, row) => sum + row.tokens, 0);
@@ -29,14 +28,6 @@ export function UsageTopModels({ locale, rows, onOpenUsage }: UsageTopModelsProp
     <section className="qp-top-models" data-testid="qp-overview-top-models">
       <div className="qp-top-models-head">
         <h3 className="qp-top-models-title">{usageText(locale, "topModelsTitle")}</h3>
-        <button
-          type="button"
-          className="qp-link qp-top-models-all"
-          data-testid="qp-overview-top-models-usage"
-          onClick={() => onOpenUsage?.()}
-        >
-          {usageText(locale, "viewAll")} ›
-        </button>
       </div>
       <div className="qp-ranks">
         {top.map((row, index) => (

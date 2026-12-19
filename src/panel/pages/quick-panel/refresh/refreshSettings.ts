@@ -4,8 +4,8 @@
 // next to the tray settings, because both are shell behaviour. The panel
 // window cannot read the shell settings directly (its ACL only grants the
 // narrow panel commands), so it receives the value through the read-only
-// `quick_panel_tray_defaults` command. The menu bar keeps its own tray interval
-// and is never driven by this preference. Polling stops entirely when auto
+// `quick_panel_tray_defaults` command. The shared tray interval drives both
+// surfaces. Polling stops entirely when auto
 // refresh is off, but the chosen interval is still remembered so re-enabling
 // restores the user's choice.
 
@@ -89,7 +89,7 @@ export function readQuickPanelRefreshSettings(payload: unknown): QuickPanelRefre
   const data = isRecord(payload) ? payload : {};
   return parseQuickPanelRefreshSettings({
     autoRefresh: data.quickPanelAutoRefresh,
-    intervalSeconds: data.quickPanelRefreshInterval,
+    intervalSeconds: data.trayUsageInterval ?? data.quickPanelRefreshInterval,
   });
 }
 

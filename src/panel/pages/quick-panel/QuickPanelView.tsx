@@ -28,6 +28,7 @@ export interface QuickPanelViewProps {
   onTabChange?: (tab: QuickPanelTab) => void;
   onRefresh?: () => void;
   onOpenMain?: (target: QuickPanelTarget) => void;
+  onExit?: () => void;
   /** Scroll container ref owned by the page wrapper */
   mainRef?: RefObject<HTMLElement | null>;
   /** Real page content; when omitted the shared empty state is shown */
@@ -100,6 +101,7 @@ export function QuickPanelView({
   onTabChange,
   onRefresh,
   onOpenMain,
+  onExit,
   mainRef,
   children,
   panelRef,
@@ -302,10 +304,9 @@ export function QuickPanelView({
         <button
           type="button"
           className="qp-link"
-          data-open-target={tabMainTarget(activeTab)}
-          onClick={() => openMain(tabMainTarget(activeTab))}
+          onClick={() => onExit?.()}
         >
-          {t("openMain")} ↗
+          {t("exit")}
         </button>
       </footer>
     </section>

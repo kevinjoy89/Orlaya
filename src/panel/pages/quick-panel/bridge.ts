@@ -42,27 +42,11 @@ export interface QuickPanelTrayDefaults {
   rememberPage?: boolean;
 }
 
-/** Notification preference as the restricted panel may read it. */
-export interface QuickPanelNotifyPreference {
-  /** Whether the user turned anomaly notifications on */
-  enabled?: boolean;
-  /** Whether the OS permission prompt has already been shown */
-  permissionAsked?: boolean;
-  /** Live permission state: granted / denied / unknown */
-  permission?: string;
-}
-
-/** Answer of one anomaly observation */
-export interface QuickPanelNotifyResult {
-  /** sent / disabled / duplicate / notAnAlert / denied / failed */
-  outcome: string;
-  /** Permission state after the attempt */
-  permission: string;
-}
-
 export const quickPanelBridge = {
   /** Collapse the panel without touching the main window. */
   hide: () => invoke<void>("quick_panel_hide"),
+  /** Exit the desktop app and stop its gateway lifecycle. */
+  exit: () => invoke<void>("quick_panel_exit"),
   /** Hide the panel, reveal the main window and focus the requested section. */
   openMain: (target: QuickPanelMainTarget) => invoke<void>("quick_panel_open_main", { target }),
   /** Read the tray defaults and the quick panel preferences in one call. */
@@ -70,12 +54,4 @@ export const quickPanelBridge = {
   /** Report the natural content height in logical pixels. */
   setContentHeight: (height: number) =>
     invoke<void>("quick_panel_set_content_height", { height }),
-  /** Read the anomaly notification switch and the live permission state. */
-  notifyPreference: () => invoke<QuickPanelNotifyPreference>("quick_panel_notify_preference"),
-  /** Ask the OS for notification permission (prompts at most once). */
-  notifyRequestPermission: () =>
-    invoke<QuickPanelNotifyPreference>("quick_panel_notify_request_permission"),
-  /** Report one anomaly observation; the shell owns the copy and the dedup. */
-  notifyAlert: (request: Record<string, unknown>) =>
-    invoke<QuickPanelNotifyResult>("quick_panel_notify_alert", { request }),
 };

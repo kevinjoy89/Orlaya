@@ -44,8 +44,8 @@ pub const TRAY_USAGE_PERIODS: [&str; 5] = ["day", "week", "month", "year", "all"
 pub const DEFAULT_TRAY_USAGE_PERIOD: &str = "day";
 
 /// 托盘用量刷新间隔档位（面板发字符串，拉取线程换算毫秒）。
-pub const TRAY_USAGE_INTERVALS: [&str; 3] = ["30s", "1min", "5min"];
-pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "1min";
+pub const TRAY_USAGE_INTERVALS: [&str; 4] = ["15s", "30s", "1min", "5min"];
+pub const DEFAULT_TRAY_USAGE_INTERVAL: &str = "30s";
 
 /// 托盘用量数据源（面板「托盘数据源」分段选项一一对应）。
 ///   gateway — 网关转发统计；local — 本机 Agent 会话事件合计
@@ -73,31 +73,11 @@ pub const DEFAULT_TRAY_LEFT_CLICK_ACTION: &str = "quickPanel";
 pub const QUICK_PANEL_DEFAULT_PAGES: [&str; 4] = ["overview", "quota", "usage", "routing"];
 pub const DEFAULT_QUICK_PANEL_DEFAULT_PAGE: &str = "overview";
 
-/// Quick panel auto-refresh interval steps; the page converts them to
-/// milliseconds itself.
-pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"];
-pub const DEFAULT_QUICK_PANEL_REFRESH_INTERVAL: &str = "30s";
-
 /// Quick panel preference defaults. Kept as constants so "auto-refresh on,
 /// page not remembered" is expressed once; both `Default` and `normalize`
 /// read them.
 pub const DEFAULT_QUICK_PANEL_REMEMBER_PAGE: bool = false;
 pub const DEFAULT_QUICK_PANEL_AUTO_REFRESH: bool = true;
-
-/// The global shortcut that toggles the quick panel. An empty string means
-/// "not bound", which is the default: a global shortcut owns its combination
-/// for the whole machine, so it must be an explicit user choice.
-pub const DEFAULT_QUICK_PANEL_SHORTCUT: &str = "";
-
-/// Quick panel anomaly notifications. Off by default: an OS notification is
-/// intrusive and survives outside the app, so it has to be an explicit choice.
-pub const DEFAULT_QUICK_PANEL_NOTIFICATIONS: bool = false;
-
-/// Whether the OS notification permission prompt has already been shown.
-///
-/// Recorded so a refusal is not re-prompted on every launch: macOS ignores the
-/// repeat prompt, so asking again would look like the switch does nothing.
-pub const DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED: bool = false;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSettings {
@@ -145,19 +125,6 @@ pub struct ShellSettings {
     /// Whether the quick panel refreshes itself (default true).
     #[serde(rename = "quickPanelAutoRefresh")]
     pub quick_panel_auto_refresh: bool,
-    /// Quick panel auto-refresh interval: 15s/30s/60s.
-    #[serde(rename = "quickPanelRefreshInterval")]
-    pub quick_panel_refresh_interval: String,
-    /// Global shortcut that toggles the quick panel, in canonical form
-    /// (`Ctrl+Shift+O`); an empty string means unbound.
-    #[serde(rename = "quickPanelShortcut")]
-    pub quick_panel_shortcut: String,
-    /// Whether anomaly notifications are delivered by the OS (default false).
-    #[serde(rename = "quickPanelNotifications")]
-    pub quick_panel_notifications: bool,
-    /// Whether the OS notification permission prompt has already been shown.
-    #[serde(rename = "quickPanelNotifyPermissionAsked")]
-    pub quick_panel_notify_permission_asked: bool,
 }
 
 impl Default for ShellSettings {
@@ -179,10 +146,6 @@ impl Default for ShellSettings {
             quick_panel_default_page: DEFAULT_QUICK_PANEL_DEFAULT_PAGE.to_string(),
             quick_panel_remember_page: DEFAULT_QUICK_PANEL_REMEMBER_PAGE,
             quick_panel_auto_refresh: DEFAULT_QUICK_PANEL_AUTO_REFRESH,
-            quick_panel_refresh_interval: DEFAULT_QUICK_PANEL_REFRESH_INTERVAL.to_string(),
-            quick_panel_shortcut: DEFAULT_QUICK_PANEL_SHORTCUT.to_string(),
-            quick_panel_notifications: DEFAULT_QUICK_PANEL_NOTIFICATIONS,
-            quick_panel_notify_permission_asked: DEFAULT_QUICK_PANEL_NOTIFY_PERMISSION_ASKED,
         }
     }
 }
@@ -205,18 +168,6 @@ fn enum_value(map: &serde_json::Map<String, Value>, key: &str, allowed: &[&str],
 /// `default`.
 fn bool_value(map: &serde_json::Map<String, Value>, key: &str, default: bool) -> bool {
     map.get(key).and_then(Value::as_bool).unwrap_or(default)
-}
-
-/// Canonical form of the global quick panel shortcut, or unbound.
-///
-/// A stored value that does not parse (hand-edited file, a key this platform
-/// cannot register) reads back as unbound rather than as a binding the user
-/// would see in the panel but that never fires.
-fn canonical_shortcut(map: &serde_json::Map<String, Value>) -> String {
-    map.get("quickPanelShortcut")
-        .and_then(Value::as_str)
-        .and_then(|raw| crate::shortcut_spec::canonicalize(raw).ok().flatten())
-        .unwrap_or_else(|| DEFAULT_QUICK_PANEL_SHORTCUT.to_string())
 }
 
 /// Derive the metric from a file that predates `trayMetric`.
@@ -249,6 +200,17 @@ pub fn normalize(raw: &Value) -> ShellSettings {
     let Value::Object(map) = raw else {
         return base;
     };
+    // Prefer the shared key and recover old panel values expressed in seconds
+    let interval = ["trayUsageInterval", "quickPanelRefreshInterval"]
+        .iter()
+        .filter_map(|key| map.get(*key)?.as_str())
+        .map(|value| match value {
+            "60s" => "1min",
+            "300s" => "5min",
+            other => other,
+        })
+        .find(|value| TRAY_USAGE_INTERVALS.contains(value))
+        .unwrap_or(DEFAULT_TRAY_USAGE_INTERVAL);
     let mut next = ShellSettings {
         close_action: map
             .get("closeAction")
@@ -287,12 +249,6 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             .and_then(Value::as_str)
             .filter(|s| TRAY_USAGE_PERIODS.contains(s))
             .unwrap_or(DEFAULT_TRAY_USAGE_PERIOD)
-            .to_string(),
-        tray_usage_interval: map
-            .get("trayUsageInterval")
-            .and_then(Value::as_str)
-            .filter(|s| TRAY_USAGE_INTERVALS.contains(s))
-            .unwrap_or(DEFAULT_TRAY_USAGE_INTERVAL)
             .to_string(),
         tray_usage_source: map
             .get("trayUsageSource")
@@ -337,27 +293,7 @@ pub fn normalize(raw: &Value) -> ShellSettings {
             "quickPanelAutoRefresh",
             base.quick_panel_auto_refresh,
         ),
-        quick_panel_refresh_interval: enum_value(
-            map,
-            "quickPanelRefreshInterval",
-            &QUICK_PANEL_REFRESH_INTERVALS,
-            DEFAULT_QUICK_PANEL_REFRESH_INTERVAL,
-        ),
-        // Canonicalise instead of merely accepting the raw string: two
-        // spellings of the same combination must compare equal, otherwise
-        // "did the binding change?" answers wrong and the panel shows a stale
-        // value. Unparsable input falls back to unbound, never to a guess.
-        quick_panel_shortcut: canonical_shortcut(map),
-        quick_panel_notifications: bool_value(
-            map,
-            "quickPanelNotifications",
-            base.quick_panel_notifications,
-        ),
-        quick_panel_notify_permission_asked: bool_value(
-            map,
-            "quickPanelNotifyPermissionAsked",
-            base.quick_panel_notify_permission_asked,
-        ),
+        tray_usage_interval: interval.to_string(),
     };
     next.tray_usage_enabled = next.tray_metric != "icon";
     next
@@ -574,7 +510,7 @@ mod tests {
         }));
         assert!(!s.tray_usage_enabled);
         assert_eq!(s.tray_usage_period, "day");
-        assert_eq!(s.tray_usage_interval, "1min");
+        assert_eq!(s.tray_usage_interval, "30s");
         assert_eq!(s.tray_usage_source, "gateway");
 
         // 合法取值全部保留并写盘往返

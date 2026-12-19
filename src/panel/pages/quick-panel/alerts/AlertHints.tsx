@@ -142,7 +142,9 @@ export function AlertHints(input: AlertHintsInput) {
     { gateway: "ok", auth: "ok", refresh: "ok", routing: "healthy", quota: "normal" },
     observed,
   );
-  const hints = HINT_ORDER.filter((kind) => active.includes(kind))
+  const hints = HINT_ORDER.filter(
+    (kind) => active.includes(kind) && !(kind === "quota" && input.quota.worstLevel === "depleted"),
+  )
     .map((kind) => buildHint(kind, input, t))
     .filter((hint): hint is HintView => hint !== null);
 

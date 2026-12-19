@@ -9,7 +9,11 @@ import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { agentToolName } from "@/shared/constants/agentTools";
 import {
   getConnectionLabel,
+  formatBalanceAmount,
+  getBalanceCurrency,
   isCreditBalanceQuota,
+  isFrozenBalanceQuota,
+  quotaAvailability,
 } from "@/panel/pages/dashboard/usage/components/ProviderLimits/utils";
 import { getQuotaSource } from "@/panel/pages/dashboard/usage/components/ProviderLimits/quotaSources";
 import type {
@@ -46,6 +50,7 @@ export interface QuotaWindowView {
   id: string;
   name: string;
   remainingPercent: number | null;
+  balance?: string;
   level: QuotaLevel;
   kind: QuotaResetKind;
   resetAt: string | null;
@@ -114,8 +119,8 @@ export function getQuotaPercent(row: QuotaRow | null | undefined, noteType?: str
   const remainingPercentage = finiteNumber(row.remainingPercentage);
   if (remainingPercentage !== null) return clampPercent(remainingPercentage);
 
-  // A credit balance row carries an amount, not a quota ceiling — treating its
-  // remaining amount as a percentage would mis-order the account.
+  // Credit balances only have a percentage when the provider explicitly supplies one.
+  // Absolute balances are displayed as amounts and remain outside percentage ordering.
   if (isCreditBalanceQuota(row)) return null;
 
   const remaining = finiteNumber(row.remaining);
@@ -158,12 +163,16 @@ function buildWindow(row: QuotaRowFlags, index: number, noteType: string | null)
   const remainingPercent = getQuotaPercent(row, noteType);
   const unlimited = row.unlimited === true || (noteType === "unlimited" && remainingPercent === null);
   const level: QuotaLevel = unlimited ? "normal" : classifyQuotaPercent(remainingPercent);
+  const amount = finiteNumber(row.remaining ?? row.total);
   const name = typeof row.name === "string" && row.name.trim()
     ? row.name.trim()
     : (typeof row.modelKey === "string" && row.modelKey.trim() ? row.modelKey.trim() : "");
   return {
     id: `${row.modelKey || row.name || "quota"}-${index}`,
     name,
+    balance: isCreditBalanceQuota(row) && amount !== null
+      ? [formatBalanceAmount(amount), getBalanceCurrency(row)].filter(Boolean).join(" ")
+      : undefined,
     remainingPercent,
     level,
     kind,
@@ -212,7 +221,9 @@ export function buildQuotaItem(
       : "provider";
   const noteType = typeof quota?.noteType === "string" ? quota.noteType : null;
   const authRequired = options.authRequired === true || noteType === "auth" || noteType === "credentials";
-  const rawRows = Array.isArray(quota?.quotas) ? (quota!.quotas as QuotaRowFlags[]) : [];
+  const rawRows = Array.isArray(quota?.quotas)
+    ? (quota!.quotas as QuotaRowFlags[]).filter((row) => !isFrozenBalanceQuota(row))
+    : [];
   let windows: QuotaWindowView[] = [];
   if (!authRequired) {
     if (rawRows.length > 0) {
@@ -238,11 +249,12 @@ export function buildQuotaItem(
   if (authRequired) {
     level = "auth";
   } else if (windows.length > 0) {
-    const known = windows
-      .map((window) => window.level)
-      .filter((value) => value !== "unknown");
-    if (known.length > 0) {
-      level = known.reduce((worst, current) =>
+    const knownWindowLevels = windows.map((window) => window.level).filter((value) => value !== "unknown");
+    if (rawRows.some(isCreditBalanceQuota)) {
+      const rank = quotaAvailability(rawRows, noteType);
+      level = rank === 0 ? "normal" : rank === 1 ? "depleted" : "unknown";
+    } else if (knownWindowLevels.length > 0) {
+      level = knownWindowLevels.reduce((worst, current) =>
         QUOTA_LEVEL_ORDER.indexOf(current) < QUOTA_LEVEL_ORDER.indexOf(worst) ? current : worst,
       );
     }

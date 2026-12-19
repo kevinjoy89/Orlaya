@@ -221,23 +221,6 @@ html.dark .qp-quota-card-attention .qp-quota-badge {
   font-weight: 600;
 }
 
-.qp-quota-window-depleted .qp-quota-window-percent,
-.qp-quota-window-tight .qp-quota-window-percent {
-  color: var(--qp-danger);
-}
-
-.qp-quota-window-attention .qp-quota-window-percent {
-  color: #b45309;
-}
-
-html.dark .qp-quota-window-attention .qp-quota-window-percent {
-  color: #fbbf24;
-}
-
-.qp-quota-window-normal .qp-quota-window-percent {
-  color: var(--qp-ink);
-}
-
 .qp-quota-bar {
   height: 4px;
   overflow: hidden;
@@ -249,21 +232,6 @@ html.dark .qp-quota-window-attention .qp-quota-window-percent {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: currentColor;
-  color: var(--qp-ink);
-}
-
-.qp-quota-window-depleted .qp-quota-bar-fill,
-.qp-quota-window-tight .qp-quota-bar-fill {
-  color: var(--qp-danger);
-}
-
-.qp-quota-window-attention .qp-quota-bar-fill {
-  color: #b45309;
-}
-
-html.dark .qp-quota-window-attention .qp-quota-bar-fill {
-  color: #fbbf24;
 }
 
 .qp-quota-window-time {

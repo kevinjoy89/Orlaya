@@ -4,23 +4,20 @@
 // behaviour they are often confused with. The preference is a desktop shell
 // setting stored in `shell-settings.json`, so the rows read the shell snapshot
 // and write through the shell bridge exactly like the tray rows do. The
-// interval row stays visible while auto refresh is off because the chosen
-// interval is what re-enabling restores; only its buttons are disabled.
+// tray keeps polling independently of the panel's auto refresh switch
 import { Group, Row, Segmented, Switch } from "./parts";
 import {
   QUICK_PANEL_REFRESH_INTERVALS,
-  normalizeQuickPanelRefreshInterval,
   parseQuickPanelRefreshSettings,
   readQuickPanelRefreshSettings,
-  type QuickPanelRefreshInterval,
   type QuickPanelRefreshSettings,
 } from "@/panel/pages/quick-panel/refresh/refreshSettings";
 
 /** Shell settings snapshot fields this block reads. */
 export interface QuickPanelRefreshShell {
   quickPanelAutoRefresh?: boolean;
-  /** Shell representation of the interval: 15s / 30s / 60s */
-  quickPanelRefreshInterval?: string;
+  /** Shared shell interval: 15s / 30s / 1min / 5min */
+  trayUsageInterval?: string;
 }
 
 export interface QuickPanelRefreshSettingsRowsProps {
@@ -32,16 +29,11 @@ export interface QuickPanelRefreshSettingsRowsProps {
   grouped?: boolean;
 }
 
-/**
- * Interval options.
- *
- * The value is the shell representation ("15s"), so the segmented control and
- * the shell settings file speak the same vocabulary; the label adds a space for
- * readability.
- */
+// The shell stores whole minutes with a min suffix even for legacy seconds input
 const INTERVAL_OPTIONS = QUICK_PANEL_REFRESH_INTERVALS.map((seconds) => ({
-  value: `${seconds}s`,
-  label: `${seconds} s`,
+  seconds,
+  value: seconds >= 60 ? `${seconds / 60}min` : `${seconds}s`,
+  label: seconds >= 60 ? `${seconds / 60} min` : `${seconds} s`,
 }));
 
 /**
@@ -69,7 +61,7 @@ export function QuickPanelRefreshSettingsRows({
   if (!shell || !onSettingChange) return null;
   const normalized = parseQuickPanelRefreshSettings({
     autoRefresh: shell.quickPanelAutoRefresh,
-    intervalSeconds: shell.quickPanelRefreshInterval,
+    intervalSeconds: shell.trayUsageInterval,
   });
   const rows = (
     <>
@@ -81,23 +73,14 @@ export function QuickPanelRefreshSettingsRows({
           onChange={(next: boolean) => onSettingChange("quickPanelAutoRefresh", next)}
         />
       </Row>
-      <Row label="Auto refresh interval" hint="How often the panel refreshes">
+      <Row label="Refresh interval" hint="Shared tray and quick panel refresh interval">
         <Segmented
           options={INTERVAL_OPTIONS}
-          value={`${normalized.intervalSeconds}s`}
-          onChange={(next: string) => {
-            const seconds = normalizeQuickPanelRefreshInterval(next);
-            if (seconds === null) return;
-            // The shell stores the interval with its unit suffix
-            onSettingChange("quickPanelRefreshInterval", `${seconds}s`);
-          }}
+          value={INTERVAL_OPTIONS.find(({ seconds }) => seconds === normalized.intervalSeconds)?.value}
+          onChange={(next: string) => onSettingChange("trayUsageInterval", next)}
           group="quick-panel-refresh-interval"
-          disabled={!normalized.autoRefresh}
         />
       </Row>
-      <div className="px-4 py-3 text-[12px] leading-[1.5] text-text-muted">
-        The menu bar keeps its own refresh interval
-      </div>
     </>
   );
   return grouped ? <Group>{rows}</Group> : rows;

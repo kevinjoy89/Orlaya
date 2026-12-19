@@ -1,11 +1,9 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
-import { CostHints, CostSection } from "./cost/CostSection";
-import { UsageCostPanel } from "./cost/UsageCostPanel";
+import { CostSection } from "./cost/CostSection";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
 import { AlertHints } from "./alerts/AlertHints";
-import { createAlertNotifier } from "./alerts/alertNotifier";
 import {
   ROUTING_ALERTS_EVENT,
   clearRoutingAlerts,
@@ -30,7 +28,7 @@ import { useQuickPanelSession } from "./useQuickPanelSession";
 import type { QuickPanelPanelPreferences } from "./refresh/refreshSettings";
 import { visibleUsageFreshness } from "./refresh/freshness";
 import { useUsageOverview } from "./useUsageOverview";
-import { QUICK_PANEL_REFRESH_SETTINGS_EVENT, useQuickPanelRefresh } from "./useQuickPanelRefresh";
+import { useQuickPanelRefresh } from "./useQuickPanelRefresh";
 import { resolveInitialTab, resolveReopenTab } from "./defaultPage";
 import { OverviewTrend } from "./usage/OverviewTrend";
 import { UsagePage } from "./usage/UsagePage";
@@ -112,7 +110,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   );
   // The notifier owns its escalation memory for the lifetime of this window, so
   // a rerender never replays a notification the user already saw
-  const [notifier] = useState(() => createAlertNotifier());
   // The routing failure counters are only known once the routing tab has been
   // opened; they stay null until then so the panel never invents a failure
   const [routingAlerts, setRoutingAlerts] = useState<RoutingAlertsSnapshot | null>(null);
@@ -124,6 +121,10 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
 
   const openMain = useCallback((target: QuickPanelTarget) => {
     quickPanelBridge.openMain(target).catch(() => {});
+  }, []);
+
+  const exit = useCallback(() => {
+    quickPanelBridge.exit().catch(() => {});
   }, []);
 
   const changeTab = useCallback((tab: QuickPanelTab) => {
@@ -238,8 +239,8 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
   }, [refresh, overview]);
 
-  // Fold each observation into the notifier once per render of the inputs; the
-  // notifier itself is idempotent, so a repeated render cannot repeat a send
+  // Keep alerts in the panel so rendering a new quota snapshot has no OS side effects
+  // The overview already shows depleted quotas in its reminder block
   // The quota hint must describe the same scope the reminder block describes, so
   // the worst level is reduced from the watched projects rather than from every
   // known project
@@ -258,36 +259,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
   const freshness = visibleUsageFreshness(
     activeTab, overview.state, state.status === "ready" ? details : [overview.state],
   );
-  // Notifications describe any usage failure, not only the page on screen, so a
-  // tab switch cannot read as a recovery and re-raise the same failure
-  const alertFreshness = visibleUsageFreshness(
-    "overview", overview.state, state.status === "ready" ? details : [],
-  );
-  const alertInputs = {
-    sessionStatus: state.status,
-    refreshError: alertFreshness.retainedError,
-    routing: routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 },
-    quota: {
-      worstLevel: quotaWorstLevel,
-      watchedCount: reminders.watchedCount,
-    },
-  } as const;
-  useEffect(() => {
-    void notifier.observe(alertInputs);
-  }, [notifier, alertInputs.sessionStatus, alertInputs.refreshError, quotaWorstLevel, reminders.watchedCount, routingAlerts]);
-
-  // The switch is written by the main window; this window cannot see that
-  // write, so the shared settings event tells it to re-read the preference
-  useEffect(() => {
-    const reload = () => notifier.reloadPreference();
-    window.addEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
-    window.addEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
-    return () => {
-      window.removeEventListener(QUICK_PANEL_REFRESH_SETTINGS_EVENT, reload);
-      window.removeEventListener(QUICK_PANEL_SHOWN_EVENT, reload);
-    };
-  }, [notifier]);
-
   const port = typeof window !== "undefined" ? Number(window.location.port) || undefined : undefined;
 
   return (
@@ -299,6 +270,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       onTabChange={changeTab}
       onRefresh={handleRefresh}
       onOpenMain={openMain}
+      onExit={exit}
       mainRef={mainRef}
       updatedAt={freshness.updatedAt}
       refreshing={freshness.refreshing}
@@ -309,10 +281,11 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       <AlertHints
         locale={locale}
         sessionStatus={state.status}
-        refreshError={alertInputs.refreshError}
-        routing={alertInputs.routing}
+        refreshError={freshness.error}
+        routing={routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 }}
         quota={{
-          worstLevel: quotaWorstLevel,
+          worstLevel:
+            activeTab === "overview" && quotaWorstLevel === "depleted" ? "normal" : quotaWorstLevel,
           watchedCount: reminders.watchedCount,
           worstPercent: reminders.lowest.percent,
         }}
@@ -327,27 +300,23 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
           onSelectSource={overview.selectSource}
           onSelectPeriod={overview.selectPeriod}
           onRetry={() => void overview.retry()}
-          onOpenUsage={openUsage}
           slots={{
             cost: (
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
-            costHints: <CostHints locale={locale} state={cost.state} />,
             trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
-            reminders: (
+            reminders: overview.state.period === "day" ? (
               <QuotaReminders
                 locale={locale}
                 items={watchSnapshot}
                 stars={watchStars}
                 reminders={reminders}
-                onOpenQuota={openQuota}
               />
-            ),
+            ) : null,
             ranking: (
               <UsageTopModels
                 locale={locale}
                 rows={rankingRows}
-                onOpenUsage={openUsage}
               />
             ),
           }}
@@ -362,13 +331,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
             store={topModelsStore}
             onSelectSource={overview.selectSource}
             onSelectPeriod={overview.selectPeriod}
-            onOpenMain={openMain}
-          />
-          <UsageCostPanel
-            locale={locale}
-            source={overview.state.source}
-            period={overview.state.period}
-            state={cost.state}
           />
         </>
       ) : activeTab === "quota" ? (

@@ -132,6 +132,18 @@ export function getConnectionLabel(connection: any): string | null {
     || null;
 }
 
+/**
+ * Exclude reserved credit and cumulative transactions from spendable balances
+ * @param row Normalized provider row, often identified only by name
+ * @return Whether this balance is informational
+ */
+export function isFrozenBalanceQuota(row: QuotaRow | null | undefined): boolean {
+  if (!isCreditBalanceQuota(row)) return false;
+  return [row?.id, row?.name].some((key) =>
+    /^(frozen[ _-]?balance|(?:total[ _-]?)?(?:consumed|spent|recharged))$/i.test(key?.trim() ?? ""),
+  );
+}
+
 export function getConnectionQuotaRemaining(connection: any, quotaData: any): number {
   const quota = quotaData[connection.id]?.quotas?.[0];
   if (!quota) return Number.POSITIVE_INFINITY;
@@ -141,27 +153,36 @@ export function getConnectionQuotaRemaining(connection: any, quotaData: any): nu
 
 export function getQuotaAvailabilityRank(connection: Pick<QuotaConnection, "id">, quotaData: Record<string, QuotaData>): number {
   const quota = quotaData[connection.id];
-  const rows = Array.isArray(quota?.quotas) ? quota.quotas : [];
-  if (quota?.noteType === "unlimited" || rows.some((row) => row?.unlimited === true)) return 0;
+  return quotaAvailability(quota?.quotas ?? [], quota?.noteType);
+}
 
-  const remainingValues = rows.flatMap((row) => {
-    if (isCreditBalanceQuota(row) && /frozen|consumed|spent|recharged/i.test(row.name || "")) return [];
-    const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+/**
+ * Rank spendable capacity without treating missing values as empty balances
+ * @param rows Normalized account rows
+ * @param noteType Account-level availability note
+ * @return Available, depleted or unknown in display order
+ */
+export function quotaAvailability(rows: QuotaRow[], noteType?: string | null): 0 | 1 | 2 {
+  const usable = rows.filter((row) => !isFrozenBalanceQuota(row));
+  if (noteType === "unlimited" || usable.some((row) => row.unlimited)) return 0;
+  const values = usable.map((row) => {
+    const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
     if (isCreditBalanceQuota(row)) {
-      if (finite(row.actualRemaining)) return [row.actualRemaining];
-      if (finite(row.remaining)) return [row.remaining];
-      if (finite(row.actualTotal) && finite(row.actualUsed)) return [row.actualTotal - row.actualUsed];
-      if (finite(row.total) && finite(row.used)) return [row.total - row.used];
-      return [];
+      if (finite(row.actualRemaining)) return row.actualRemaining;
+      if (finite(row.remaining)) return row.remaining;
+      if (finite(row.actualTotal) && finite(row.actualUsed)) return row.actualTotal - row.actualUsed;
+      if (finite(row.remainingPercentage)) return row.remainingPercentage;
+      if (finite(row.total)) return row.total - (row.used ?? 0);
+    } else {
+      if (finite(row.remainingPercentage)) return row.remainingPercentage;
+      if (finite(row.remaining)) return row.remaining;
+      if (finite(row.total) && row.total > 0 && finite(row.used)) return row.total - row.used;
     }
-    if (finite(row.remainingPercentage)) return [row.remainingPercentage];
-    if (finite(row.remaining)) return [row.remaining];
-    if (finite(row.total) && row.total > 0 && finite(row.used)) return [row.total - row.used];
-    return [];
+    return null;
   });
 
-  if (remainingValues.some((remaining) => remaining > 0)) return 0;
-  return remainingValues.length > 0 ? 1 : 2;
+  if (values.some((value) => value !== null && value > 0)) return 0;
+  return values.length && values.every(Number.isFinite) ? 1 : 2;
 }
 
 // Stable group-by-provider: first-seen provider order, original order within group.
@@ -702,21 +723,9 @@ export function getQuotaAccountStatus(
 
   const balances = rows.filter((row: QuotaRow) => isCreditBalanceQuota(row));
   if (balances.length) {
-    const spendable = balances.filter(
-      (row: QuotaRow) => !/frozen|consumed|spent|recharged/i.test(String(row.name || "")),
-    );
-    const targetRows = spendable.length > 0 ? spendable : balances;
-    const hasPositiveBalance = targetRows.some(
-      (row: QuotaRow) => Number(row.remaining ?? row.total ?? 0) > 0,
-    );
-    if (hasPositiveBalance) return { label: translate("Normal"), tone: "ok" };
-
-    // A zero cash balance can still sit next to non-zero token packs, so fall
-    // back to the remaining capacity of every other row before calling it critical
-    const otherCapacity = rows
-      .filter((row: QuotaRow) => !isCreditBalanceQuota(row))
-      .some((row: QuotaRow) => Number(row.remaining ?? 0) > 0);
-    return otherCapacity
+    const rank = quotaAvailability(rows, quota?.noteType);
+    if (rank === 2) return { label: translate("Unknown"), tone: "muted" };
+    return rank === 0
       ? { label: translate("Normal"), tone: "ok" }
       : { label: translate("Critical"), tone: "err" };
   }
@@ -1275,7 +1284,7 @@ export function parseQuotaData(provider: string, data: any): any[] {
             normalizedQuotas.push({
               name,
               used: quota.used || 0,
-              total: quota.total || 0,
+              total: quota.isCreditBalance ? quota.total : quota.total || 0,
               remaining: quota.remaining,
               resetAt: quota.resetAt || null,
               remainingPercentage: quota.remainingPercentage,
@@ -1717,4 +1726,51 @@ export function getClientOfflineBadgeInfo(
     label: translate("Cached"),
     tooltip: translate("WorkBuddy is not running, showing last cached quota; open WorkBuddy to refresh or check in"),
   };
+}
+
+/**
+ * Select the dashboard color for a displayed percentage
+ * @param percent Rounded remaining percentage
+ * @return Visual tone independent of reminder thresholds
+ */
+export function quotaTone(percent: number): "ok" | "warn" | "err" {
+  return percent > 70 ? "ok" : percent >= 30 ? "warn" : "err";
+}
+
+/**
+ * Progress bar fill color by remaining ratio
+ *
+ * @param {"ok" | "warn" | "err"} tone semantic color
+ * @return {string} Tailwind background class
+ */
+export function quotaBarClass(tone: "ok" | "warn" | "err"): string {
+  if (tone === "err") return "bg-danger";
+  if (tone === "warn") return "bg-warning";
+  return "bg-success";
+}
+
+/**
+ * Format a numeric balance while keeping sub-cent precision when non-zero beyond 2 decimals
+ *
+ * @param {unknown} amount Raw balance value
+ * @return {string} Formatted decimal string
+ */
+export function formatBalanceAmount(amount: unknown): string {
+  const num = Number(amount);
+  if (amount == null || !Number.isFinite(num)) return "—";
+  if (Math.abs(num) > 0 && Number(num.toFixed(2)) !== Number(num.toFixed(4))) {
+    return num.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  }
+  return num.toFixed(2);
+}
+
+/**
+ * Resolve currency unit for a credit-balance row
+ *
+ * @param {QuotaRow} row Normalized quota row
+ * @return {string} Currency label
+ */
+export function getBalanceCurrency(row: QuotaRow): string {
+  const unit = row.currency || (/[(]([^)]+)[)]/.exec(String(row.name || ""))?.[1] ?? "");
+  return unit.toLowerCase() === "points" ? translate("points") : unit;
 }

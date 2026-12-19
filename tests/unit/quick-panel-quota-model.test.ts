@@ -9,6 +9,7 @@ import {
   maskAccountLabel,
   sortQuotaItems,
 } from "@/panel/pages/quick-panel/quota/model";
+import { getQuotaAccountStatus, getQuotaAvailabilityRank, parseQuotaData } from "@/panel/pages/dashboard/usage/components/ProviderLimits/utils";
 import type { QuotaConnection, QuotaData } from "@/panel/pages/dashboard/usage/components/ProviderLimits/types";
 
 const NOW = Date.parse("2026-12-17T00:00:00.000Z");
@@ -229,5 +230,58 @@ describe("quota countdown formatting", () => {
     expect(formatQuotaCountdown("2026-12-16T23:00:00.000Z", NOW)).toBeNull();
     expect(formatQuotaCountdown("nonsense", NOW)).toBeNull();
     expect(formatQuotaCountdown(null, NOW)).toBeNull();
+  });
+});
+
+describe("credit balance semantics", () => {
+  it("keeps incomplete balances unknown across both panels and availability sorting", () => {
+    const data = quota(parseQuotaData("xingchiapi", { quotas: {
+      "Available Balance": { isCreditBalance: true, remaining: 0, total: 0, remainingPercentage: 0 },
+      "Dedicated Balance": { isCreditBalance: true },
+      "Frozen Balance": { isCreditBalance: true, remaining: 5, total: 5, remainingPercentage: 100 },
+    } }));
+    expect(buildOne({}, data).level).toBe("unknown");
+    expect(getQuotaAccountStatus(connection(), data, null).tone).toBe("muted");
+    expect(getQuotaAvailabilityRank(connection(), { "conn-1": data })).toBe(2);
+  });
+
+  it("excludes FunTokenAPI transaction totals and frozen balances from the minimum", () => {
+    const data = quota(parseQuotaData("funtoken-api", { quotas: {
+      "Available Balance": { used: 0, total: 1, remaining: 1, remainingPercentage: 100, isCreditBalance: true, currency: "CNY" },
+      "Frozen Balance": { used: 0, total: 0, remaining: 0, remainingPercentage: 0, isCreditBalance: true, currency: "CNY" },
+      "Total Recharged": { used: 0, total: 5, remaining: 5, remainingPercentage: 100, isCreditBalance: true, currency: "CNY" },
+      "Total Consumed": { used: 0, total: 0, remaining: 0, remainingPercentage: 0, isCreditBalance: true, currency: "CNY" },
+    } }));
+    const item = buildOne({ provider: "funtoken-api" }, data);
+    expect(item.worstPercent).toBe(100);
+    expect(item.windows.map((window) => window.name)).toEqual(["Available Balance"]);
+  });
+
+  it("ignores frozen balances and depletes only when every spendable balance is zero", () => {
+    const positive = buildOne({}, quota([
+      { name: "Available Balance", isCreditBalance: true, remaining: 0, total: 0 },
+      { name: "Dedicated Balance", isCreditBalance: true, remaining: 12, total: 12 },
+      { name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
+    ]));
+    expect(positive.level).toBe("normal");
+    expect(positive.windows.map((window: any) => window.name)).toEqual(["Available Balance", "Dedicated Balance"]);
+
+    const depleted = buildOne({}, quota([
+      { name: "Available Balance", isCreditBalance: true, remaining: 0, total: 0 },
+      { name: "Dedicated Balance", isCreditBalance: true, remaining: 0, total: 0 },
+      { name: "Frozen Balance", isCreditBalance: true, remaining: 99, total: 99 },
+    ]));
+    expect(depleted.level).toBe("depleted");
+    expect(depleted.worstPercent).toBeNull();
+  });
+
+  it("keeps explicit balance percentages for parity with dashboard bars", () => {
+    const item = buildOne({}, quota([
+      { name: "Available Balance", isCreditBalance: true, remainingPercentage: 100 },
+      { name: "Dedicated Balance", isCreditBalance: true, remainingPercentage: 0 },
+      { name: "Frozen Balance", isCreditBalance: true, remainingPercentage: 100 },
+    ]));
+    expect(item.windows.map((window: any) => window.remainingPercent)).toEqual([100, 0]);
+    expect(item.level).toBe("normal");
   });
 });

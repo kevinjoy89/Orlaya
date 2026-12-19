@@ -80,7 +80,7 @@ describe("TraySettings 渲染", () => {
     // All group headings and the key controls are present
     for (const text of [
       "Left-click action",
-      "Tray Token Usage",
+      "Menu bar metric",
       "Quick panel default page",
       "Remember last page",
       "Auto refresh",
@@ -105,7 +105,7 @@ describe("TraySettings 渲染", () => {
     ).toContain('aria-pressed="true"');
   });
 
-  it("托盘用量关闭时不展开数据源/周期/间隔，开启后才出现", () => {
+  it("图标模式隐藏数据源和周期，显示指标时也只有一组共享间隔", () => {
     const off = renderToStaticMarkup(
       React.createElement(TraySettings, { shell: { platform: "macos" }, onSettingChange: () => {} }),
     );
@@ -119,18 +119,19 @@ describe("TraySettings 渲染", () => {
     );
     expect(on).toContain('data-settings-option="tray-source:gateway"');
     expect(on).toContain('data-settings-option="tray-period:day"');
-    expect(on).toContain('data-settings-option="tray-interval:1min"');
+    expect(on).not.toContain('data-settings-option="tray-interval:');
+    expect(on).toContain('data-settings-option="quick-panel-refresh-interval:1min"');
   });
 
-  it("非 macOS 平台禁用托盘用量开关并给出常显提示", () => {
+  it("非 macOS 平台隐藏菜单栏指标并保留面板刷新选项", () => {
     const html = renderToStaticMarkup(
       React.createElement(TraySettings, {
         shell: { platform: "windows", trayUsageEnabled: true },
         onSettingChange: () => {},
       }),
     );
-    expect(tagWith(html, 'data-settings-switch="trayUsageEnabled"')).toContain("disabled");
-    expect(html).toContain("Tray usage display is available on macOS only");
+    expect(html).not.toContain("Menu bar metric");
+    expect(html).toContain("quick-panel-refresh-interval:15s");
   });
 
   it("没有壳层桥时整段不渲染（浏览器形态不留空壳）", () => {
@@ -144,7 +145,7 @@ describe("TraySettings 渲染", () => {
     ).toBe("");
   });
 
-  it("本地会话采集关闭时提示托盘数字为 0", () => {
+  it("本地会话采集关闭时保留已选数据源", () => {
     const html = renderToStaticMarkup(
       React.createElement(TraySettings, {
         shell: {
@@ -156,7 +157,7 @@ describe("TraySettings 渲染", () => {
         onSettingChange: () => {},
       }),
     );
-    expect(html).toContain("Local session collection is off, so the tray number reads 0");
+    expect(tagWith(html, 'data-settings-option="tray-source:local"')).toContain('aria-pressed="true"');
   });
 });
 
@@ -170,23 +171,21 @@ describe("TraySettings 写回壳层设置", () => {
     expect(onSettingChange).toHaveBeenCalledWith("trayLeftClickAction", "quickPanel");
   });
 
-  it("托盘开关、数据源、周期、间隔各自写对应的键", () => {
+  it("菜单栏指标、数据源、周期各自写对应的键", () => {
     const onSettingChange = vi.fn();
     const nodes = render({
       shell: { platform: "macos", trayUsageEnabled: true },
       onSettingChange,
     });
-    toggle(nodes, "trayUsageEnabled").props.onClick();
-    expect(onSettingChange).toHaveBeenCalledWith("trayUsageEnabled", false);
+    option(nodes, "tray-metric", "cost").props.onClick();
+    expect(onSettingChange).toHaveBeenCalledWith("trayMetric", "cost");
     option(nodes, "tray-source", "local").props.onClick();
     expect(onSettingChange).toHaveBeenCalledWith("trayUsageSource", "local");
     option(nodes, "tray-period", "month").props.onClick();
     expect(onSettingChange).toHaveBeenCalledWith("trayUsagePeriod", "month");
-    option(nodes, "tray-interval", "5min").props.onClick();
-    expect(onSettingChange).toHaveBeenCalledWith("trayUsageInterval", "5min");
   });
 
-  it("快捷面板偏好写 quickPanel* 四个键", () => {
+  it("快捷面板偏好写 quickPanel* 三个键", () => {
     const onSettingChange = vi.fn();
     const nodes = render({ shell: { platform: "macos" }, onSettingChange });
     option(nodes, "quick-panel-default-page", "quota").props.onClick();
@@ -195,16 +194,21 @@ describe("TraySettings 写回壳层设置", () => {
     expect(onSettingChange).toHaveBeenCalledWith("quickPanelRememberPage", true);
     toggle(nodes, "quickPanelAutoRefresh").props.onClick();
     expect(onSettingChange).toHaveBeenCalledWith("quickPanelAutoRefresh", false);
-    option(nodes, "quick-panel-refresh-interval", "60s").props.onClick();
-    expect(onSettingChange).toHaveBeenCalledWith("quickPanelRefreshInterval", "60s");
   });
 
-  it("关闭自动刷新后间隔控件禁用（不留下改了也不生效的选项）", () => {
+  it("关闭面板自动刷新后仍可修改共享间隔，每次点击只写一个壳层键", () => {
+    const onSettingChange = vi.fn();
     const nodes = render({
-      shell: { platform: "macos", quickPanelAutoRefresh: false },
-      onSettingChange: () => {},
+      shell: { platform: "macos", quickPanelAutoRefresh: false, trayMetric: "tokens" },
+      onSettingChange,
     });
-    expect(option(nodes, "quick-panel-refresh-interval", "15s").props.disabled).toBe(true);
+    for (const value of ["15s", "30s", "1min", "5min"]) {
+      const button = option(nodes, "quick-panel-refresh-interval", value);
+      expect(button.props.disabled).toBeFalsy();
+      button.props.onClick();
+      expect(onSettingChange.mock.calls).toEqual([["trayUsageInterval", value]]);
+      onSettingChange.mockClear();
+    }
   });
 });
 
@@ -247,7 +251,7 @@ describe("旧配置升级", () => {
       tagWith(html, 'data-settings-switch="quickPanelAutoRefresh"'),
     ).toContain('aria-checked="true"');
     expect(
-      tagWith(html, 'data-settings-option="quick-panel-refresh-interval:30s"'),
+      tagWith(html, 'data-settings-option="quick-panel-refresh-interval:5min"'),
     ).toContain('aria-pressed="true"');
   });
 
@@ -258,7 +262,7 @@ describe("旧配置升级", () => {
           platform: "macos",
           trayLeftClickAction: "bogus",
           quickPanelDefaultPage: "settings",
-          quickPanelRefreshInterval: "5s",
+          trayUsageInterval: "5s",
         },
         onSettingChange: () => {},
       }),

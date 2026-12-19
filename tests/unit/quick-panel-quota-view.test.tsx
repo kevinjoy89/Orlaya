@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import QuotaDialPanel from "@/panel/pages/dashboard/usage/components/ProviderLimits/QuotaDialPanel";
 import { QuotaView, type QuotaViewProps } from "@/panel/pages/quick-panel/quota/QuotaView";
 import { QUOTA_STRINGS, quotaText } from "@/panel/pages/quick-panel/quota/quotaStrings";
 import { buildQuotaItems, sortQuotaItems } from "@/panel/pages/quick-panel/quota/model";
@@ -48,6 +49,38 @@ function render(props: Partial<QuotaViewProps> = {}) {
 const futureReset = "2026-12-17T01:32:00.000Z";
 
 describe("quick panel quota view", () => {
+  it("shows currency amounts without inventing a percentage or a zero balance", () => {
+    const quotas = [
+      { name: "Available Balance", remaining: 1.2345, currency: "CNY", isCreditBalance: true },
+      { name: "Dedicated Balance", currency: "CNY", isCreditBalance: true },
+    ];
+    const dashboard = renderToStaticMarkup(<QuotaDialPanel quotas={quotas} />);
+    const quickPanel = render({ accounts: [item("provider", quotas)] });
+    for (const html of [quickPanel, dashboard]) {
+      expect(html).toContain("1.2345");
+      expect(html).toContain("CNY");
+      expect(html).toContain("—");
+      expect(html).not.toContain("0.00");
+    }
+    expect(quickPanel).not.toContain("qp-quota-bar-fill");
+  });
+
+  it.each([
+    [0, 0, "danger"],
+    [29.4, 29, "danger"],
+    [29.6, 30, "warning"],
+    [70, 70, "warning"],
+    [71, 71, "success"],
+  ] as const)("matches the dashboard label, bar and color at %s percent", (remainingPercentage, display, color) => {
+    const quotas = [{ name: "session", remainingPercentage }];
+    const dashboard = renderToStaticMarkup(<QuotaDialPanel quotas={quotas} layout="row" preferBars />);
+    const quickPanel = render({ accounts: [item("provider", quotas)] });
+    for (const html of [dashboard, quickPanel]) {
+      expect(html).toContain(`>${display}%</span>`);
+      expect(html).toMatch(new RegExp(`bg-${color}[^>]*width:${display}%`));
+    }
+  });
+
   it("offers all, provider account and local tool filters with the active one selected", () => {
     const html = render({
       accounts: [
@@ -107,7 +140,7 @@ describe("quick panel quota view", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     expect(html).toContain("50%");
     expect(html).toContain("30%");
-    expect(html).toContain("9.6%");
+    expect(html).toContain("10%");
     expect(html).toContain("0%");
     // Unknown percentages must never be printed as zero.
     const unknownStart = html.indexOf('data-quota-id="unknown"');

@@ -4,6 +4,10 @@
 // tray follows the shell settings instead. This guard pins the direction of that
 // data flow, because the tempting shortcut (write the panel's pick into the
 // shell settings) would silently rewrite what the menu bar shows.
+import {
+  normalizeQuickPanelRefreshInterval,
+  QUICK_PANEL_REFRESH_INTERVALS,
+} from "@/shared/quickPanel/refresh";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,15 +39,19 @@ describe("菜单栏指标与快捷面板的隔离", () => {
     expect(page).not.toMatch(/trayUsageSource/);
   });
 
-  it("菜单栏指标沿用独立的刷新间隔档位", () => {
-    const rust = read("desktop-tauri/src-tauri/src/shell/tray_usage.rs");
-    // Metric polling uses trayUsageInterval, a separate set of steps from the panel timings
-    expect(rust).toContain("interval_ms(&settings.tray_usage_interval)");
-    expect(rust).toContain('"30s" => Duration::from_secs(30)');
-    expect(rust).toContain('"5min" => Duration::from_secs(300)');
+  it("菜单栏与快捷面板共享刷新档位，菜单栏独立轮询", () => {
     const settings = read("desktop-tauri/src-tauri/src/settings.rs");
-    expect(settings).toContain('pub const TRAY_USAGE_INTERVALS: [&str; 3] = ["30s", "1min", "5min"]');
-    expect(settings).toContain('pub const QUICK_PANEL_REFRESH_INTERVALS: [&str; 3] = ["15s", "30s", "60s"]');
+    const intervals = settings.match(/const TRAY_USAGE_INTERVALS:[^=]+= (\[[^\]]+\])/);
+    expect(intervals).toBeTruthy();
+    const values: string[] = JSON.parse(intervals![1]);
+    expect(values.map(normalizeQuickPanelRefreshInterval)).toEqual(QUICK_PANEL_REFRESH_INTERVALS);
+
+    // Rust tests exercise each delay, while this contract checks both consumers
+    const tray = read("desktop-tauri/src-tauri/src/shell/tray_usage.rs");
+    const panel = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
+    expect(tray).toContain("interval_ms(&settings.tray_usage_interval)");
+    expect(tray).not.toContain("settings.quick_panel_auto_refresh");
+    expect(panel).toContain('"refreshInterval": settings.tray_usage_interval');
   });
 
   it("模板图标仍在，指标只改文字", () => {

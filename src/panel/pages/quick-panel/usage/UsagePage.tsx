@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { OverviewPeriod, OverviewSource } from "../overview";
-import type { QuickPanelLocale, QuickPanelTarget } from "../strings";
+import type { QuickPanelLocale } from "../strings";
 import type { QuickPanelStatus } from "../session";
 import { resolveTabPolling } from "../refresh/tabPolling";
 import { UsageView } from "./UsageView";
@@ -18,7 +18,6 @@ export interface UsagePageProps {
   store: UsageStore;
   onSelectSource: (source: OverviewSource) => void;
   onSelectPeriod: (period: OverviewPeriod) => void;
-  onOpenMain: (target: QuickPanelTarget) => void;
 }
 
 /**
@@ -35,7 +34,6 @@ export function UsagePage({
   store,
   onSelectSource,
   onSelectPeriod,
-  onOpenMain,
 }: UsagePageProps) {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   if (!resolveTabPolling({ active, visible, sessionStatus })) return null;
@@ -49,7 +47,6 @@ export function UsagePage({
       onSelectMetric={(metric: UsageMetric) => store.selectMetric(metric)}
       onSelectDimension={(dimension: UsageDimension) => store.selectDimension(dimension)}
       onRetry={() => void store.retry()}
-      onOpenAnalytics={() => onOpenMain("usage")}
     />
   );
 }

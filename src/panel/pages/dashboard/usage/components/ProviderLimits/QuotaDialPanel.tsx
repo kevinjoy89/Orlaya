@@ -2,6 +2,10 @@ import { translate } from "@/i18n/runtime";
 import QuotaRing from "./QuotaRing";
 import {
   formatResetTimeDisplay,
+  formatBalanceAmount,
+  getBalanceCurrency,
+  quotaTone,
+  quotaBarClass,
   getRemainingPercentage,
   isCreditBalanceQuota,
 } from "./utils";
@@ -101,7 +105,7 @@ export default function QuotaDialPanel({
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="text-2xl font-semibold leading-tight tracking-tight text-text-main tabular-nums">
-            {formatBalanceAmount(primary.remaining ?? primary.total ?? 0)}
+            {formatBalanceAmount(primary.remaining ?? primary.total)}
           </span>
           {primaryCurrency && (
             <span className="text-xs font-medium text-text-muted">{primaryCurrency}</span>
@@ -119,7 +123,7 @@ export default function QuotaDialPanel({
               >
                 <span className="text-text-subtle">{getBalanceLabel(row, false)}</span>
                 <span className="font-medium text-text-muted">
-                  {formatBalanceAmount(row.remaining ?? row.total ?? 0)}
+                  {formatBalanceAmount(row.remaining ?? row.total)}
                 </span>
               </span>
             ))}
@@ -139,7 +143,7 @@ export default function QuotaDialPanel({
     if (balances.length === 0) return null;
     const primary = balances[0];
     const secondary = balances.slice(1);
-    const primaryAmount = primary.remaining ?? primary.total ?? 0;
+    const primaryAmount = primary.remaining ?? primary.total;
     const primaryCurrency = getBalanceCurrency(primary);
     const isSingle = balances.length === 1;
     const secondaryGridClass =
@@ -170,7 +174,7 @@ export default function QuotaDialPanel({
         {secondary.length > 0 && (
           <div className={`grid ${secondaryGridClass} gap-2 border-t border-black/5 pt-2.5 dark:border-white/5`}>
             {secondary.map((row: QuotaRow, index: number) => {
-              const amount = row.remaining ?? row.total ?? 0;
+              const amount = row.remaining ?? row.total;
               const currency = getBalanceCurrency(row);
               return (
                 <div
@@ -353,7 +357,7 @@ export default function QuotaDialPanel({
           } ${ordered.length >= 3 ? "@[600px]:grid-cols-3" : ""}`}>
             {ordered.map((row: QuotaRow, index) => {
               const percent = getRemainingPercentage(row);
-              const rowTone = percent > 70 ? "ok" : percent >= 30 ? "warn" : "err";
+              const rowTone = quotaTone(percent);
               const { primary, secondary, showAmount } = getRowDisplay(row);
               const showCached = showCachedLabel && index === 0;
               const metaParts = showAmount || hasCreditCount(row) || row.resetAt || showCached ? secondary : null;
@@ -389,7 +393,7 @@ export default function QuotaDialPanel({
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3">
                     <span
-                      className={cnBar(rowTone)}
+                      className={quotaBarClass(rowTone)}
                       style={{ display: "block", width: `${percent}%`, height: "100%" }}
                     />
                   </div>
@@ -444,7 +448,7 @@ export default function QuotaDialPanel({
             <div className={`grid grid-cols-1 gap-4 ${gridCols}`}>
               {ordered.map((row: QuotaRow) => {
                 const percent = getRemainingPercentage(row);
-                const ringTone = percent > 70 ? "ok" : percent >= 30 ? "warn" : "err";
+                const ringTone = quotaTone(percent);
                 const { primary, secondary, showAmount } = getRowDisplay(row);
                 return (
                   <div key={row.name} className="flex min-w-0 items-center gap-3">
@@ -526,7 +530,7 @@ export default function QuotaDialPanel({
         <div className={`grid ${gridCols} gap-2`}>
           {orderedLimits.map((row: QuotaRow) => {
             const percent = getRemainingPercentage(row);
-            const ringTone = percent > 70 ? "ok" : percent >= 30 ? "warn" : "err";
+            const ringTone = quotaTone(percent);
             const isMcp = Boolean(row.name?.toLowerCase().startsWith("mcp"));
             const hasActual = isMcp && Number(row.actualTotal) > 0;
             const compactReset = row.resetAt ? formatCompactResetTime(row.resetAt) : "";
@@ -622,7 +626,7 @@ export default function QuotaDialPanel({
   const hero = sorted[0];
   const rest = sorted.slice(1);
   const heroPercent = getRemainingPercentage(hero);
-  const tone = heroPercent > 70 ? "ok" : heroPercent >= 30 ? "warn" : "err";
+  const tone = quotaTone(heroPercent);
 
   const defaultLimitsNode = (
     <div className="flex items-center gap-4 px-3 py-4">
@@ -640,8 +644,7 @@ export default function QuotaDialPanel({
           <div className="mt-2.5 flex flex-col gap-2">
             {rest.map((row: QuotaRow) => {
               const percent = getRemainingPercentage(row);
-              const rowTone =
-                percent > 70 ? "ok" : percent >= 30 ? "warn" : "err";
+              const rowTone = quotaTone(percent);
               return (
                 <div
                   key={row.name}
@@ -652,7 +655,7 @@ export default function QuotaDialPanel({
                   </span>
                   <span className="h-1.5 overflow-hidden rounded-full bg-surface-3">
                     <span
-                      className={cnBar(rowTone)}
+                      className={quotaBarClass(rowTone)}
                       style={{ display: "block", width: `${Math.max(2, percent)}%`, height: "100%" }}
                     />
                   </span>
@@ -722,18 +725,6 @@ function noteSentence(noteType: string): string {
 }
 
 /**
- * Progress bar fill color by remaining ratio
- *
- * @param {"ok" | "warn" | "err"} tone semantic color
- * @return {string} Tailwind background class
- */
-function cnBar(tone: "ok" | "warn" | "err"): string {
-  if (tone === "err") return "bg-danger";
-  if (tone === "warn") return "bg-warning";
-  return "bg-success";
-}
-
-/**
  * Format reset timestamp into a compact label for multi-ring cards:
  * same-day shows "Reset HH:mm", cross-day shows "MM-DD HH:mm"
  *
@@ -756,32 +747,6 @@ function formatCompactResetTime(resetAt: string, showDate = false): string {
     return `${translate("Reset")} ${hhmm}`;
   }
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${hhmm}`;
-}
-
-/**
- * Format a numeric balance while keeping sub-cent precision when non-zero beyond 2 decimals
- *
- * @param {unknown} amount Raw balance value
- * @return {string} Formatted decimal string
- */
-function formatBalanceAmount(amount: unknown): string {
-  const num = Number(amount);
-  if (!Number.isFinite(num)) return "0.00";
-  if (Math.abs(num) > 0 && Number(num.toFixed(2)) !== Number(num.toFixed(4))) {
-    return num.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
-  }
-  return num.toFixed(2);
-}
-
-/**
- * Resolve currency unit for a credit-balance row
- *
- * @param {QuotaRow} row Normalized quota row
- * @return {string} Currency label
- */
-function getBalanceCurrency(row: QuotaRow): string {
-  const unit = row.currency || (/[(]([^)]+)[)]/.exec(String(row.name || ""))?.[1] ?? "");
-  return unit.toLowerCase() === "points" ? translate("points") : unit;
 }
 
 function formatCompactCount(value: unknown): string {

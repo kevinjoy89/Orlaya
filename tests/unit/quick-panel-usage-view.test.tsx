@@ -175,7 +175,6 @@ function viewProps(overrides: Partial<UsageViewProps> = {}): UsageViewProps {
     onSelectMetric: () => {},
     onSelectDimension: () => {},
     onRetry: () => {},
-    onOpenAnalytics: () => {},
     ...overrides,
   };
 }
@@ -191,10 +190,11 @@ describe("usage page selection ownership", () => {
     expect(source).toContain("onSelectPeriod={onSelectPeriod}");
     expect(source).not.toContain("createUsageStore(");
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
-    const usage = page.slice(page.indexOf("<UsagePage"), page.indexOf("<UsageCostPanel"));
+    const usage = page.slice(page.indexOf("<UsagePage"));
     expect(usage).toContain("store={topModelsStore}");
     expect(usage).toContain("onSelectSource={overview.selectSource}");
     expect(usage).toContain("onSelectPeriod={overview.selectPeriod}");
+    expect(page).not.toContain("<UsageCostPanel");
   });
 });
 
@@ -264,6 +264,7 @@ describe("usage view", () => {
     });
     expect(empty).toContain('data-testid="qp-usage-empty"');
     expect(empty).toContain("Today");
+    expect(empty).not.toContain("Open Usage Analytics");
 
     const loading = renderView({ state: { ...viewProps().state, status: "loading", snapshot: null } });
     expect(loading).toContain('data-testid="qp-usage-loading"');
@@ -286,7 +287,7 @@ describe("usage view", () => {
 });
 
 describe("overview top three models", () => {
-  it("lists at most three models ordered by tokens and links to the usage page", () => {
+  it("lists at most three models ordered by tokens without a usage handoff", () => {
     const rows = [
       { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
       { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
@@ -294,7 +295,7 @@ describe("overview top three models", () => {
       { key: "d", label: "Model D", tokens: 50, input: 25, output: 25, cached: 0, requests: 1, cost: null },
     ];
     const html = renderToStaticMarkup(
-      <UsageTopModels locale="en" rows={rows} onOpenUsage={() => {}} />,
+      <UsageTopModels locale="en" rows={rows} />,
     );
     expect(html).toContain('data-testid="qp-overview-top-models"');
     expect((html.match(/data-top-model=/g) || []).length).toBe(3);
@@ -303,23 +304,23 @@ describe("overview top three models", () => {
     expect(html).not.toContain("Model D");
     expect(html).toContain('class="qp-top-models-head"');
     expect(html).toContain(">Model ranking</h3>");
-    expect(html).toContain("View all ›");
+    expect(html).not.toContain("View all ›");
     expect(html).not.toContain("Open Usage Analytics");
   });
 
-  it("localizes the ranking header and usage handoff", () => {
+  it("localizes the ranking header in all three locales", () => {
     const rows = [
       { key: "a", label: "Model A", tokens: 3, input: 2, output: 1, cached: 0, requests: 1, cost: null },
     ];
     const cases = [
-      ["en", "Model ranking", "View all ›"],
-      ["zh-CN", "模型排行", "查看全部 ›"],
-      ["zh-TW", "模型排行", "查看全部 ›"],
+      ["en", "Model ranking"],
+      ["zh-CN", "模型排行"],
+      ["zh-TW", "模型排行"],
     ] as const;
-    for (const [locale, title, entry] of cases) {
-      const html = renderToStaticMarkup(<UsageTopModels locale={locale} rows={rows} onOpenUsage={() => {}} />);
+    for (const [locale, title] of cases) {
+      const html = renderToStaticMarkup(<UsageTopModels locale={locale} rows={rows} />);
       expect(html, locale).toContain(`>${title}</h3>`);
-      expect(html, locale).toContain(entry);
+      expect(html, locale).not.toContain("查看全部");
     }
   });
 
@@ -327,23 +328,19 @@ describe("overview top three models", () => {
     expect(renderToStaticMarkup(<UsageTopModels locale="en" rows={[]} />)).toBe("");
   });
 
-  it("orders the top three by tokens and opens usage analytics from the header", () => {
+  it("orders the top three by tokens", () => {
     const rows = [
       { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
       { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
       { key: "c", label: "Model C", tokens: 100, input: 50, output: 50, cached: 0, requests: 1, cost: null },
     ];
-    const onOpenUsage = vi.fn();
-    const tree = UsageTopModels({ locale: "en", rows, onOpenUsage }) as any;
+    const tree = UsageTopModels({ locale: "en", rows }) as any;
     // The aggregate already sorts by tokens; the block keeps that order.
-    const html = renderToStaticMarkup(<UsageTopModels locale="en" rows={rows} onOpenUsage={onOpenUsage} />);
+    const html = renderToStaticMarkup(<UsageTopModels locale="en" rows={rows} />);
     expect(html.indexOf("Model B")).toBeLessThan(html.indexOf("Model A"));
     expect(html.indexOf("Model A")).toBeLessThan(html.indexOf("Model C"));
     expect(tree).not.toBeNull();
-    const button = tree.props.children[0].props.children[1];
-    expect(React.Children.toArray(button.props.children).join("")).toBe("View all ›");
-    button.props.onClick();
-    expect(onOpenUsage).toHaveBeenCalledTimes(1);
+    expect(tree.props.children[0].props.children).toBeTruthy();
   });
 });
 

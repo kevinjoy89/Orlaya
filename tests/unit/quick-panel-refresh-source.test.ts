@@ -94,16 +94,16 @@ describe("panel refresh wiring stays inside the narrow bridge", () => {
   it("keeps the gateway settings row free of the duplicated panel keys", () => {
     const settingsRepo = read("src/lib/db/repos/settingsRepo.ts");
     expect(settingsRepo).not.toContain("quickPanelAutoRefresh");
-    expect(settingsRepo).not.toContain("quickPanelRefreshInterval");
+    expect(settingsRepo).not.toContain("trayUsageInterval");
     const route = read("src/server/routes/api/settings/route.ts");
     expect(route).not.toContain("quickPanelAutoRefresh");
-    expect(route).not.toContain("quickPanelRefreshInterval");
+    expect(route).not.toContain("trayUsageInterval");
   });
 
   it("ships the preference through the shell settings file only", () => {
     const rust = read("desktop-tauri/src-tauri/src/shell/quick_panel.rs");
     expect(rust).toContain("quickPanelAutoRefresh");
-    expect(rust).toContain("quickPanelRefreshInterval");
+    expect(rust).toContain("trayUsageInterval");
     expect(rust).toContain("quickPanelDefaultPage");
     expect(rust).toContain("quickPanelRememberPage");
     // The command reads the shell settings document itself; the ACL assertion

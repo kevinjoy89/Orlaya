@@ -85,7 +85,7 @@ fn add_remote_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resu
 /// Capability of the restricted quick panel window.
 ///
 /// The quick panel is a remote-origin page just like the main window, but it
-/// receives only eight narrow commands: hide, hand off to the main window,
+/// receives only six narrow commands: hide, exit, hand off to the main window,
 /// read the tray data source and period, report content height, read the
 /// read-only local-agent quota snapshot. It is bound to the quick-panel window label and to the actual
 /// gateway port of this launch; no settings, updater, speedtest, check-in or

@@ -298,7 +298,7 @@ fn reveal(app: &AppHandle, window: &tauri::WebviewWindow) {
 /// Show and focus the quick panel, creating it on first use.
 ///
 /// Repeated calls remain visible and focused, which is the tray left-click
-/// contract. The toggle entry point below remains available to the menu and
+/// contract. The menu can still toggle the panel separately
 pub(super) fn show(app: &AppHandle) {
     if let Some(existing) = window(app) {
         reveal(app, &existing);
@@ -666,7 +666,7 @@ pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
 }
 
-/// Exit the desktop app from the restricted quick panel without navigation.
+/// Exit the desktop app from the restricted quick panel without navigation
 #[tauri::command]
 pub fn quick_panel_exit(app: AppHandle) {
     super::window::quit(&app);
@@ -1834,12 +1834,11 @@ mod tests {
         assert!(block.contains(".local(false)"));
         assert!(block.contains(".window(shell::quick_panel::QUICK_PANEL_WINDOW)"));
         assert!(block.contains(".remote(format!(\"http://127.0.0.1:{port}\"))"));
-        // Seven narrow panel permissions (hide, open-main, tray-defaults,
-        // set-content-height) plus
-        // the read-only local quota snapshot
-        assert_eq!(block.matches(".permission(").count(), 8, "the panel permission set is a closed list");
+        // Five panel actions plus the read-only local quota snapshot
+        assert_eq!(block.matches(".permission(").count(), 6, "the panel permission set is a closed list");
         for allowed in [
             "\"allow-quick-panel-hide\"",
+            "\"allow-quick-panel-exit\"",
             "\"allow-quick-panel-open-main\"",
             "\"allow-quick-panel-tray-defaults\"",
             "\"allow-quick-panel-set-content-height\"",

@@ -35,7 +35,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Wry};
 
 use super::i18n;
-use super::{ShellState, TRAY_ID};
+use super::TRAY_ID;
 
 /// 托盘菜单项 id（与 `menus.rs` 的应用菜单共用一套全局菜单事件处理器）。
 pub const ID_OPEN: &str = "tray:open-dashboard";

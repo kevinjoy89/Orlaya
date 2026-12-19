@@ -46,11 +46,9 @@ describe("quick panel shell wiring", () => {
     expect(css).toMatch(/\.qp-main\s*\{[^}]*min-height:\s*0/);
   });
 
-  it("fades and shifts the panel in, honoring reduced-motion preferences", () => {
-    expect(css).toContain("@keyframes qp-open");
-    expect(css).toMatch(/from\s*\{[^}]*opacity:\s*0[^}]*translateY\(-5px\)/);
-    expect(css).toContain("animation: qp-open");
-    expect(css).toContain("prefers-reduced-motion: reduce");
+  it("keeps the panel free of page-transition animation", () => {
+    expect(css).not.toContain("@keyframes qp-open");
+    expect(css).not.toContain("animation: qp-open");
   });
 
   it("keeps the Laceflower mark colors available without the dashboard stylesheet", () => {
@@ -112,15 +110,11 @@ describe("quick panel shell wiring", () => {
     expect(bridge).toContain("notifyPreference");
   });
 
-  it("reports its content height through the content-height hook", () => {
+  it("keeps the native panel height fixed while the content scrolls", () => {
     const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
-    expect(page).toContain("useQuickPanelContentHeight");
-    expect(page).toContain("panelRef");
-    const hook = read("src/panel/pages/quick-panel/useQuickPanelContentHeight.ts");
-    expect(hook).toContain("quickPanelBridge");
-    expect(hook).toContain(".setContentHeight(");
-    expect(css).toContain(".quick-panel.qp-measuring");
-    expect(css).toMatch(/\.quick-panel\.qp-measuring\s*\{[^}]*height:\s*auto/);
+    expect(page).not.toContain("useQuickPanelContentHeight");
+    expect(page).not.toContain("setContentHeight");
+    expect(css).toMatch(/\.qp-main\s*\{[^}]*overflow:\s*auto/);
   });
 
   it("keeps the lifecycle temporary and the shell permission surface narrow", () => {

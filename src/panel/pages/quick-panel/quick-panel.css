@@ -62,7 +62,6 @@ html.dark body.qp-body {
   box-shadow:
     0 4px 20px rgba(24, 52, 51, 0.18),
     0 1px 4px rgba(24, 52, 51, 0.1);
-  animation: qp-open 0.15s ease-out both;
 }
 
 html.dark .quick-panel {
@@ -98,23 +97,6 @@ html.dark .stroke-\[\#185748\] {
 
 html.dark .fill-\[\#3b8d6f\] {
   fill: #a0dfba;
-}
-
-@keyframes qp-open {
-  from {
-    opacity: 0;
-    transform: translateY(-5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quick-panel {
-    animation: none;
-  }
 }
 
 .qp-header {

@@ -43,7 +43,7 @@ function render(overrides: Partial<QuotaRemindersProps> = {}) {
 }
 
 describe("overview quota reminder block", () => {
-  it("lists at most three projects that need attention and links to the quota page", () => {
+  it("lists at most three projects that need attention without a quota handoff", () => {
     const items = [
       item("a", { percent: 0, level: "depleted", providerLabel: "Claude" }),
       item("b", { percent: 4, level: "tight", providerLabel: "Codex" }),
@@ -59,8 +59,7 @@ describe("overview quota reminder block", () => {
     expect(html).toContain("Codex");
     expect(html).toContain("Gemini");
     expect(html).not.toContain("Cursor");
-    expect(html).toContain('data-testid="qp-quota-reminders-open"');
-    expect(html).toContain("Open Quota");
+    expect(html).not.toContain('data-testid="qp-quota-reminders-open"');
   });
 
   it("shows the lowest remaining quota across the watch scope", () => {
@@ -113,7 +112,7 @@ describe("overview quota reminder block", () => {
     const zh = render({ items, locale: "zh-CN" });
     expect(zh).toContain("需要关注");
     expect(zh).toContain("最低剩余额度");
-    expect(zh).toContain("前往额度");
+      expect(zh).not.toContain("前往额度");
     const tw = render({ items, locale: "zh-TW" });
     expect(tw).toContain("需要關注");
     expect(tw).toContain("最低剩餘額度");

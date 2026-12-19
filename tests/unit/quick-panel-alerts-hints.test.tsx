@@ -66,7 +66,7 @@ describe("panel anomaly hints", () => {
     expect(html).toContain('data-alert-action="routing"');
   });
 
-  it("shows a quota hint with a quota page entry for a low or exhausted quota", () => {
+  it("shows a quota hint for a low quota while exhausted quota is omitted", () => {
     const tight = render({
       quota: { worstLevel: "tight", watchedCount: 1, worstPercent: 8 },
     });
@@ -76,7 +76,7 @@ describe("panel anomaly hints", () => {
     const depleted = render({
       quota: { worstLevel: "depleted", watchedCount: 1, worstPercent: 0 },
     });
-    expect(depleted).toContain("used up");
+    expect(depleted).not.toContain('data-alert-kind="quota"');
   });
 
   it("shows the quota authorization hint when a watched account needs authorization", () => {
@@ -96,7 +96,7 @@ describe("panel anomaly hints", () => {
       quota: { worstLevel: "depleted", watchedCount: 1, worstPercent: 0 },
     });
     const order = [...html.matchAll(/data-alert-kind="(\w+)"/g)].map((m) => m[1]);
-    expect(order).toEqual(["auth", "quota", "routing", "refresh"]);
+    expect(order).toEqual(["auth", "routing", "refresh"]);
     // One action per hint, and no hint without an action
     const actions = [...html.matchAll(/data-alert-action="(\w+)"/g)].map((m) => m[1]);
     expect(actions).toHaveLength(order.length);

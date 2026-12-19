@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reloadTranslations } from "@/i18n/runtime";
-import { CostHints, CostSection } from "./cost/CostSection";
+import { CostSection } from "./cost/CostSection";
 import { useUsageCost } from "./cost/useUsageCost";
 import { OverviewPage } from "./OverviewPage";
 import { AlertHints } from "./alerts/AlertHints";
@@ -311,7 +311,8 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
         refreshError={alertInputs.refreshError}
         routing={alertInputs.routing}
         quota={{
-          worstLevel: quotaWorstLevel,
+          worstLevel:
+            activeTab === "overview" && quotaWorstLevel === "depleted" ? "normal" : quotaWorstLevel,
           watchedCount: reminders.watchedCount,
           worstPercent: reminders.lowest.percent,
         }}
@@ -326,27 +327,23 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
           onSelectSource={overview.selectSource}
           onSelectPeriod={overview.selectPeriod}
           onRetry={() => void overview.retry()}
-          onOpenUsage={openUsage}
           slots={{
             cost: (
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
-            costHints: <CostHints locale={locale} state={cost.state} />,
             trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
-            reminders: (
+            reminders: overview.state.period === "day" ? (
               <QuotaReminders
                 locale={locale}
                 items={watchSnapshot}
                 stars={watchStars}
                 reminders={reminders}
-                onOpenQuota={openQuota}
               />
-            ),
+            ) : null,
             ranking: (
               <UsageTopModels
                 locale={locale}
                 rows={rankingRows}
-                onOpenUsage={openUsage}
               />
             ),
           }}

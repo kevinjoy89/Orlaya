@@ -667,6 +667,12 @@ pub fn quick_panel_hide(app: AppHandle) {
     hide(&app);
 }
 
+/// Exit the desktop app from the restricted quick panel without navigation.
+#[tauri::command]
+pub fn quick_panel_exit(app: AppHandle) {
+    super::window::quit(&app);
+}
+
 /// Shape the values the quick panel follows by default
 ///
 /// The tray defaults and the panel preferences live in the same shell settings
@@ -1870,6 +1876,7 @@ mod tests {
         let build = include_str!("../../build.rs");
         for command in [
             "quick_panel_hide",
+            "quick_panel_exit",
             "quick_panel_open_main",
             "quick_panel_tray_defaults",
             "quick_panel_set_content_height",

@@ -63,6 +63,8 @@ export interface QuickPanelNotifyResult {
 export const quickPanelBridge = {
   /** Collapse the panel without touching the main window. */
   hide: () => invoke<void>("quick_panel_hide"),
+  /** Exit the desktop app and stop its gateway lifecycle. */
+  exit: () => invoke<void>("quick_panel_exit"),
   /** Hide the panel, reveal the main window and focus the requested section. */
   openMain: (target: QuickPanelMainTarget) => invoke<void>("quick_panel_open_main", { target }),
   /** Read the tray defaults and the quick panel preferences in one call. */

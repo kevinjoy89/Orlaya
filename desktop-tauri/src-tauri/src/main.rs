@@ -99,6 +99,7 @@ fn add_quick_panel_capability(app: &tauri::AppHandle, port: u16) -> tauri::Resul
             .window(shell::quick_panel::QUICK_PANEL_WINDOW)
             .remote(format!("http://127.0.0.1:{port}"))
             .permission("allow-quick-panel-hide")
+            .permission("allow-quick-panel-exit")
             .permission("allow-quick-panel-open-main")
             .permission("allow-quick-panel-tray-defaults")
             .permission("allow-local-agent-quota-snapshot")
@@ -164,6 +165,7 @@ fn main() {
             shell::commands::shell_context_menu,
             shell::commands::tray_usage_refresh,
             shell::quick_panel::quick_panel_hide,
+            shell::quick_panel::quick_panel_exit,
             shell::quick_panel::quick_panel_open_main,
             shell::quick_panel::quick_panel_tray_defaults,
             shell::quick_panel::quick_panel_set_content_height,

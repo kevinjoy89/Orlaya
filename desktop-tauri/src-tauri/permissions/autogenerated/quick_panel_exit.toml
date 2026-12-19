@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-quick-panel-exit"
+description = "Enables the quick_panel_exit command without any pre-configured scope."
+commands.allow = ["quick_panel_exit"]
+
+[[permission]]
+identifier = "deny-quick-panel-exit"
+description = "Denies the quick_panel_exit command without any pre-configured scope."
+commands.deny = ["quick_panel_exit"]

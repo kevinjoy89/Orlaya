@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { enter } from "./providerInput";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
@@ -62,24 +63,12 @@ async function click(label: string) {
   await act(async () => button!.click());
 }
 
-/**
- * Enter text via a native input event
- * @param input Visible field
- * @param value New input
- */
-async function type(input: HTMLInputElement, value: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
 it("opens one searchable catalog from an empty home and links to built-in setup", async () => {
   await renderHome();
   expect(document.links).toHaveLength(0);
   await click("Add Provider");
   expect(document.body.textContent).toContain("Claude Code");
-  await type(document.querySelector('input[type="search"]')!, "  kiRO ");
+  enter(document.querySelector('input[type="search"]')!, "  kiRO ");
   expect(Array.from(document.links, link => link.getAttribute("href"))).toEqual([
     "/dashboard/providers/kiro?kind=llm",
   ]);
@@ -97,17 +86,17 @@ it.each([
   });
   expect(document.links).toHaveLength(0);
   await click("Add Provider");
-  await type(document.querySelector('input[type="search"]')!, "no such provider");
+  enter(document.querySelector('input[type="search"]')!, "no such provider");
   await click("Add " + protocol + " Compatible");
   const name = () => document.querySelector<HTMLInputElement>(`input[placeholder="${protocol} Compatible (Prod)"]`)!;
-  await type(name(), "Discard");
+  enter(name(), "Discard");
   await click("Cancel");
   expect(gateway.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   await click("Add Provider");
   await click("Add " + protocol + " Compatible");
   expect(name().value).toBe("");
-  await type(name(), "Lab");
-  await type(document.querySelector(`input[placeholder="${prefix}"]`)!, "lab");
+  enter(name(), "Lab");
+  enter(document.querySelector(`input[placeholder="${prefix}"]`)!, "lab");
   await click("Create");
   expect(Array.from(document.links, link => link.getAttribute("href"))).toContain(
     `/dashboard/providers/${id}-new?kind=llm`,
@@ -128,7 +117,7 @@ it("keeps the service kind when opening a built-in from an empty embedding home"
 it("identifies cookie credentials in catalog results", async () => {
   await renderHome();
   await click("Add Provider");
-  await type(document.querySelector('input[type="search"]')!, "perplexity web");
+  enter(document.querySelector('input[type="search"]')!, "perplexity web");
   expect(document.links[0]?.textContent).toContain("Cookie");
 });
 
@@ -137,9 +126,9 @@ it("reflects the gateway's saved connection after creating a custom provider", a
   await renderHome(connections);
   await click("Add Provider");
   await click("Add OpenAI Compatible");
-  await type(document.querySelector('input[placeholder="OpenAI Compatible (Prod)"]')!, "Lab");
-  await type(document.querySelector('input[placeholder="oc-prod"]')!, "lab");
-  await type(document.querySelector('input[type="password"]')!, "synthetic");
+  enter(document.querySelector('input[placeholder="OpenAI Compatible (Prod)"]')!, "Lab");
+  enter(document.querySelector('input[placeholder="oc-prod"]')!, "lab");
+  enter(document.querySelector('input[type="password"]')!, "synthetic");
   connections.push({ id: "first", provider: "openai-compatible-new", authType: "apikey", isActive: true });
   await click("Create");
   expect(document.links[0].textContent).toContain("Connected");
@@ -149,6 +138,6 @@ it("keeps saved accounts manageable when their provider is hidden from new setup
   await renderHome([{ id: "1", provider: "iflow", authType: "oauth", isActive: false }]);
   expect(document.links[0]?.textContent).toContain("iFlow AI");
   await click("Add Provider");
-  await type(document.querySelector('input[type="search"]')!, "iFlow AI");
+  enter(document.querySelector('input[type="search"]')!, "iFlow AI");
   expect(document.body.textContent).toContain("No providers match your search");
 });

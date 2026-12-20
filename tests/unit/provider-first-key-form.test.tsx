@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { enter } from "./providerInput";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,18 +23,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
-
-/**
- * Enter text through the browser input event
- * @param input Editable control
- * @param value Simulated user input
- */
-function enter(input: HTMLInputElement, value: string) {
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
 const key = () => field("Provider API key (optional)");

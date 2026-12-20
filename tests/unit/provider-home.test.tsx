@@ -141,3 +141,8 @@ it("keeps saved accounts manageable when their provider is hidden from new setup
   enter(document.querySelector('input[type="search"]')!, "iFlow AI");
   expect(document.body.textContent).toContain("No providers match your search");
 });
+
+it("counts imported access tokens as active connections", async () => {
+  await renderHome([{ id: "import", provider: "kiro", authType: "access_token", isActive: true }]);
+  expect(document.links[0].textContent).toContain("Connected");
+});

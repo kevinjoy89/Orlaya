@@ -53,7 +53,7 @@ const SERVICE_KIND_TABS = SERVICE_KIND_ORDER.map((id) => {
 });
 
 // Count every supported credential type on the same card
-const ALL_AUTH_TYPES = ["oauth", "apikey", "api_key", "free", "cookie"];
+const ALL_AUTH_TYPES = ["oauth", "apikey", "api_key", "access_token", "free", "cookie"];
 
 const BATCH_TESTS = [
   ["oauth", "Test all OAuth connections"],

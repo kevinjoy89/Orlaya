@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
+import { insertNewConnectionInTx } from "./connectionsRepo.js";
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
@@ -52,7 +53,13 @@ export async function getProviderNodeById(id) {
   return rowToNode(db.get(`SELECT * FROM providerNodes WHERE id = ?`, [id]));
 }
 
-export async function createProviderNode(data) {
+/**
+ * Save an endpoint and its optional first credential atomically
+ * @param data Endpoint metadata
+ * @param firstKey Optional credential kept exclusively on the connection
+ * @return Public endpoint metadata
+ */
+export async function createProviderNode(data, firstKey?: { apiKey: string; defaultModel?: string }) {
   const db = await getAdapter();
   const now = new Date().toISOString();
   const node = {
@@ -65,7 +72,23 @@ export async function createProviderNode(data) {
     createdAt: now,
     updatedAt: now,
   };
-  upsert(db, node);
+  db.transaction(() => {
+    upsert(db, node);
+    if (firstKey) {
+      insertNewConnectionInTx(db, {
+        provider: node.id,
+        authType: "apikey",
+        apiKey: firstKey.apiKey,
+        defaultModel: firstKey.defaultModel,
+        providerSpecificData: {
+          prefix: node.prefix,
+          apiType: node.apiType,
+          baseUrl: node.baseUrl,
+          nodeName: node.name,
+        },
+      }, "Key 1", now);
+    }
+  });
   return node;
 }
 

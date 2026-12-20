@@ -1,16 +1,8 @@
 import { jsonResponse } from "@/server/response";
-import { assertPublicUrl } from "engine/utils/ssrfGuard.js";
-import { isLocalRequest } from "@/dashboardGuard";
+import { isNodeUrlAllowed } from "@/server/nodeUrlGuard.js";
 
-// Fetch with timeout wrapper
-const fetchWithTimeout = (url, options, timeout = 10000) => {
-  return Promise.race([
-    fetch(url, options),
-    new Promise((_, reject) => 
-      setTimeout(() => reject(new Error("Request timeout")), timeout)
-    )
-  ]);
-};
+const fetchWithTimeout = (url, options, timeout = 10000) =>
+  fetch(url, { ...options, redirect: "error", signal: AbortSignal.timeout(timeout) });
 
 // Validate URL format
 const isValidUrl = (url) => {
@@ -27,10 +19,9 @@ const getErrorMessage = (error) => {
   if (error.cause?.code === "ECONNREFUSED") return "Connection refused - provider node offline or unreachable";
   if (error.cause?.code === "ENOTFOUND") return "DNS lookup failed - invalid domain or network issue";
   if (error.cause?.code === "ETIMEDOUT") return "Connection timeout - provider node too slow";
-  if (error.message.includes("timeout")) return "Request timeout (>10s) - provider node not responding";
+  if (error.name === "TimeoutError" || error.message?.includes("timeout")) return "Request timeout (>10s) - provider node not responding";
   if (error.cause?.code === "CERT_HAS_EXPIRED") return "SSL certificate expired";
   if (error.cause?.code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE") return "SSL certificate verification failed";
-  if (error.cause?.code) return `Network error: ${error.cause.code}`;
   return "Network connection failed - check URL and network connectivity";
 };
 
@@ -66,13 +57,8 @@ export async function POST(request) {
       return jsonResponse({ error: "Invalid URL format" }, { status: 400 });
     }
 
-    // SSRF guard for remote callers; local host keeps self-hosted nodes (e.g. ollama-local)
-    if (!isLocalRequest(request)) {
-      try {
-        assertPublicUrl(baseUrl);
-      } catch {
-        return jsonResponse({ error: "URL not allowed" }, { status: 400 });
-      }
+    if (!await isNodeUrlAllowed(request, baseUrl)) {
+      return jsonResponse({ error: "URL not allowed" }, { status: 400 });
     }
 
     // Custom Embedding Validation - test POST /embeddings directly
@@ -129,9 +115,9 @@ export async function POST(request) {
         return jsonResponse({ valid: false, error: "API key unauthorized" });
       }
 
-      // Fallback: try chat/completions if modelId provided
+      // Probe the native messages endpoint when model listing is unavailable
       if (modelId) {
-        const chatRes = await fetchWithTimeout(`${normalizedBase}/chat/completions`, {
+        const chatRes = await fetchWithTimeout(`${normalizedBase}/messages`, {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${apiKey}`,
@@ -171,15 +157,17 @@ export async function POST(request) {
       return jsonResponse({ valid: false, error: "API key unauthorized" });
     }
 
-    // Fallback: try chat/completions if modelId provided
+    // Probe with the same request format the saved endpoint will use
     if (modelId) {
-      const chatRes = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+      const responses = body.apiType === "responses";
+      const endpoint = responses ? "responses" : "chat/completions";
+      const chatRes = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/${endpoint}`, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${apiKey}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
+        body: JSON.stringify(responses ? { model: modelId, input: "ping", max_output_tokens: 16 } : {
           model: modelId,
           messages: [{ role: "user", content: "ping" }],
           max_tokens: 1
@@ -197,16 +185,6 @@ export async function POST(request) {
 
     return jsonResponse({ valid: false, error: getModelsErrorMessage((res as any).status) });
   } catch (error) {
-    const errorMessage = getErrorMessage(error);
-    console.error("Error validating provider node:", {
-      message: error.message,
-      cause: error.cause,
-      code: error.cause?.code,
-      userMessage: errorMessage
-    });
-    return jsonResponse({
-      valid: false,
-      error: errorMessage 
-    }, { status: 500 });
+    return jsonResponse({ valid: false, error: getErrorMessage(error) }, { status: 500 });
   }
 }

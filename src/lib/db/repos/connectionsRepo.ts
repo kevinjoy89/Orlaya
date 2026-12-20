@@ -220,43 +220,55 @@ export async function createProviderConnection(data) {
     if (!connectionName && (data.authType === "oauth" || data.authType === "access_token")) {
       connectionName = deriveConnectionName(data, data.email || `Account ${poolSize + 1}`);
     }
-    let connectionPriority = data.priority;
-    if (!connectionPriority) {
-      // MAX(priority)+1 in SQL rather than a reduce over the loaded pool: the
-      // apikey path no longer has the whole pool in memory, and the aggregate
-      // is served by the index instead of a row scan. #4311
-      const maxRow = db.get(`SELECT MAX(priority) AS m FROM providerConnections WHERE provider = ?`, [data.provider]);
-      connectionPriority = (maxRow?.m || 0) + 1;
-    }
-
-    const conn = {
-      id: uuidv4(),
-      provider: data.provider,
-      authType: data.authType || "oauth",
-      name: connectionName,
-      priority: connectionPriority,
-      isActive: data.isActive !== undefined ? data.isActive : true,
-      createdAt: now,
-      updatedAt: now,
-    };
-    for (const f of OPTIONAL_FIELDS) {
-      if (data[f] !== undefined && data[f] !== null) conn[f] = data[f];
-    }
-    if (data.providerSpecificData && Object.keys(data.providerSpecificData).length > 0) {
-      (conn as any).providerSpecificData = data.providerSpecificData;
-    }
-    if (data.email !== undefined) (conn as any).email = data.email;
-
-    upsert(db, conn);
-    // No reorderInTx here. `conn.priority` is already MAX(priority)+1, so the
-    // row sorts last and the resulting order is what reorderInTx would have
-    // produced anyway. The rewrite cost ~2N statements per insert — O(pool) —
-    // which made a 5k-key import O(n*m): ~25M statements at a 5k pool, and it
-    // serialized every parallel writer on the same transaction. #4311
-    result = conn;
+    result = insertNewConnectionInTx(db, data, connectionName, now);
   });
 
   return result;
+}
+
+/**
+ * Insert a fresh connection using the caller's transaction and priority order
+ * @param db Active SQLite adapter
+ * @param data Connection fields for a new identity
+ * @param connectionName Resolved display name
+ * @param now Timestamp shared by the transaction
+ * @return Newly stored connection
+ */
+export function insertNewConnectionInTx(db, data, connectionName, now) {
+  let connectionPriority = data.priority;
+  if (!connectionPriority) {
+    // MAX(priority)+1 in SQL rather than a reduce over the loaded pool: the
+    // apikey path no longer has the whole pool in memory, and the aggregate
+    // is served by the index instead of a row scan
+    const maxRow = db.get(`SELECT MAX(priority) AS m FROM providerConnections WHERE provider = ?`, [data.provider]);
+    connectionPriority = (maxRow?.m || 0) + 1;
+  }
+
+  const conn = {
+    id: uuidv4(),
+    provider: data.provider,
+    authType: data.authType || "oauth",
+    name: connectionName,
+    priority: connectionPriority,
+    isActive: data.isActive !== undefined ? data.isActive : true,
+    createdAt: now,
+    updatedAt: now,
+  };
+  for (const f of OPTIONAL_FIELDS) {
+    if (data[f] !== undefined && data[f] !== null) conn[f] = data[f];
+  }
+  if (data.providerSpecificData && Object.keys(data.providerSpecificData).length > 0) {
+    (conn as any).providerSpecificData = data.providerSpecificData;
+  }
+  if (data.email !== undefined) (conn as any).email = data.email;
+
+  upsert(db, conn);
+  // No reorderInTx here. `conn.priority` is already MAX(priority)+1, so the
+  // row sorts last and the resulting order is what reorderInTx would have
+  // produced anyway. The rewrite cost ~2N statements per insert — O(pool) —
+  // which made a 5k-key import O(n*m): ~25M statements at a 5k pool, and it
+  // serialized every parallel writer on the same transaction
+  return conn;
 }
 
 // Critical: OAuth refresh token race — atomic merge inside transaction

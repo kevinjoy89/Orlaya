@@ -91,7 +91,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     period: overview.state.period,
   });
   // The overview ranks the same sanitized aggregate the usage page renders, so
-  // the top three models always agree with the usage ranking
+  // both tabs show the same model ranking
   const [topModelsStore] = useState(() => createUsageStore({ fetchSummary: fetchUsageSnapshot }));
   const topModelsState = useSyncExternalStore(
     topModelsStore.subscribe,

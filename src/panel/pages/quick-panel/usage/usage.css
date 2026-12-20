@@ -305,7 +305,13 @@
   text-transform: none;
 }
 
-.qp-top-models-all {
+.qp-model-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qp-top-models-count {
+  color: var(--qp-muted);
   font-size: 12px;
 }
 

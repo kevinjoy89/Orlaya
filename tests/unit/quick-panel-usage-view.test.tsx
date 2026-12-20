@@ -1,5 +1,5 @@
 // Quick panel usage page: store selection/fallback, view rendering for the
-// trend and ranking sections, and the overview top-three models block.
+// trend and ranking sections, and the overview model ranking
 import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -286,8 +286,8 @@ describe("usage view", () => {
   });
 });
 
-describe("overview top three models", () => {
-  it("lists at most three models ordered by tokens without a usage handoff", () => {
+describe("overview model ranking", () => {
+  it("shows every model and measures shares against the full ranking", () => {
     const rows = [
       { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },
       { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
@@ -298,10 +298,12 @@ describe("overview top three models", () => {
       <UsageTopModels locale="en" rows={rows} />,
     );
     expect(html).toContain('data-testid="qp-overview-top-models"');
-    expect((html.match(/data-top-model=/g) || []).length).toBe(3);
+    expect((html.match(/data-top-model=/g) || []).length).toBe(rows.length);
     expect(html).toContain("Model A");
     expect(html).toContain("Model C");
-    expect(html).not.toContain("Model D");
+    expect(html).toContain("Model D");
+    expect(html).toContain('class="qp-top-models-count">4</span>');
+    expect(html).toContain("width:46%");
     expect(html).toContain('class="qp-top-models-head"');
     expect(html).toContain(">Model ranking</h3>");
     expect(html).not.toContain("View all ›");
@@ -328,7 +330,7 @@ describe("overview top three models", () => {
     expect(renderToStaticMarkup(<UsageTopModels locale="en" rows={[]} />)).toBe("");
   });
 
-  it("orders the top three by tokens", () => {
+  it("keeps the server ranking order", () => {
     const rows = [
       { key: "b", label: "Model B", tokens: 200, input: 100, output: 100, cached: 0, requests: 1, cost: null },
       { key: "a", label: "Model A", tokens: 300, input: 200, output: 100, cached: 0, requests: 2, cost: null },

@@ -3016,6 +3016,8 @@
   "record": "条记录",
   "records": "条记录",
   "req.": "次请求",
+  "Fetch models": "获取模型",
+  "Verify": "验证",
   "Fetch Models": "拉取模型",
   "Fetch latest models from provider": "从供应商拉取最新模型",
   "Add an active connection to fetch latest models": "添加活跃连接后即可拉取最新模型",

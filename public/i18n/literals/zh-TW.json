@@ -3016,6 +3016,8 @@
   "record": "筆記錄",
   "records": "筆記錄",
   "req.": "次請求",
+  "Fetch models": "取得模型",
+  "Verify": "驗證",
   "Fetch Models": "拉取模型",
   "Fetch latest models from provider": "從供應商拉取最新模型",
   "Add an active connection to fetch latest models": "新增活躍連線後即可拉取最新模型",

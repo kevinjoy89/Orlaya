@@ -46,6 +46,74 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     <AddCompatibleModal variant={variant} isOpen={isOpen} onClose={close} onCreated={created} />
   ));
 
+  it("searches discovered models and saves the selection without another check", async () => {
+    show();
+    enter(field("Name"), "Team");
+    enter(field("Prefix"), "team");
+    enter(field("Base URL"), "https://team.example/v1");
+    enter(key(), "synthetic");
+    expect(field("Search models")).toBeNull();
+    fetchMock.mockResolvedValueOnce(Response.json({ valid: true, models: ["alpha", "beta"] }));
+    await act(async () => button("Fetch models").click());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      apiKey: "synthetic", type: variant + "-compatible", includeModels: true, baseUrl: "https://team.example/v1",
+    });
+    expect(document.body.textContent).toContain("Endpoint verified");
+    enter(field("Search models"), "ET");
+    expect(button("alpha")).toBeUndefined();
+    await act(async () => button("beta").click());
+    expect(model().value).toBe("beta");
+    fetchMock.mockResolvedValueOnce(Response.json({ node: { id: "new" } }));
+    await act(async () => button("Create").click());
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).defaultModel).toBe("beta");
+    expect(created).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("allows manual entry after discovery without candidates (valid %s)", async valid => {
+    show();
+    enter(key(), "synthetic");
+    fetchMock.mockResolvedValueOnce(Response.json(valid ? { valid, models: [] } : { valid, error: "synthetic" }));
+    await act(async () => button("Fetch models").click());
+    expect(field("Search models")).toBeNull();
+    expect(document.body.textContent).not.toContain("synthetic");
+    expect(document.body.textContent).toContain(valid ? "No models returned" : "Failed to fetch models");
+    if (valid) expect(document.body.textContent).toContain("Endpoint verified");
+    enter(model(), "manual");
+    expect(model().value).toBe("manual");
+    await act(async () => button("Cancel").click());
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late listing and clears verification after edits", async () => {
+    show();
+    enter(key(), "old");
+    let finish!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    await act(async () => button("Fetch models").click());
+    enter(key(), "new");
+    fetchMock.mockResolvedValueOnce(Response.json({ valid: true, models: ["current"] }));
+    await act(async () => button("Fetch models").click());
+    await act(async () => finish(Response.json({ valid: true, models: ["obsolete"] })));
+    expect(button("current")).toBeDefined();
+    expect(button("obsolete")).toBeUndefined();
+    expect(document.body.textContent).toContain("Endpoint verified");
+    enter(field("Base URL"), "https://another.example/v1");
+    expect(document.body.textContent).not.toContain("Endpoint verified");
+    expect(field("Search models")).toBeNull();
+    if (variant === "openai") {
+      fetchMock.mockResolvedValueOnce(Response.json({ valid: true, models: ["other"] }));
+      await act(async () => button("Fetch models").click());
+      const protocol = document.querySelector("select")!;
+      act(() => {
+        protocol.value = "responses";
+        protocol.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(field("Search models")).toBeNull();
+      expect(document.body.textContent).not.toContain("Endpoint verified");
+    }
+  });
+
   it("saves the verified key and manual model only on creation", async () => {
     show();
     expect(document.body.textContent).toContain("Saved when you create the provider");
@@ -55,7 +123,7 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     enter(key(), "fake-key");
     enter(model(), "custom");
     fetchMock.mockResolvedValueOnce(Response.json({ valid: true }));
-    await act(async () => button("Check").click());
+    await act(async () => button("Verify").click());
     expect(document.body.textContent).toContain("Endpoint verified");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/provider-nodes/validate");
@@ -75,7 +143,7 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     enter(key(), "discard");
     enter(model(), "discard-model");
     fetchMock.mockResolvedValueOnce(Response.json({ valid: true }));
-    await act(async () => button("Check").click());
+    await act(async () => button("Verify").click());
     await act(async () => button("Cancel").click());
     expect(close).toHaveBeenCalled();
     show(false);

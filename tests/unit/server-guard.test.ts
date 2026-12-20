@@ -355,6 +355,19 @@ describe("server guard session-cookie CSRF", () => {
     expect(response!.status).toBe(403);
   });
 
+  it("requires dashboard authorization for provider validation and model discovery", async () => {
+    const probe = (headers: HeadersInit) => dispatchGuard(
+      new Request("http://localhost:20128/api/provider-nodes/validate", {
+        method: "POST", headers, body: JSON.stringify({ includeModels: true }),
+      })
+    );
+    mocks.validateApiKey.mockResolvedValue(true);
+    expect((await probe({}))?.status).toBe(401);
+    expect((await probe({ authorization: "Bearer inference" }))?.status).toBe(401);
+    expect((await probe({ cookie: "auth_token=session", "sec-fetch-site": "cross-site" }))?.status).toBe(403);
+    expect(await probe({ cookie: "auth_token=session", "sec-fetch-site": "same-origin" })).toBeNull();
+  });
+
   it("normalizes mixed-case Sec-Fetch-Site headers", async () => {
     const response = await dispatchGuard(
       write("POST", { origin: "http://localhost:20128", "sec-fetch-site": " Same-Origin " })

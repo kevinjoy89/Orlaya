@@ -60,8 +60,12 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
   const [submitting, setSubmitting] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [defaultModel, setDefaultModel] = useState("");
-  const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState(null);
+  const [pending, setPending] = useState<"check" | "models" | null>(null);
+  const [models, setModels] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const matches = models.filter(id => id.toLowerCase().includes(search.trim().toLowerCase()));
+  const [validationResult, setValidationResult] = useState<"valid" | "empty" | "error" | "listingError" | null>(null);
+  const verified = validationResult === "valid" || validationResult === "empty";
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
@@ -97,8 +101,30 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
     }
   };
 
-  const handleValidate = async () => {
-    setValidating(true);
+  const revision = useRef(0);
+
+  /** Invalidate in-flight probes even if the user returns to the original input */
+  const invalidateEndpoint = () => {
+    revision.current++;
+    setPending(null);
+    setValidationResult(null);
+    setModels([]);
+    setSearch("");
+  };
+
+  /**
+   * Probe the current draft without saving credentials
+   * @param includeModels Restrict the probe to model discovery
+   * @return Completion of this probe
+   */
+  const handleValidate = async (includeModels = false) => {
+    const request = ++revision.current;
+    setPending(includeModels ? "models" : "check");
+    setValidationResult(null);
+    if (includeModels) {
+      setModels([]);
+      setSearch("");
+    }
     try {
       const res = await fetch("/api/provider-nodes/validate", {
         method: "POST",
@@ -108,15 +134,23 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
           apiKey: apiKey.trim(),
           apiType: formData.apiType,
           type: config.type,
-          modelId: defaultModel.trim() || undefined,
+          includeModels,
+          modelId: includeModels ? undefined : defaultModel.trim() || undefined,
         }),
       });
       const data = await res.json();
-      setValidationResult(data);
+      if (request !== revision.current) return;
+      if (!res.ok || !data.valid || (includeModels && !Array.isArray(data.models))) {
+        setValidationResult(includeModels ? "listingError" : "error");
+        return;
+      }
+      if (includeModels) setModels(data.models);
+      setValidationResult(includeModels && !data.models.length ? "empty" : "valid");
     } catch {
-      setValidationResult({ valid: false, error: "Network error" });
+      if (request !== revision.current) return;
+      setValidationResult(includeModels ? "listingError" : "error");
     } finally {
-      setValidating(false);
+      if (request === revision.current) setPending(null);
     }
   };
 
@@ -180,7 +214,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
             <select
               className="pa-select"
               value={formData.apiType}
-              onChange={(e) => setFormData({ ...formData, apiType: e.target.value })}
+              onChange={(e) => { invalidateEndpoint(); setFormData({ ...formData, apiType: e.target.value }); }}
             >
               {API_TYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -195,7 +229,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
           <input
             aria-label={translate("Base URL")}
             value={formData.baseUrl}
-            onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
+            onChange={(e) => { invalidateEndpoint(); setFormData({ ...formData, baseUrl: e.target.value }); }}
             placeholder={config.defaultBaseUrl}
           />
           <span className="pa-hint">{translate(config.baseUrlHint)}</span>
@@ -208,39 +242,78 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
               type="password"
               aria-label={translate("Provider API key (optional)")}
               value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
+              onChange={(e) => { invalidateEndpoint(); setApiKey(e.target.value); }}
               placeholder={translate("Optional")}
             />
             <button
               type="button"
               className="pa-inside-btn"
-              onClick={handleValidate}
-              disabled={!apiKey.trim() || validating || !formData.baseUrl.trim()}
+              onClick={() => handleValidate()}
+              disabled={!apiKey.trim() || !!pending || !formData.baseUrl.trim()}
             >
-              {validating ? translate("Checking...") : translate("Check")}
+              {pending === "check" ? translate("Checking...") : translate("Verify")}
             </button>
           </div>
           <span className="pa-hint">{translate("Saved when you create the provider")}</span>
           {validationResult && (
-            <span className={`pa-test-status ${validationResult.valid ? "is-ok" : "is-error"}`}>
+            <span className={`pa-test-status ${verified ? "is-ok" : "is-error"}`}>
               <span className="material-symbols-outlined">
-                {validationResult.valid ? "check_circle" : "error"}
+                {verified ? "check_circle" : "error"}
               </span>
-              {validationResult.valid
+              {verified
                 ? translate("Endpoint verified")
-                : validationResult.error || translate("Endpoint rejected the request")}
+                : validationResult === "listingError"
+                  ? translate("Failed to fetch models")
+                  : translate("Endpoint rejected the request")}
             </span>
           )}
         </div>
 
         <div className="pa-full flex flex-col">
           <span className="pa-field-label">{translate("Default model (optional)")}</span>
-          <input
-            aria-label={translate("Default model (optional)")}
-            value={defaultModel}
-            onChange={(e) => setDefaultModel(e.target.value)}
-            placeholder={config.modelIdPlaceholder}
-          />
+          <div className="pa-input-wrap">
+            <input
+              aria-label={translate("Default model (optional)")}
+              value={defaultModel}
+              onChange={(e) => setDefaultModel(e.target.value)}
+              placeholder={config.modelIdPlaceholder}
+            />
+            <button
+              type="button"
+              className="pa-inside-btn"
+              onClick={() => handleValidate(true)}
+              disabled={!apiKey.trim() || !!pending || !formData.baseUrl.trim()}
+            >
+              {pending === "models" ? translate("Fetching...") : translate("Fetch models")}
+            </button>
+          </div>
+          {validationResult === "empty" && <span className="pa-hint">{translate("No models returned")}</span>}
+          {models.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1">
+              <input
+                type="search"
+                aria-label={translate("Search models")}
+                placeholder={translate("Search models")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <div className="max-h-32 overflow-y-auto">
+                {matches.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="block w-full truncate rounded px-2 py-1 text-left hover:bg-black/10"
+                    aria-pressed={defaultModel === id}
+                    title={id}
+                    onClick={() => setDefaultModel(id)}
+                  >
+                    {id}
+                  </button>
+                ))}
+                {!matches.length && <span className="pa-hint">{translate("No models found")}</span>}
+              </div>
+            </div>
+          )}
           <span className="pa-hint">
             {translate("If model listing is unavailable, enter a model ID to send a test request.")}
           </span>

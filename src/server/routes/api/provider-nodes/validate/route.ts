@@ -42,6 +42,23 @@ const getChatErrorMessage = (status) => {
   return `Chat request failed (${status})`;
 };
 
+/**
+ * Return only model identifiers safe to display in a draft
+ * @param response Upstream model listing
+ * @param apiKey Credential to exclude from reflected identifiers
+ * @return Validation result with unique candidates
+ */
+async function modelListing(response: Response, apiKey: string) {
+  const payload = await response.json();
+  if (!Array.isArray(payload?.data)) return jsonResponse({ valid: false });
+  const models = new Set<string>();
+  for (const item of payload.data) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (id && !id.includes(apiKey)) models.add(id);
+  }
+  return jsonResponse({ valid: true, models: [...models] });
+}
+
 // POST /api/provider-nodes/validate - Validate API key against base URL
 export async function POST(request) {
   try {
@@ -108,7 +125,7 @@ export async function POST(request) {
         }
       });
 
-      if ((res as any).ok) return jsonResponse({ valid: true });
+      if (res.ok) return body.includeModels ? await modelListing(res, apiKey) : jsonResponse({ valid: true });
 
       // Auth errors - no point trying chat fallback
       if ((res as any).status === 401 || (res as any).status === 403) {
@@ -116,7 +133,7 @@ export async function POST(request) {
       }
 
       // Probe the native messages endpoint when model listing is unavailable
-      if (modelId) {
+      if (modelId && !body.includeModels) {
         const chatRes = await fetchWithTimeout(`${normalizedBase}/messages`, {
           method: "POST",
           headers: {
@@ -150,7 +167,7 @@ export async function POST(request) {
       headers: { "Authorization": `Bearer ${apiKey}` },
     });
 
-    if ((res as any).ok) return jsonResponse({ valid: true });
+    if (res.ok) return body.includeModels ? await modelListing(res, apiKey) : jsonResponse({ valid: true });
 
     // Auth errors - no point trying chat fallback
     if ((res as any).status === 401 || (res as any).status === 403) {
@@ -158,7 +175,7 @@ export async function POST(request) {
     }
 
     // Probe with the same request format the saved endpoint will use
-    if (modelId) {
+    if (modelId && !body.includeModels) {
       const responses = body.apiType === "responses";
       const endpoint = responses ? "responses" : "chat/completions";
       const chatRes = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/${endpoint}`, {

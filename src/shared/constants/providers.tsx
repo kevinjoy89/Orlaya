@@ -153,12 +153,18 @@ export const ID_TO_ALIAS = Object.values(AI_PROVIDERS).reduce((acc, p) => {
 
 // Helper: Get providers by service kind (e.g. "tts", "embedding", "image")
 // Providers without serviceKinds default to ["llm"]
-export function getProvidersByKind(kind) {
+/**
+ * Select providers for a service while respecting per-service visibility
+ * @param kind Service kind identifier
+ * @param options Include retired providers when managing existing accounts
+ * @return Matching registry entries in priority order
+ */
+export function getProvidersByKind(kind, { includeHidden = false } = {}) {
   return Object.values(AI_PROVIDERS)
     .filter((p) => {
       const kinds = p.serviceKinds ?? ["llm"];
       if (!kinds.includes(kind)) return false;
-      if (p.hidden) return false;
+      if (p.hidden && !includeHidden) return false;
       if (p.hiddenKinds?.includes(kind)) return false;
       return true;
     })

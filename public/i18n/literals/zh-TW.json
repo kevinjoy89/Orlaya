@@ -138,6 +138,8 @@
   "Add": "新增",
   "Add API Key": "新增 API 金鑰",
   "Add All Keys": "新增全部金鑰",
+  "Add Provider": "新增供應商",
+  "No providers configured yet": "尚未設定供應商",
   "Add Anthropic Compatible": "新增 Anthropic 相容供應商",
   "Add Connection": "新增連線",
   "Add Custom Embedding": "新增自訂嵌入",

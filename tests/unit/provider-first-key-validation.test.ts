@@ -9,13 +9,13 @@ afterEach(() => {
 });
 
 describe.each(["openai-compatible", "anthropic-compatible"])("%s validation", type => {
-  const validate = (local = true, includeModels = false) => {
+  const validate = (local = true, includeModels = false, apiKey: unknown = secret) => {
     vi.stubEnv("NINEROUTER_PEER_TOKEN", "fixture");
     return POST(new Request("http://localhost/api/provider-nodes/validate", {
       method: "POST",
       headers: { "x-9r-peer-token": "fixture", "x-9r-real-ip": local ? "127.0.0.1" : "8.8.8.8" },
       body: JSON.stringify({
-        type, includeModels, baseUrl: "http://127.0.0.1/v1", apiKey: secret, modelId: "custom", apiType: "responses",
+        type, includeModels, baseUrl: "http://127.0.0.1/v1", apiKey, modelId: "custom", apiType: "responses",
       }),
     }));
   };
@@ -25,7 +25,7 @@ describe.each(["openai-compatible", "anthropic-compatible"])("%s validation", ty
       data: [{ id: "alpha", metadata: secret }, { id: " beta " }, { id: "alpha" }, { id: secret }, {}],
     }));
     vi.stubGlobal("fetch", upstream);
-    expect(await (await validate(true, true)).json()).toEqual({ valid: true, models: ["alpha", "beta"] });
+    expect(await (await validate(true, true, " " + secret + " ")).json()).toEqual({ valid: true, models: ["alpha", "beta"] });
     const [url, { headers }] = upstream.mock.calls[0];
     expect(url).toBe("http://127.0.0.1/v1/models");
     expect(headers.Authorization).toBe("Bearer " + secret);

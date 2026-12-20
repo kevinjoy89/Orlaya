@@ -63,7 +63,8 @@ async function modelListing(response: Response, apiKey: string) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { baseUrl, apiKey, type, modelId } = body;
+    const { baseUrl, type, modelId } = body;
+    const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
 
     if (!baseUrl || !apiKey) {
       return jsonResponse({ error: "Base URL and API key required" }, { status: 400 });
@@ -108,99 +109,35 @@ export async function POST(request) {
       });
     }
 
-    // Anthropic Compatible Validation
-    if (type === "anthropic-compatible") {
-      let normalizedBase = baseUrl.trim().replace(/\/$/, "");
-      if (normalizedBase.endsWith("/messages")) {
-        normalizedBase = normalizedBase.slice(0, -9);
-      }
-
-      const modelsUrl = `${normalizedBase}/models`;
-      const res = await fetchWithTimeout(modelsUrl, {
-        method: "GET",
-        headers: {
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-          "Authorization": `Bearer ${apiKey}`
-        }
-      });
-
-      if (res.ok) return body.includeModels ? await modelListing(res, apiKey) : jsonResponse({ valid: true });
-
-      // Auth errors - no point trying chat fallback
-      if ((res as any).status === 401 || (res as any).status === 403) {
-        return jsonResponse({ valid: false, error: "API key unauthorized" });
-      }
-
-      // Probe the native messages endpoint when model listing is unavailable
-      if (modelId && !body.includeModels) {
-        const chatRes = await fetchWithTimeout(`${normalizedBase}/messages`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01"
-          },
-          body: JSON.stringify({
-            model: modelId,
-            messages: [{ role: "user", content: "ping" }],
-            max_tokens: 1
-          })
-        });
-        if ((chatRes as any).ok) {
-          return jsonResponse({ valid: true, method: "chat" });
-        }
-        return jsonResponse({
-          valid: false,
-          error: getChatErrorMessage((chatRes as any).status),
-          method: "chat"
-        });
-      }
-
-      return jsonResponse({ valid: false, error: getModelsErrorMessage((res as any).status) });
+    const anthropic = type === "anthropic-compatible";
+    const base = baseUrl.trim().replace(/\/$/, "");
+    const normalizedBase = anthropic ? base.replace(/\/messages$/, "") : base;
+    const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+    if (anthropic) {
+      headers["x-api-key"] = apiKey;
+      headers["anthropic-version"] = "2023-06-01";
     }
-
-    // OpenAI Compatible Validation (Default)
-    const modelsUrl = `${baseUrl.replace(/\/$/, "")}/models`;
-    const res = await fetchWithTimeout(modelsUrl, {
-      headers: { "Authorization": `Bearer ${apiKey}` },
-    });
-
+    const res = await fetchWithTimeout(`${normalizedBase}/models`, { headers });
     if (res.ok) return body.includeModels ? await modelListing(res, apiKey) : jsonResponse({ valid: true });
 
-    // Auth errors - no point trying chat fallback
-    if ((res as any).status === 401 || (res as any).status === 403) {
-      return jsonResponse({ valid: false, error: "API key unauthorized" });
+    // Never send an inference request during discovery or after an auth failure
+    if (!modelId || body.includeModels || res.status === 401 || res.status === 403) {
+      return jsonResponse({ valid: false, error: getModelsErrorMessage(res.status) });
     }
 
-    // Probe with the same request format the saved endpoint will use
-    if (modelId && !body.includeModels) {
-      const responses = body.apiType === "responses";
-      const endpoint = responses ? "responses" : "chat/completions";
-      const chatRes = await fetchWithTimeout(`${baseUrl.replace(/\/$/, "")}/${endpoint}`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(responses ? { model: modelId, input: "ping", max_output_tokens: 16 } : {
-          model: modelId,
-          messages: [{ role: "user", content: "ping" }],
-          max_tokens: 1
-        })
-      });
-      if ((chatRes as any).ok) {
-        return jsonResponse({ valid: true, method: "chat" });
-      }
-      return jsonResponse({
-        valid: false,
-        error: getChatErrorMessage((chatRes as any).status),
-        method: "chat"
-      });
-    }
-
-    return jsonResponse({ valid: false, error: getModelsErrorMessage((res as any).status) });
+    const responses = !anthropic && body.apiType === "responses";
+    const endpoint = anthropic ? "messages" : responses ? "responses" : "chat/completions";
+    const chatRes = await fetchWithTimeout(`${normalizedBase}/${endpoint}`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(responses ? { model: modelId, input: "ping", max_output_tokens: 16 } : {
+        model: modelId,
+        messages: [{ role: "user", content: "ping" }],
+        max_tokens: 1
+      })
+    });
+    if (chatRes.ok) return jsonResponse({ valid: true, method: "chat" });
+    return jsonResponse({ valid: false, error: getChatErrorMessage(chatRes.status), method: "chat" });
   } catch (error) {
     return jsonResponse({ valid: false, error: getErrorMessage(error) }, { status: 500 });
   }

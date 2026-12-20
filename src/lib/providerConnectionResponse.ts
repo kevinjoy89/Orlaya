@@ -46,16 +46,16 @@ function sanitizeProviderSpecificData(providerSpecificData) {
 }
 
 /**
- * Select only stored API keys, including Xiaomi's explicitly tagged imports
+ * Select only stored API keys, including explicitly tagged Xiaomi and Kiro imports
  * @param connection Stored provider connection
  * @returns A copyable key or null for session credentials and missing keys
  */
 export function getCopyableProviderKey(connection): string | null {
   if (!connection || WEB_COOKIE_PROVIDERS[connection.provider]) return null;
-  const xiaomiImport = connection.provider === "xiaomi-mimo"
+  const importedKey = (connection.provider === "xiaomi-mimo" || connection.provider === "kiro")
     && connection.authType === "api_key"
     && connection.providerSpecificData?.authMethod === "api_key";
-  const key = xiaomiImport ? connection.accessToken : connection.authType === "apikey" ? connection.apiKey : null;
+  const key = importedKey ? connection.accessToken : connection.authType === "apikey" ? connection.apiKey : null;
   return typeof key === "string" && key.trim() ? key : null;
 }
 

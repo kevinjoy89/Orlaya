@@ -108,7 +108,10 @@ it.each([
   ["xiaomi-mimo", "api_key", "api_key", true],
   ["xiaomi-mimo", "api_key", "session", false],
   ["xiaomi-mimo", "oauth", "api_key", false],
-  ["kiro", "api_key", "api_key", false],
+  ["kiro", "api_key", "api_key", true],
+  ["kiro", "access_token", "api_key", false],
+  ["kiro", "api_key", "session", false],
+  ["other", "api_key", "api_key", false],
 ])("handles %s %s imports with method %s", async (provider, authType, authMethod, allowed) => {
   const { createProviderConnection } = await import("@/lib/db/index");
   const accessToken = "fixture-import-9988";

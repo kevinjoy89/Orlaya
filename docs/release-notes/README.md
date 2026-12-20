@@ -12,7 +12,7 @@ This directory holds the Release Notes for Orlaya.
 
 | Version / 版本 | Release Date / 发布日期 | Release Notes / 发版说明 |
 | :--- | :---: | :--- |
-| **Unreleased** *(待发布)* | — | [简体中文](unreleased.zh-CN.md) |
+| **Unreleased** *(待发布)* | — | [English](unreleased.md) · [简体中文](unreleased.zh-CN.md) |
 
 ---
 
@@ -22,7 +22,7 @@ This directory holds the Release Notes for Orlaya.
   CI 会强制 `tauri.conf.json`、`src/shared/constants/config.ts`、`Cargo.toml`（含 `Cargo.lock`）跟它一致
   （`.github/workflows/desktop-tauri.yml` 的「Assert version invariants」）；正式 tag 必须与真源的完整版本号相同。
   根目录 `package.json` 的 `version` 仅是 Node 包元数据，不参与产品版本校验或 tag 解析。
-- **未发布变更 (Unreleased)**：写在 [unreleased.zh-CN.md](unreleased.zh-CN.md)。仓库根原先的 `CHANGELOG.md` 已移除（上游产物）。
+- **未发布变更 (Unreleased)**：同步维护 [英文版](unreleased.md) 和 [简体中文版](unreleased.zh-CN.md)。仓库根原先的 `CHANGELOG.md` 已移除（上游产物）。
 
 ### 发版规矩
 

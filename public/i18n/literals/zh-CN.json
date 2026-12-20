@@ -143,6 +143,8 @@
   "Add": "添加",
   "Add API Key": "添加 API 密钥",
   "Add All Keys": "添加全部密钥",
+  "Add Provider": "添加供应商",
+  "No providers configured yet": "尚未配置供应商",
   "Add Anthropic Compatible": "添加 Anthropic 兼容供应商",
   "Add Connection": "添加连接",
   "Add Custom Embedding": "添加自定义嵌入",

@@ -1,3 +1,5 @@
+// Render the shared hints in isolation to verify their priority and recovery
+// actions independently of page-specific refresh messages
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";

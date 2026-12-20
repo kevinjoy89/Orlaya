@@ -1,3 +1,5 @@
+// The quota tab uses these labels to distinguish the watched scope from
+// the full list of projects that remains visible when stars are active
 import type { QuickPanelLocale } from "../strings";
 
 type Entry = { en: string; "zh-CN": string; "zh-TW": string };

@@ -1,3 +1,5 @@
+// Keep the server ordering and use every model in the share calculation
+// so the overview matches the token ranking on the usage tab
 import { formatCompactNumber } from "@/shared/utils/formatCompactNumber";
 import type { QuickPanelLocale } from "../strings";
 import type { UsageRankingRow } from "./usageModel";

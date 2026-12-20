@@ -1,3 +1,5 @@
+// Shared hints link to the main window or quota tab for recovery
+// Refresh failures stay in the footer and the affected page
 import type { QuickPanelLocale } from "../strings";
 import { formatQuotaPercent } from "../quota/model";
 import type { QuickPanelStatus } from "../session";

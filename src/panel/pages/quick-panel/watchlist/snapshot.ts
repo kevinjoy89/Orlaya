@@ -1,3 +1,5 @@
+// The quota tab publishes a snapshot so other tabs can evaluate quota alerts
+// without spending another provider request
 import type { QuotaLevel } from "../quota/model";
 import type { WatchlistItem } from "./model";
 

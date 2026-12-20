@@ -98,6 +98,8 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     topModelsStore.getState,
     topModelsStore.getState,
   );
+  // Share the quota runtime snapshot across tabs so alerts can follow star changes
+  // without starting a separate quota refresh
   const [watchSnapshot, setWatchSnapshot] = useState<WatchSnapshotEntry[]>([]);
   const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot, onUnauthorized: expire }));
   useEffect(() => () => quotaRuntime.dispose(), [quotaRuntime]);

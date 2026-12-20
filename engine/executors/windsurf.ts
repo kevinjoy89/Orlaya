@@ -402,7 +402,7 @@ export class WindsurfExecutor extends BaseExecutor {
 
     const b = body ?? {};
     const rawMessages = Array.isArray(b.messages) ? b.messages : [];
-    let wsMessages = openAIMessagesToWs(rawMessages);
+    const wsMessages = openAIMessagesToWs(rawMessages);
     if (wsMessages.length === 0) {
       wsMessages.push({ role: "user", content: "" });
     }
@@ -435,10 +435,8 @@ export class WindsurfExecutor extends BaseExecutor {
   transformToSSE(upstream, model) {
     const responseId = `chatcmpl-ws-${Date.now()}`;
     const created = Math.floor(Date.now() / 1000);
-    const executor = this;
-
     const sseStream = new ReadableStream({
-      async start(controller) {
+      start: async (controller) => {
         const enc = new TextEncoder();
         let roleEmitted = false;
         let totalText = "";
@@ -467,8 +465,8 @@ export class WindsurfExecutor extends BaseExecutor {
             }
             if (flag !== 0x00) return; // skip unknown flags
 
-            const chunk = (executor.constructor as any).decodeCompletionChunk
-              ? (executor.constructor as any).decodeCompletionChunk(payload)
+            const chunk = (this.constructor as any).decodeCompletionChunk
+              ? (this.constructor as any).decodeCompletionChunk(payload)
               : decodeCompletionChunk(payload);
 
             if (chunk.kind === "content" && chunk.text) {

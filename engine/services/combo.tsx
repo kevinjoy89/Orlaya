@@ -456,7 +456,7 @@ export async function handleComboChat({ body, models, handleSingleModel, log, co
     log.info("COMBO", `Trying model ${i + 1}/${rotatedModels.length}: ${modelStr}`);
 
     try {
-      let result = await handleSingleModel(body, modelStr);
+      const result = await handleSingleModel(body, modelStr);
 
       // Success (2xx) - return response unless empty/zero-content on a non-final seat
       if (result.ok) {

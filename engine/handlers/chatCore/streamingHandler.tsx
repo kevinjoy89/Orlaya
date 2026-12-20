@@ -143,7 +143,7 @@ export function buildOnStreamComplete({ provider, model, connectionId, requestRe
     const safeThinking = contentObj?.thinking || null;
 
     // 若结算 usage 为空或 prompt_tokens 为 0，保底再次根据请求体估算输入 Token
-    let finalTokens = usage ? { ...usage } : { prompt_tokens: estimateInputTokens(body), completion_tokens: 0 };
+    const finalTokens = usage ? { ...usage } : { prompt_tokens: estimateInputTokens(body), completion_tokens: 0 };
     if ((!finalTokens.prompt_tokens || finalTokens.prompt_tokens === 0) && body) {
       finalTokens.prompt_tokens = estimateInputTokens(body);
       if (!finalTokens.total_tokens) {

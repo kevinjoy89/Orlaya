@@ -34,7 +34,7 @@ export interface UsageCostGroup {
   lastUsed?: string;
 }
 
-export interface UsageCostBucket extends UsageCostGroup {}
+export type UsageCostBucket = UsageCostGroup;
 
 export interface UsageCostSummary {
   currency: UsageCurrency;

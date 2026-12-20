@@ -49,7 +49,7 @@ npm --prefix desktop-tauri run dev
 - `dev` stages the pinned Node sidecar and launches Tauri with the existing payload. The shell injects `ORLAYA_PANEL_GUARD` and `ORLAYA_PANEL_GUARD_TOKEN` for `custom-server.js`.
 - The root package provides `npm run build` (panel + candidate payload under `build/candidate/server`) and `npm run gateway:build` (the packaged payload under `build/gateway/server`).
 - The desktop gateway binds to `127.0.0.1` and starts looking for an available port at **20128**. The dashboard is at `/dashboard` and the API is under `/v1`.
-- Run `npx eslint .` for JavaScript linting; run `npx tsc --noEmit` for TypeScript checking.
+- Run `npx eslint .` for JavaScript and TypeScript linting; run `npx tsc --noEmit` for TypeScript checking.
 
 ### Tests
 

@@ -374,7 +374,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
   }
 
-  let { provider, model } = modelInfo;
+  const { model } = modelInfo;
+  let { provider } = modelInfo;
 
   // Routing shown in the unified "▶" line (client model → provider/model)
 
@@ -384,7 +385,7 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   let lastStatus = null;
   let lastHeaders = null;
 
-  let preferredConnectionId = request?.headers?.get("x-connection-id") || null;
+  const preferredConnectionId = request?.headers?.get("x-connection-id") || null;
   if (preferredConnectionId) {
     try {
       const preferredConn = await getProviderConnectionById(preferredConnectionId);

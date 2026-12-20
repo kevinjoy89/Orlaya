@@ -162,7 +162,7 @@ function restorePreviousSubagent(toml, type) {
   const regexp = previousSubagentRegExp(type);
   const rawPrevious = toml.match(regexp)?.[1];
   const previous = rawPrevious == null || rawPrevious === UNSET_SENTINEL ? UNSET_SENTINEL : rawPrevious;
-  let next = toml.replace(regexp, "");
+  const next = toml.replace(regexp, "");
   const currentMapping = getSectionField(next, SUBAGENT_MODELS_SECTION, type);
   // Restore when the mapping points at the current slot
   if (currentMapping !== modelSlot(type)) {

@@ -183,7 +183,8 @@ export default function UsageTable({
   const toggleGroup = useCallback((groupKey: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      next.has(groupKey) ? next.delete(groupKey) : next.add(groupKey);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
       return next;
     });
   }, []);

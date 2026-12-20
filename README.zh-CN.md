@@ -154,14 +154,6 @@ npm run verify:updater-shim
 
 ---
 
-## 🤝 致谢
-
-本项目受到以下开源项目的启发：
-
-1. **[momijineko/llm-retry-proxy](https://github.com/momijineko/llm-retry-proxy)**
-
----
-
 ## 📄 开源许可证
 
 本项目采用 **[MIT License](./LICENSE)** 开源。

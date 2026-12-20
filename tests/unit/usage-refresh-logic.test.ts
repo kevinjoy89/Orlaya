@@ -12,7 +12,7 @@ import { isTauriEnvironment, notifyTrayUsageRefresh } from "@/shared/utils/tauri
  */
 test("前台唤醒冷却防抖逻辑验证", () => {
   const COOLDOWN_MS = 10000;
-  let lastRefreshedAt = 100000;
+  const lastRefreshedAt = 100000;
 
   // 场景 1：距上次刷新 5 秒（不足 10 秒），非强制触发应被节流拦截
   const now1 = lastRefreshedAt + 5000;

@@ -155,14 +155,6 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md), [GLOSSARY.md](./GLOSSARY.md), and [des
 
 ---
 
-## 🤝 Acknowledgements
-
-This project draws inspiration from open-source work including:
-
-1. **[momijineko/llm-retry-proxy](https://github.com/momijineko/llm-retry-proxy)**
-
----
-
 ## 📄 License
 
 Licensed under the **[MIT License](./LICENSE)**.

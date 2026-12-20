@@ -31,12 +31,10 @@ const SOURCE_KEYS: Record<OverviewSource, QuickPanelStringKey> = {
   local: "overviewSource_local",
 };
 
-/** Slot anchors the page owner fills with the cost, trend, reminder and ranking sections */
+/** Slot anchors the page owner fills with the cost, trend and ranking sections */
 export interface OverviewSlots {
   cost?: ReactNode;
   trend?: ReactNode;
-  /** Quota reminders, rendered below the trend and above the ranking */
-  reminders?: ReactNode;
   ranking?: ReactNode;
 }
 
@@ -206,15 +204,10 @@ export function OverviewPage({
             </span>
           </div>
 
-          {/* Trend, reminder and ranking slots, filled by the page owner */}
+          {/* Trend and ranking slots, filled by the page owner */}
           {slots?.trend ? (
             <div className="qp-overview-slot" data-slot="trend">
               {slots.trend}
-            </div>
-          ) : null}
-          {slots?.reminders ? (
-            <div className="qp-overview-slot" data-slot="reminders">
-              {slots.reminders}
             </div>
           ) : null}
           {slots?.ranking ? (

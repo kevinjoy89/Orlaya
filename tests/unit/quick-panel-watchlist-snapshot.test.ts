@@ -31,7 +31,7 @@ const entry: WatchSnapshotEntry = {
 };
 
 describe("watch snapshot", () => {
-  it("round-trips the reminder inputs the overview needs", () => {
+  it("round-trips the quota alert snapshot", () => {
     const storage = memoryStorage();
     writeWatchSnapshot([entry], storage);
     expect(readWatchSnapshot(storage)).toEqual([entry]);

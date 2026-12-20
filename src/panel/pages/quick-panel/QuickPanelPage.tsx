@@ -15,11 +15,9 @@ import { QuotaSection } from "./quota/QuotaSection";
 import { QUICK_PANEL_REFRESH_EVENT } from "./quota/events";
 import { clearQuickPanelQuotaCache, createQuotaRuntime } from "./quota/runtime";
 import { RoutingPage } from "./RoutingPage";
-import { QuotaReminders } from "./watchlist/QuotaReminders";
-import { buildOverviewReminders } from "./watchlist/reminders";
 import type { WatchSnapshotEntry } from "./watchlist/snapshot";
-import { resolveWatchScope, type WatchlistItem } from "./watchlist/model";
-import type { QuotaLevel } from "./quota/model";
+import { resolveWatchScope, computeLowestRemaining } from "./watchlist/model";
+import { QUOTA_LEVEL_ORDER } from "./quota/model";
 import { quickPanelBridge } from "./bridge";
 import { quickPanelEscapeLayer } from "./escapeLayer";
 import type { QuickPanelTab, QuickPanelTarget } from "./strings";
@@ -100,8 +98,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     topModelsStore.getState,
     topModelsStore.getState,
   );
-  // The overview reads the quota snapshot the quota tab publishes, so showing
-  // reminders never adds a provider query of its own
   const [watchSnapshot, setWatchSnapshot] = useState<WatchSnapshotEntry[]>([]);
   const [quotaRuntime] = useState(() => createQuotaRuntime({ writeWatchSnapshot: setWatchSnapshot, onUnauthorized: expire }));
   useEffect(() => () => quotaRuntime.dispose(), [quotaRuntime]);
@@ -208,11 +204,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     };
   }, [quotaRuntime, state.status]);
 
-  const reminders = useMemo(
-    () => buildOverviewReminders(watchSnapshot, watchStars),
-    [watchSnapshot, watchStars],
-  );
-
   // The overview trend reuses the snapshot the top-models store already
   // requests for the selected source and period, so the first screen never
   // starts a second usage query of its own
@@ -239,18 +230,13 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
     window.dispatchEvent(new Event(QUICK_PANEL_REFRESH_EVENT));
   }, [refresh, overview]);
 
-  // Keep alerts in the panel so rendering a new quota snapshot has no OS side effects
-  // The overview already shows depleted quotas in its reminder block
-  // The quota hint must describe the same scope the reminder block describes, so
-  // the worst level is reduced from the watched projects rather than from every
-  // known project
-  const quotaWorstLevel = useMemo<QuotaLevel>(() => {
-    const watched = resolveWatchScope(watchSnapshot as WatchlistItem[], watchStars).watched;
-    const order: QuotaLevel[] = ["depleted", "tight", "auth", "attention", "normal"];
-    for (const level of order) {
-      if (watched.some((item) => item.level === level)) return level;
-    }
-    return "unknown";
+  const quotaAlert = useMemo(() => {
+    const watched = resolveWatchScope(watchSnapshot, watchStars).watched;
+    return {
+      worstLevel: QUOTA_LEVEL_ORDER.find((level) => watched.some((item) => item.level === level)) ?? "unknown",
+      watchedCount: watched.length,
+      worstPercent: computeLowestRemaining(watched).percent,
+    };
   }, [watchSnapshot, watchStars]);
   const details = [topModelsState, { ...cost.state, refreshing: cost.state.status === "loading" }];
   // Offline or still-loading pages fall back to the overview stamp: the details
@@ -283,12 +269,7 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
         sessionStatus={state.status}
         refreshError={freshness.error}
         routing={routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 }}
-        quota={{
-          worstLevel:
-            activeTab === "overview" && quotaWorstLevel === "depleted" ? "normal" : quotaWorstLevel,
-          watchedCount: reminders.watchedCount,
-          worstPercent: reminders.lowest.percent,
-        }}
+        quota={quotaAlert}
         onOpenMain={() => openMain("dashboard")}
         onOpenQuota={openQuota}
         onRefresh={handleRefresh}
@@ -305,14 +286,6 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
               <CostSection locale={locale} variant="overview" state={cost.state} />
             ),
             trend: <OverviewTrend locale={locale} snapshot={trendSnapshot} />,
-            reminders: overview.state.period === "day" ? (
-              <QuotaReminders
-                locale={locale}
-                items={watchSnapshot}
-                stars={watchStars}
-                reminders={reminders}
-              />
-            ) : null,
             ranking: (
               <UsageTopModels
                 locale={locale}

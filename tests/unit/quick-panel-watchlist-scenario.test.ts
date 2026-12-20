@@ -6,7 +6,6 @@ import {
   toggleStar,
   type WatchlistItem,
 } from "@/panel/pages/quick-panel/watchlist/model";
-import { buildOverviewReminders, type ReminderInput } from "@/panel/pages/quick-panel/watchlist/reminders";
 import { buildQuotaItems } from "@/panel/pages/quick-panel/quota/model";
 import type { QuotaConnection, QuotaData } from "@/panel/pages/dashboard/usage/components/ProviderLimits/types";
 
@@ -70,14 +69,6 @@ function simulatedProjects() {
   ]);
 }
 
-function reminderInputs(): ReminderInput[] {
-  return simulatedProjects().map((item) => ({
-    ...toWatchlistItems([item])[0],
-    providerLabel: item.providerLabel,
-    accountLabel: item.accountLabel,
-  }));
-}
-
 function watchItems(): WatchlistItem[] {
   return toWatchlistItems(simulatedProjects());
 }
@@ -112,29 +103,21 @@ describe("simulated projects scenario", () => {
     expect(lowest.sampleSize).toBe(3);
   });
 
-  it("shows the tight project as the only reminder and skips the unknown one", () => {
-    const reminders = buildOverviewReminders(reminderInputs(), []);
-    expect(reminders.mode).toBe("reminders");
-    expect(reminders.entries.map((entry) => entry.id)).toEqual(["tight"]);
-    expect(reminders.lowest.percent).toBe(8);
-  });
-
   it("narrows to a starred project and recomputes the lowest quota", () => {
     const stars = ["healthy"];
-    const reminders = buildOverviewReminders(reminderInputs(), stars);
-    expect(reminders.mode).toBe("healthy");
-    expect(reminders.summary).toEqual({ count: 1, lowestPercent: 80 });
-    expect(reminders.lowest.percent).toBe(80);
+    const { watched } = resolveWatchScope(watchItems(), stars);
+    const lowest = computeLowestRemaining(watched);
+    expect(lowest.percent).toBe(80);
   });
 
-  it("keeps an unknown-only starred scope unknown and hides the block", () => {
+  it("keeps an unknown-only starred scope unknown", () => {
     const stars = ["unknown"];
-    const reminders = buildOverviewReminders(reminderInputs(), stars);
-    expect(reminders.mode).toBe("hidden");
-    expect(reminders.lowest.status).toBe("unknown");
-    expect(reminders.lowest.percent).toBeNull();
+    const { watched } = resolveWatchScope(watchItems(), stars);
+    const lowest = computeLowestRemaining(watched);
+    expect(lowest.status).toBe("unknown");
+    expect(lowest.percent).toBeNull();
     // The unknown star never widens the scope to a comparable project
-    expect(reminders.watchedCount).toBe(1);
+    expect(watched.length).toBe(1);
   });
 
   it("ignores a star on a disabled project instead of watching it", () => {
@@ -143,8 +126,6 @@ describe("simulated projects scenario", () => {
     expect(scope.starredActive).toBe(true);
     expect(scope.watched).toEqual([]);
     expect(scope.excluded.map((entry) => entry.id)).toEqual(["disabled"]);
-    const reminders = buildOverviewReminders(reminderInputs(), stars);
-    expect(reminders.mode).toBe("hidden");
   });
 
   it("returns to the default scope when every star is cleared", () => {

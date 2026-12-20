@@ -512,21 +512,21 @@ describe("overview trend", () => {
     expect(css).toMatch(/\.qp-trend-compact\.qp-trend-dense\s*\{[^}]*gap:\s*0/);
   });
 
-  it("sits between the info row and the quota reminders", () => {
+  it("sits between the info row and the model ranking", () => {
     const html = render({
       slots: {
         cost: <span>cost</span>,
         trend: <span data-testid="trend-slot">trend</span>,
-        reminders: <span data-testid="reminders-slot">reminder</span>,
         ranking: <span data-testid="ranking-slot">ranking</span>,
       },
     });
     const info = html.indexOf('data-testid="qp-overview-info"');
     const trend = html.indexOf('data-testid="trend-slot"');
-    const reminders = html.indexOf('data-testid="reminders-slot"');
+    const ranking = html.indexOf('data-testid="ranking-slot"');
     expect(info).toBeGreaterThan(-1);
     expect(trend).toBeGreaterThan(info);
-    expect(reminders).toBeGreaterThan(trend);
+    expect(ranking).toBeGreaterThan(trend);
+    expect(html).not.toContain('data-slot="reminders"');
   });
 });
 

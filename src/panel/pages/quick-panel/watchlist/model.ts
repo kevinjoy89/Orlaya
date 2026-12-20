@@ -1,9 +1,5 @@
 /**
- * Quota watchlist model for the quick panel.
- *
- * The watch scope decides which projects feed the overview reminders and the
- * lowest remaining quota. The quota page itself always keeps every project, so
- * this module only ever narrows the reminder inputs.
+ * Quota watchlist model for the quick panel
  */
 import type { QuotaItemView, QuotaLevel } from "../quota/model";
 
@@ -24,7 +20,7 @@ export interface WatchlistItem {
 export interface WatchScope {
   /** Every known project, unfiltered, so the quota page keeps its full list */
   all: WatchlistItem[];
-  /** Projects that feed reminders and the lowest remaining quota */
+  /** Projects that feed quota alerts and the lowest remaining quota */
   watched: WatchlistItem[];
   /** Starred projects that cannot be watched, plus disabled stars */
   excluded: WatchlistItem[];

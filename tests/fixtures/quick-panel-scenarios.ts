@@ -5,12 +5,10 @@ import {
 } from "@/panel/pages/quick-panel/overview";
 import type { UsageOverviewState } from "@/panel/pages/quick-panel/overviewStore";
 import type { OverviewSlots } from "@/panel/pages/quick-panel/OverviewPage";
-import type { ReminderInput } from "@/panel/pages/quick-panel/watchlist/reminders";
 import type { QuickPanelStatus } from "@/panel/pages/quick-panel/session";
 import type { RoutingRequestTrace } from "@/shared/quickPanel/routingTrace";
 
 export type QuickPanelFixtureName =
-  | "quotaDepleted"
   | "noData"
   | "refreshFailed"
   | "gatewayOffline"
@@ -28,17 +26,12 @@ type PanelFixture = {
   status: Extract<QuickPanelStatus, "offline" | "locked">;
 };
 
-type QuotaFixture = {
-  kind: "quota";
-  items: ReminderInput[];
-};
-
 type RoutingFixture = {
   kind: "routing";
   trace: RoutingRequestTrace;
 };
 
-export type QuickPanelFixture = OverviewFixture | PanelFixture | QuotaFixture | RoutingFixture;
+export type QuickPanelFixture = OverviewFixture | PanelFixture | RoutingFixture;
 
 const PERIOD: OverviewPeriod = "day";
 const SOURCE: OverviewSource = "gateway";
@@ -68,17 +61,6 @@ function overviewState(anchor: number, overrides: Partial<UsageOverviewState> = 
     ...overrides,
   };
 }
-
-const QUOTA_ITEM: ReminderInput = {
-  id: "fixture-depleted",
-  enabled: true,
-  quotaCapable: true,
-  source: "provider",
-  worstPercent: 0,
-  level: "depleted",
-  providerLabel: "Fixture Provider",
-  accountLabel: "f***@example.org",
-};
 
 function routingTrace(anchor: number): RoutingRequestTrace {
   return {
@@ -130,7 +112,6 @@ function routingTrace(anchor: number): RoutingRequestTrace {
 /** Stable user-visible states for acceptance tests and browser fixture setup. */
 export function createQuickPanelFixtures(anchor = Date.now()): QuickPanelFixtureSet {
   return {
-    quotaDepleted: { kind: "quota", items: [QUOTA_ITEM] },
     noData: {
       kind: "overview",
       state: overviewState(anchor, {

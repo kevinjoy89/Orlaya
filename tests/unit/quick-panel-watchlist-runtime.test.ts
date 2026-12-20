@@ -188,7 +188,7 @@ describe("quota runtime watch scope", () => {
   });
 });
 
-it("never publishes the original account label in masked reminders", async () => {
+it("never publishes the original account label in masked snapshots", async () => {
   const writeWatchSnapshot = vi.fn();
   const { runtime } = harness({
     fetchProviderConnections: async () => [connection("b", "claude", { name: "private@example.invalid" })],
@@ -199,12 +199,7 @@ it("never publishes the original account label in masked reminders", async () =>
   runtime.stop();
   const items = writeWatchSnapshot.mock.calls[0][0];
   expect(items[0].accountLabel).toBe("p***@example.invalid");
-  const { createElement } = await import("react");
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { QuotaReminders } = await import("@/panel/pages/quick-panel/watchlist/QuotaReminders");
-  const html = renderToStaticMarkup(createElement(QuotaReminders, { items, locale: "en", stars: [] }));
-  expect(html).toContain("p***@example.invalid");
-  expect(html).not.toContain("private@example.invalid");
+  expect(JSON.stringify(items)).not.toContain("private@example.invalid");
 });
 
 it("does not republish a signed-out account after a delayed star write", async () => {
@@ -263,7 +258,7 @@ it("does not let a late preference read undo a completed star change", async () 
   expect(runtime.getState().stars).toEqual(["a", "b"]);
 });
 
-it("keeps the last known scope on read failure and suppresses unverified initial reminders", async () => {
+it("keeps the last known scope on read failure and suppresses unverified initial snapshots", async () => {
   const readWatchlist = vi.fn().mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(["a"]).mockRejectedValueOnce(new Error("offline"));
   const writeWatchSnapshot = vi.fn();

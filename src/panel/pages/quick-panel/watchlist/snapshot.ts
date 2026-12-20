@@ -1,17 +1,12 @@
-/**
- * Cached watch snapshot for the overview reminder block.
- *
- * The quota tab owns the quota fetch and its provider rate limits, so the
- * overview never queries providers itself: it reads this snapshot, which the
- * quota tab refreshes while it is visible.
- */
 import type { QuotaLevel } from "../quota/model";
-import type { ReminderInput } from "./reminders";
+import type { WatchlistItem } from "./model";
 
 export const WATCH_SNAPSHOT_KEY = "orlaya.quickPanel.watchSnapshot.v1";
 
-/** One project as the overview reminder block needs it */
-export type WatchSnapshotEntry = ReminderInput;
+export interface WatchSnapshotEntry extends WatchlistItem {
+  providerLabel: string;
+  accountLabel: string | null;
+}
 
 export interface SnapshotStorage {
   getItem(key: string): string | null;
@@ -92,7 +87,7 @@ export function readWatchSnapshot(
 }
 
 /**
- * Persist the watch snapshot for the overview reminder block.
+ * Persist the watch snapshot for quota alerts
  *
  * @param entries Snapshot entries to store
  * @param storage Storage implementation, injectable for tests
@@ -110,6 +105,6 @@ export function writeWatchSnapshot(
     }
     storage.setItem(WATCH_SNAPSHOT_KEY, JSON.stringify(safe));
   } catch {
-    // Storage can be unavailable; the overview then simply shows no reminders
+    // Storage can be unavailable, leaving quota alerts unavailable
   }
 }

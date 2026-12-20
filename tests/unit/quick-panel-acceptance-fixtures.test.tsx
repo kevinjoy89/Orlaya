@@ -6,7 +6,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OverviewPage } from "@/panel/pages/quick-panel/OverviewPage";
 import { QuickPanelView } from "@/panel/pages/quick-panel/QuickPanelView";
-import { QuotaReminders } from "@/panel/pages/quick-panel/watchlist/QuotaReminders";
 import { RoutingTraceDetail } from "@/panel/pages/quick-panel/RoutingTraceDetail";
 import {
   createQuickPanelFixtures,
@@ -37,16 +36,6 @@ function renderFixture(name: QuickPanelFixtureName): string {
       />,
     );
   }
-  if (fixture.kind === "quota") {
-    return renderToStaticMarkup(
-      <QuotaReminders
-        locale="en"
-        items={fixture.items}
-        stars={[]}
-        onOpenQuota={() => {}}
-      />,
-    );
-  }
   return renderToStaticMarkup(<RoutingTraceDetail locale="en" trace={fixture.trace} />);
 }
 
@@ -65,7 +54,6 @@ describe("quick panel acceptance fixtures", () => {
   });
 
   it.each([
-    ["quotaDepleted", 'data-reminder-level="depleted"'],
     ["noData", 'data-testid="qp-overview-empty"'],
     ["refreshFailed", 'data-testid="qp-overview-refresh-failed"'],
     ["gatewayOffline", 'data-testid="qp-offline"'],

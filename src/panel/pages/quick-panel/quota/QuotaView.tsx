@@ -278,7 +278,7 @@ export function QuotaView({
           {watchScope.starredActive ? w("watchScopeStarred") : w("watchScopeDefault")}
         </span>
         <span className="qp-quota-watchlist-lowest" data-testid="qp-quota-lowest">
-          {w("remindersLowest")} <b>{lowestText}</b>
+          {w("lowestRemaining")} <b>{lowestText}</b>
         </span>
       </div>}
       {starError ? (

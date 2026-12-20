@@ -26,7 +26,7 @@ node desktop-tauri/scripts/verify-shell.mjs --bin <非软链目录>/Orlaya --sce
 | T08 趋势与排行 | 24 小时桶与本地日分桶、空缺补零、三维度联动、维度回退与记忆 | 当前源码/自动化证据 | `tests/unit/quick-panel-usage-*`（含 `usage-model`、`usage-summary`） |
 | T09 刷新与缓存 | 身份+筛选键控缓存、并发合并、旧响应丢弃、失败保留旧值与时间、登录失效清空、收起停轮询 | 当前源码/自动化证据 | `tests/unit/quick-panel-refresh-*`、`quick-panel-cache`、`quick-panel-refresh-simulation` |
 | T10 供应商与本地额度 | 阈值 0/10/30 边界、排序、重置/到期/永久/未知、账户脱敏、限频刷新 | 当前源码/自动化证据 | `tests/unit/quick-panel-quota-*` |
-| T11 关注额度 | 默认关注启用可获额度项、星标持久化、最低剩余额度取最小值、未知不扩大范围、概览最多三项提醒 | 当前源码/自动化证据 | `tests/unit/quick-panel-watchlist-*`（含 scenario） |
+| T11 关注额度 | 默认关注启用可获额度项、星标持久化、最低剩余额度取最小值、未知不扩大范围、概览趋势图下方直接显示模型排行 | 当前源码/自动化证据 | `tests/unit/quick-panel-watchlist-*`（含 scenario） |
 | T12 菜单栏指标 | 五种指标、未知清空标题不为 0、成本遵循显示币种、最低额度遵循关注范围、非 macOS 隐藏 | 历史壳层证据，菜单栏外观未实机核对 | 历史 `verify-shell --scenario A9`（passed=6）、`tray-settings-metric` |
 | T13 异常提醒与通知 | 五类提示各带恢复入口、默认关闭、仅升级提醒、同级抑制、权限拒绝、恢复再布防、脱敏文案 | 历史壳层证据，真实 GUI 未执行 | 历史 `verify-shell --scenario A11`（passed=8）、`quick-panel-alerts-*` |
 | T14 实时请求观察 | 脱敏汇总、401、SSE 断线保留与重订阅去重、耗时统计 | 当前源码/自动化证据 | `tests/unit/quick-panel-routing-*` |
@@ -54,7 +54,6 @@ Windows/Linux 实机与交叉编译：未执行
 
 | Fixture | 覆盖状态 | 观察入口 |
 | --- | --- | --- |
-| `quotaDepleted` | 额度耗尽 | 额度提醒行的 `depleted` 状态 |
 | `noData` | 无数据 | 概览空态及用量分析入口 |
 | `refreshFailed` | 刷新失败 | 保留上次成功数据并显示失败提示 |
 | `gatewayOffline` | 网关离线 | 面板离线降级和恢复入口 |

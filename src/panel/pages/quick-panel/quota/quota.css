@@ -286,7 +286,7 @@ html.dark .qp-quota-card-attention .qp-quota-badge {
   font-size: 12px;
 }
 
-/* Watchlist scope line: which projects feed reminders and the lowest quota */
+/* Watchlist scope line: which projects feed alerts and the lowest quota */
 .qp-quota-watchlist {
   display: flex;
   align-items: center;

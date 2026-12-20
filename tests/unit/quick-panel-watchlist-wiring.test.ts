@@ -15,14 +15,6 @@ describe("watchlist wiring", () => {
     expect(section).toContain("runtime.toggleStar");
   });
 
-  it("renders the reminder block in the overview reminder slot", () => {
-    const page = read("src/panel/pages/quick-panel/QuickPanelPage.tsx");
-    expect(page).toContain("QuotaReminders");
-    expect(page).toContain("reminders:");
-    expect(page).toContain("slots={{");
-    expect(page).toContain("onOpenQuota");
-  });
-
   it("does not widen the quota page by the watch scope", () => {
     const view = read("src/panel/pages/quick-panel/quota/QuotaView.tsx");
     // The visible list must come from the source filter only

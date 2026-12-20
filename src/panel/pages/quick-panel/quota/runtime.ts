@@ -42,7 +42,6 @@ import {
   WATCH_SNAPSHOT_KEY,
   type WatchSnapshotEntry,
 } from "../watchlist/snapshot";
-import type { ReminderInput } from "../watchlist/reminders";
 import { publishTrayWatchScope as defaultPublishTrayScope } from "../watchlist/publish";
 
 export const QUICK_PANEL_QUOTA_REFRESH_MS = 5 * 60 * 1000;
@@ -87,7 +86,7 @@ export interface QuotaRuntimeDeps {
   readWatchlist: (signal?: AbortSignal) => Promise<string[]>;
   /** Persist the starred project ids */
   writeWatchlist: (stars: string[]) => Promise<WatchlistWriteResult>;
-  /** Publish the reminder inputs the overview reads without querying providers */
+  /** Publish quota alert inputs without querying providers */
   writeWatchSnapshot: (entries: WatchSnapshotEntry[]) => void;
   /** Publish the watch scope percentages the macOS menu bar reduces */
   publishTrayScope: (items: unknown[]) => Promise<void>;
@@ -100,7 +99,7 @@ export interface QuotaRuntimeState {
   /** Persisted starred project ids */
   stars: string[];
   watchlistKnown: boolean;
-  /** Which projects feed the overview reminders and the lowest remaining quota */
+  /** Which projects feed quota alerts and the lowest remaining quota */
   watchScope: WatchScope;
   /** Lowest remaining quota across the watch scope */
   lowest: LowestRemaining;
@@ -316,9 +315,9 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     return { stars: nextStars, watchlistKnown, watchScope, lowest: computeLowestRemaining(watchScope.watched) };
   };
 
-  /** Publish the reminder inputs so the overview never queries providers itself */
+  /** Publish the alert inputs so the panel never queries providers itself */
   const publishSnapshot = (accounts: QuotaItemView[]) => {
-    const entries: ReminderInput[] = accounts.map((account) => ({
+    const entries: WatchSnapshotEntry[] = accounts.map((account) => ({
       ...toWatchlistItem(account),
       providerLabel: account.providerLabel,
       accountLabel: maskAccountLabel(account.accountLabel),
@@ -326,7 +325,7 @@ export function createQuotaRuntime(overrides: Partial<QuotaRuntimeDeps> = {}): Q
     try {
       deps.writeWatchSnapshot(entries);
     } catch {
-      // The overview simply shows no reminders when the snapshot cannot be stored
+      // Skip quota alerts when the snapshot cannot be stored
     }
     // The macOS menu bar follows the same watch scope, but it reads through the
     // gateway. Failures stay swallowed inside the publisher so a display detail

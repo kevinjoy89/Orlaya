@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { v4 as uuidv4 } from "uuid";
 import { insertNewConnectionInTx } from "./connectionsRepo.js";
 import { getAdapter } from "../driver.js";
@@ -53,13 +54,38 @@ export async function getProviderNodeById(id) {
   return rowToNode(db.get(`SELECT * FROM providerNodes WHERE id = ?`, [id]));
 }
 
+type FirstKey = { apiKey: string; defaultModel?: string };
+
+/**
+ * Match a lost response only while the original setup is still intact
+ * @param db Active transaction
+ * @param id Previously committed endpoint
+ * @param node Normalized retry metadata
+ * @param firstKey Optional credential submitted again by the caller
+ * @return Original endpoint or null on conflicting reuse
+ */
+function replayCreation(db, id: string, node, firstKey?: FirstKey) {
+  const existing = rowToNode(db.get("SELECT * FROM providerNodes WHERE id = ?", [id]));
+  const fields = ["type", "name", "prefix", "apiType", "baseUrl"];
+  if (!existing || fields.some(field => existing[field] !== node[field])) return null;
+  const rows = db.all("SELECT authType, data FROM providerConnections WHERE provider = ? LIMIT 2", [id]);
+  if (rows.length !== (firstKey ? 1 : 0)) return null;
+  if (firstKey) {
+    const saved = parseJson(rows[0].data, {});
+    if (rows[0].authType !== "apikey" || saved.apiKey !== firstKey.apiKey
+      || saved.defaultModel !== firstKey.defaultModel) return null;
+  }
+  return existing;
+}
+
 /**
  * Save an endpoint and its optional first credential atomically
  * @param data Endpoint metadata
  * @param firstKey Optional credential kept exclusively on the connection
- * @return Public endpoint metadata
+ * @param requestId Optional unique draft identifier
+ * @return Public endpoint metadata or null on conflicting reuse
  */
-export async function createProviderNode(data, firstKey?: { apiKey: string; defaultModel?: string }) {
+export async function createProviderNode(data, firstKey?: FirstKey, requestId?: string) {
   const db = await getAdapter();
   const now = new Date().toISOString();
   const node = {
@@ -72,7 +98,17 @@ export async function createProviderNode(data, firstKey?: { apiKey: string; defa
     createdAt: now,
     updatedAt: now,
   };
+  const digest = requestId && createHash("sha256").update(requestId).digest("hex");
+  let result = node;
   db.transaction(() => {
+    if (digest) {
+      const prior = db.get("SELECT value FROM kv WHERE scope = 'providerCreation' AND key = ?", [digest]);
+      if (prior) {
+        result = replayCreation(db, prior.value, node, firstKey);
+        return;
+      }
+      db.run("INSERT INTO kv(scope, key, value) VALUES('providerCreation', ?, ?)", [digest, node.id]);
+    }
     upsert(db, node);
     if (firstKey) {
       insertNewConnectionInTx(db, {
@@ -89,7 +125,7 @@ export async function createProviderNode(data, firstKey?: { apiKey: string; defa
       }, "Key 1", now);
     }
   });
-  return node;
+  return result;
 }
 
 export async function updateProviderNode(id, data) {
@@ -113,6 +149,7 @@ export async function deleteProviderNode(id) {
     if (!row) return;
     removed = rowToNode(row);
     db.run(`DELETE FROM providerNodes WHERE id = ?`, [id]);
+    db.run("DELETE FROM kv WHERE scope = 'providerCreation' AND value = ?", [id]);
     db.run(`DELETE FROM kv WHERE scope = 'customModels' AND key LIKE ?`, [`${id}|%`]);
   });
   return removed;

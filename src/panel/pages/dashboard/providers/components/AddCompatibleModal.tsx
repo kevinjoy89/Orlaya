@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from "uuid";
 import { useState, useRef } from "react";
 import PropTypes from "prop-types";
 import { Button, Modal } from "@/shared/components";
@@ -55,6 +56,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
   });
 
   const [formData, setFormData] = useState(initialFormData);
+  const [requestId] = useState(() => uuidv4());
   const saving = useRef(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -78,6 +80,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestId,
           name: formData.name,
           prefix: formData.prefix,
           ...(config.hasApiType ? { apiType: formData.apiType } : {}),

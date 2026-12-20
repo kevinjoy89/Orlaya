@@ -1,3 +1,4 @@
+import { validate as isUuid, version as uuidVersion } from "uuid";
 import { jsonResponse } from "@/server/response";
 import { createProviderNode, getProviderNodes } from "@/models";
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
@@ -32,7 +33,11 @@ export async function GET() {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, type } = body;
+    const { name, prefix, apiType, baseUrl, type, requestId } = body;
+
+    if (requestId !== undefined && (!isUuid(requestId) || uuidVersion(requestId) !== 4)) {
+      return jsonResponse({ error: "Invalid request ID" }, { status: 400 });
+    }
 
     if (!name?.trim()) {
       return jsonResponse({ error: "Name is required" }, { status: 400 });
@@ -67,7 +72,8 @@ export async function POST(request) {
         apiType,
         baseUrl: (baseUrl || OPENAI_COMPATIBLE_DEFAULTS.baseUrl).trim(),
         name: name.trim(),
-      }, firstKey);
+      }, firstKey, requestId);
+      if (!node) return jsonResponse({ error: "Draft conflict" }, { status: 409 });
       return jsonResponse({ node }, { status: 201 });
     }
 
@@ -102,7 +108,8 @@ export async function POST(request) {
         prefix: prefix.trim(),
         baseUrl: sanitizedBaseUrl,
         name: name.trim(),
-      }, firstKey);
+      }, firstKey, requestId);
+      if (!node) return jsonResponse({ error: "Draft conflict" }, { status: 409 });
       return jsonResponse({ node }, { status: 201 });
     }
 

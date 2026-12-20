@@ -164,6 +164,25 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     expect(created).not.toHaveBeenCalled();
   });
 
+  it("reuses the request ID after losing the response only within the same draft", async () => {
+    show();
+    const submit = async () => {
+      enter(field("Name"), "Team");
+      enter(field("Prefix"), "team");
+      await act(async () => button("Create").click());
+      return JSON.parse(fetchMock.mock.lastCall![1].body).requestId;
+    };
+    fetchMock.mockRejectedValueOnce(new TypeError("Network error"))
+      .mockResolvedValueOnce(Response.json({ node: { id: "one" } }))
+      .mockResolvedValueOnce(Response.json({ node: { id: "two" } }));
+    const initial = await submit();
+    expect(initial).toMatch(/^[a-f0-9-]{36}$/);
+    expect(await submit()).toBe(initial);
+    show(false);
+    show();
+    expect(await submit()).not.toBe(initial);
+  });
+
   it("submits once on double click and keeps a failed draft for retry", async () => {
     show();
     enter(field("Name"), "Team");

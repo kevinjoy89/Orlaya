@@ -66,9 +66,16 @@ describe.each(["openai-compatible", "anthropic-compatible"])("%s validation", ty
     }));
   });
 
-  it("uses the selected protocol and model when listing is unavailable", async () => {
+  it("rejects a successful HTML page as proof of authorization", async () => {
+    const html = () => new Response("<html>Sign in</html>", { headers: { "Content-Type": "text/html" } });
+    const upstream = vi.fn().mockResolvedValueOnce(html()).mockResolvedValueOnce(html());
+    vi.stubGlobal("fetch", upstream);
+    expect(await (await validate()).json()).toMatchObject({ valid: false });
+  });
+
+  it.each([403, 404])("uses the selected protocol and model when listing returns %i", async status => {
     const upstream = vi.fn()
-      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status }))
       .mockResolvedValueOnce(Response.json({}));
     vi.stubGlobal("fetch", upstream);
     expect(await (await validate()).json()).toMatchObject({ valid: true });

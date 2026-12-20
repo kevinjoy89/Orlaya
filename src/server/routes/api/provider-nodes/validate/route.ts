@@ -46,17 +46,17 @@ const getChatErrorMessage = (status) => {
  * Return only model identifiers safe to display in a draft
  * @param response Upstream model listing
  * @param apiKey Credential to exclude from reflected identifiers
- * @return Validation result with unique candidates
+ * @return Unique candidates or null for a malformed listing
  */
 async function modelListing(response: Response, apiKey: string) {
-  const payload = await response.json();
-  if (!Array.isArray(payload?.data)) return jsonResponse({ valid: false });
+  const payload = await response.json().catch(() => null);
+  if (!Array.isArray(payload?.data)) return null;
   const models = new Set<string>();
   for (const item of payload.data) {
     const id = typeof item?.id === "string" ? item.id.trim() : "";
     if (id && !id.includes(apiKey)) models.add(id);
   }
-  return jsonResponse({ valid: true, models: [...models] });
+  return [...models];
 }
 
 // POST /api/provider-nodes/validate - Validate API key against base URL
@@ -118,10 +118,13 @@ export async function POST(request) {
       headers["anthropic-version"] = "2023-06-01";
     }
     const res = await fetchWithTimeout(`${normalizedBase}/models`, { headers });
-    if (res.ok) return body.includeModels ? await modelListing(res, apiKey) : jsonResponse({ valid: true });
+    if (res.ok) {
+      const models = await modelListing(res, apiKey);
+      if (models) return jsonResponse(body.includeModels ? { valid: true, models } : { valid: true });
+    }
 
-    // Never send an inference request during discovery or after an auth failure
-    if (!modelId || body.includeModels || res.status === 401 || res.status === 403) {
+    // Never send an inference request during discovery or after invalid credentials
+    if (!modelId || body.includeModels || res.status === 401) {
       return jsonResponse({ valid: false, error: getModelsErrorMessage(res.status) });
     }
 
@@ -136,7 +139,11 @@ export async function POST(request) {
         max_tokens: 1
       })
     });
-    if (chatRes.ok) return jsonResponse({ valid: true, method: "chat" });
+    if (chatRes.ok) {
+      const result = await chatRes.json().catch(() => null);
+      const valid = !!result && typeof result === "object" && !Array.isArray(result) && !result.error;
+      return jsonResponse({ valid, method: "chat" });
+    }
     return jsonResponse({ valid: false, error: getChatErrorMessage(chatRes.status), method: "chat" });
   } catch (error) {
     return jsonResponse({ valid: false, error: getErrorMessage(error) }, { status: 500 });

@@ -103,3 +103,23 @@ it("allows the local passwordless desktop shell with proof of identity and peer"
   await updateSettings({ requireLogin: true });
   expect((await request(path, "POST", local)).status).toBe(401);
 });
+
+it.each([
+  ["xiaomi-mimo", "api_key", "api_key", true],
+  ["xiaomi-mimo", "api_key", "session", false],
+  ["xiaomi-mimo", "oauth", "api_key", false],
+  ["kiro", "api_key", "api_key", false],
+])("handles %s %s imports with method %s", async (provider, authType, authMethod, allowed) => {
+  const { createProviderConnection } = await import("@/lib/db/index");
+  const accessToken = "fixture-import-9988";
+  const { id } = await createProviderConnection({
+    provider, authType, accessToken, name: provider,
+    providerSpecificData: { authMethod, mimoPassToken: "private-session" },
+  });
+  const detail = await (await request("/" + id)).text();
+  expect(detail).not.toMatch(/fixture-import|private-session/);
+  expect(detail.includes("••••9988")).toBe(allowed);
+  const response = await request("/" + id + "/copy-key", "POST");
+  if (allowed) expect(await response.json()).toEqual({ apiKey: accessToken });
+  else expect(response.status).toBe(404);
+});

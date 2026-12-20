@@ -46,20 +46,25 @@ function sanitizeProviderSpecificData(providerSpecificData) {
 }
 
 /**
- * Exclude cookie providers even when legacy records use the API key column
+ * Select only stored API keys, including Xiaomi's explicitly tagged imports
  * @param connection Stored provider connection
- * @returns Whether its secret is a copyable API key
+ * @returns A copyable key or null for session credentials and missing keys
  */
-export function hasProviderKey(connection) {
-  return connection?.authType === "apikey" && !WEB_COOKIE_PROVIDERS[connection.provider]
-    && typeof connection.apiKey === "string" && connection.apiKey.trim().length > 0;
+export function getCopyableProviderKey(connection): string | null {
+  if (!connection || WEB_COOKIE_PROVIDERS[connection.provider]) return null;
+  const xiaomiImport = connection.provider === "xiaomi-mimo"
+    && connection.authType === "api_key"
+    && connection.providerSpecificData?.authMethod === "api_key";
+  const key = xiaomiImport ? connection.accessToken : connection.authType === "apikey" ? connection.apiKey : null;
+  return typeof key === "string" && key.trim() ? key : null;
 }
 
 export function toProviderConnectionResponse(connection) {
   const { apiKey, accessToken, refreshToken, idToken, ...safe } = connection;
 
-  if (hasProviderKey(connection)) {
-    safe.apiKeyMasked = "••••" + (apiKey.trim().length > 8 ? apiKey.trim().slice(-4) : "");
+  const key = getCopyableProviderKey(connection)?.trim();
+  if (key) {
+    safe.apiKeyMasked = "••••" + (key.length > 8 ? key.slice(-4) : "");
   }
 
   if (!connection.providerSpecificData) {

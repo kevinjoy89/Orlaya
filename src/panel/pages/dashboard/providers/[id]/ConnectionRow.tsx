@@ -256,7 +256,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         </div>
 
         <div className="pa-conn-meta">
-          {rowAuthType === "apikey" && connection.apiKeyMasked && (
+          {connection.apiKeyMasked && (
             <CopyProviderKey id={connection.id} mask={connection.apiKeyMasked} />
           )}
           {secondaryDisplayName && <span className="pa-conn-sub">{secondaryDisplayName}</span>}

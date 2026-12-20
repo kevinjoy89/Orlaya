@@ -1,4 +1,4 @@
-import { hasProviderKey } from "@/lib/providerConnectionResponse";
+import { getCopyableProviderKey } from "@/lib/providerConnectionResponse";
 import { getProviderConnectionById } from "@/lib/db/index";
 import { canReadDashboardSecret } from "@/server/guard";
 import { jsonResponse, NO_STORE_HEADERS } from "@/server/response";
@@ -16,10 +16,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const { id } = await params;
     const connection = await getProviderConnectionById(id);
-    if (!hasProviderKey(connection)) {
+    const apiKey = getCopyableProviderKey(connection);
+    if (!apiKey) {
       return jsonResponse({ error: "Key unavailable" }, { status: 404 });
     }
-    return jsonResponse({ apiKey: connection.apiKey }, { headers: NO_STORE_HEADERS });
+    return jsonResponse({ apiKey }, { headers: NO_STORE_HEADERS });
   } catch {
     return jsonResponse({ error: "Failed to read provider key" }, { status: 500 });
   }

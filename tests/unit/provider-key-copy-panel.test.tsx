@@ -21,7 +21,7 @@ beforeEach(async () => {
   root = createRoot(host);
   await act(() => root.render(<>
     <ConnectionRow connection={{ id: "first", authType: "apikey", apiKeyMasked: "••••1234" }} />
-    <ConnectionRow connection={{ id: "second", authType: "apikey", apiKeyMasked: "••••5678" }} />
+    <ConnectionRow connection={{ id: "second", provider: "xiaomi-mimo", authType: "api_key", apiKeyMasked: "••••5678" }} />
     <ConnectionRow connection={{ id: "session", authType: "cookie" }} />
   </>));
 });

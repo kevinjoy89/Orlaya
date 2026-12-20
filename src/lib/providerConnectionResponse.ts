@@ -1,4 +1,4 @@
-import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, WEB_COOKIE_PROVIDERS } from "@/shared/constants/providers";
 
 export function usesAwsCredentialForm(provider) {
   return AI_PROVIDERS[provider]?.credentialForm === "aws";
@@ -45,8 +45,22 @@ function sanitizeProviderSpecificData(providerSpecificData) {
   return safe;
 }
 
+/**
+ * Exclude cookie providers even when legacy records use the API key column
+ * @param connection Stored provider connection
+ * @returns Whether its secret is a copyable API key
+ */
+export function hasProviderKey(connection) {
+  return connection?.authType === "apikey" && !WEB_COOKIE_PROVIDERS[connection.provider]
+    && typeof connection.apiKey === "string" && connection.apiKey.trim().length > 0;
+}
+
 export function toProviderConnectionResponse(connection) {
   const { apiKey, accessToken, refreshToken, idToken, ...safe } = connection;
+
+  if (hasProviderKey(connection)) {
+    safe.apiKeyMasked = "••••" + (apiKey.trim().length > 8 ? apiKey.trim().slice(-4) : "");
+  }
 
   if (!connection.providerSpecificData) {
     return safe;

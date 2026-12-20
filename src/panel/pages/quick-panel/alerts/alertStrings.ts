@@ -27,13 +27,6 @@ export const ALERT_STRINGS = {
     "zh-CN": "前往主窗口登录",
     "zh-TW": "前往主視窗登入",
   },
-  refreshTitle: { en: "Refresh failed", "zh-CN": "刷新失败", "zh-TW": "重新整理失敗" },
-  refreshBody: {
-    en: "Showing the last successful data. Retry to update it.",
-    "zh-CN": "当前显示上次成功的数据，可重试更新。",
-    "zh-TW": "目前顯示上次成功的資料，可重試更新。",
-  },
-  refreshAction: { en: "Refresh now", "zh-CN": "立即刷新", "zh-TW": "立即重新整理" },
   routingTitle: {
     en: "{count} recent failures",
     "zh-CN": "最近 {count} 次失败",

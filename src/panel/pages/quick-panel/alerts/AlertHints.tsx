@@ -1,10 +1,3 @@
-// Panel-side anomaly hints for the quick panel.
-//
-// One component renders every hint the issue asks for, in severity order, and
-// each hint carries exactly one entry that actually recovers it. The entries
-// are the panel's existing hand-offs: the main window, the quota page and the
-// manual refresh. The component is presentational so the ordering and the
-// one-entry-per-hint rule can be asserted without a DOM.
 import type { QuickPanelLocale } from "../strings";
 import { formatQuotaPercent } from "../quota/model";
 import type { QuickPanelStatus } from "../session";
@@ -21,15 +14,12 @@ import {
 export interface AlertHintsInput {
   locale: QuickPanelLocale;
   sessionStatus: QuickPanelStatus;
-  refreshError: boolean;
   routing: RoutingAlertInput;
   quota: QuotaAlertInput & { worstPercent: number | null };
   /** Open the main window at the dashboard */
   onOpenMain: () => void;
   /** Open the quick panel quota page */
   onOpenQuota: () => void;
-  /** Refresh the panel data by hand */
-  onRefresh: () => void;
 }
 
 interface HintView {
@@ -39,12 +29,10 @@ interface HintView {
   body: string;
   action: string;
   /** Which entry recovers this hint */
-  target: "main" | "quota" | "refresh";
+  target: "main" | "quota";
 }
 
-// Severity order for display: a lost session outranks everything, then the
-// quota the user was watching, then the traffic, then the panel's own refresh
-const HINT_ORDER: AlertKind[] = ["auth", "gateway", "quota", "routing", "refresh"];
+const HINT_ORDER: AlertKind[] = ["auth", "gateway", "quota", "routing"];
 
 const QUOTA_TITLE: Record<string, AlertStringKey> = {
   attention: "quotaAttentionTitle",
@@ -105,15 +93,6 @@ function buildHint(
         action: t("routingAction"),
         target: "main",
       };
-    case "refresh":
-      return {
-        kind,
-        tone: "warn",
-        title: t("refreshTitle"),
-        body: t("refreshBody"),
-        action: t("refreshAction"),
-        target: "refresh",
-      };
     default:
       return null;
   }
@@ -122,7 +101,7 @@ function buildHint(
 /**
  * Render the anomaly hints for the current panel observation.
  *
- * @param input Session status, refresh outcome, routing counters, quota level and the hand-offs
+ * @param input Session status, routing counters, quota level and the hand-offs
  * @return The hint list markup, or an empty render when nothing needs attention
  */
 export function AlertHints(input: AlertHintsInput) {
@@ -131,7 +110,7 @@ export function AlertHints(input: AlertHintsInput) {
     alertText(locale, key, vars);
   const levels: AlertInputs = {
     sessionStatus: input.sessionStatus,
-    refreshError: input.refreshError,
+    refreshError: false,
     routing: input.routing,
     quota: input.quota,
   };
@@ -169,7 +148,6 @@ export function AlertHints(input: AlertHintsInput) {
             data-alert-action={hint.kind}
             onClick={() => {
               if (hint.target === "quota") input.onOpenQuota();
-              else if (hint.target === "refresh") input.onRefresh();
               else input.onOpenMain();
             }}
           >

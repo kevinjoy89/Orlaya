@@ -267,12 +267,10 @@ function SessionPanel({ state, identity, refresh, visible: panelVisible, expire 
       <AlertHints
         locale={locale}
         sessionStatus={state.status}
-        refreshError={freshness.error}
         routing={routingAlerts ?? { consecutiveFailures: 0, successRate: 1, totalCount: 0 }}
         quota={quotaAlert}
         onOpenMain={() => openMain("dashboard")}
         onOpenQuota={openQuota}
-        onRefresh={handleRefresh}
       />
       {activeTab === "overview" ? (
         <OverviewPage

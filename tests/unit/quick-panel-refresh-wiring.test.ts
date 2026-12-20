@@ -27,11 +27,14 @@ describe("quick panel page refresh wiring", () => {
     expect(page).toContain('state.status === "locked"');
   });
 
-  it("keeps the footer stamp on an offline page and shares visible errors with the hints", () => {
+  it("keeps the footer stamp on an offline page and keeps refresh failures out of the shared hints", () => {
     // A page whose details are not being fetched still shows the last success,
     // so an empty details list must not erase the stamp
     expect(page).toContain('state.status === "ready" ? details : [overview.state]');
-    expect(page.match(/refreshError=\{freshness\.error\}/g)).toHaveLength(2);
+    const hints = page.match(/<AlertHints[\s\S]*?\/>/)?.[0];
+    expect(hints).toBeDefined();
+    expect(hints).not.toContain("refreshError");
+    expect(hints).not.toContain("onRefresh");
   });
 
   it("keeps the routing page mounted while the panel is hidden", () => {

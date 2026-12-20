@@ -1,11 +1,3 @@
-// Panel-side anomaly hints for the quick panel.
-//
-// Every hint the issue asks for renders through one component so the wording,
-// the severity and the recovery entry stay in one place: the gateway being
-// down, the failure summary from the routing feed, a low or exhausted quota, an
-// expired authorization and a failed refresh. Each hint carries exactly one
-// entry that actually recovers it - opening the main window, opening the quota
-// page, re-authorizing, or refreshing by hand.
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,12 +9,10 @@ function render(overrides: Partial<AlertHintsInput> = {}) {
     <AlertHints
       locale="en"
       sessionStatus="ready"
-      refreshError={false}
       routing={{ consecutiveFailures: 0, successRate: 1, totalCount: 10 }}
       quota={{ worstLevel: "normal", watchedCount: 2, worstPercent: 80 }}
       onOpenMain={() => {}}
       onOpenQuota={() => {}}
-      onRefresh={() => {}}
       {...overrides}
     />,
   );
@@ -47,13 +37,6 @@ describe("panel anomaly hints", () => {
     expect(html).toContain('data-alert-kind="auth"');
     expect(html).toContain("Session expired");
     expect(html).toContain('data-alert-action="auth"');
-  });
-
-  it("shows the failed refresh hint with a manual refresh entry", () => {
-    const html = render({ refreshError: true });
-    expect(html).toContain('data-alert-kind="refresh"');
-    expect(html).toContain("Refresh failed");
-    expect(html).toContain('data-alert-action="refresh"');
   });
 
   it("summarizes consecutive routing failures with a routing entry", () => {
@@ -91,12 +74,11 @@ describe("panel anomaly hints", () => {
   it("orders the hints by severity and keeps one entry each", () => {
     const html = render({
       sessionStatus: "locked",
-      refreshError: true,
       routing: { consecutiveFailures: 6, successRate: 0.4, totalCount: 10 },
       quota: { worstLevel: "depleted", watchedCount: 1, worstPercent: 0 },
     });
     const order = [...html.matchAll(/data-alert-kind="(\w+)"/g)].map((m) => m[1]);
-    expect(order).toEqual(["auth", "routing", "refresh"]);
+    expect(order).toEqual(["auth", "routing"]);
     // One action per hint, and no hint without an action
     const actions = [...html.matchAll(/data-alert-action="(\w+)"/g)].map((m) => m[1]);
     expect(actions).toHaveLength(order.length);
@@ -108,12 +90,10 @@ describe("panel anomaly hints", () => {
       <AlertHints
         locale="zh-CN"
         sessionStatus="offline"
-        refreshError={false}
         routing={{ consecutiveFailures: 0, successRate: 1, totalCount: 0 }}
         quota={{ worstLevel: "normal", watchedCount: 0, worstPercent: null }}
         onOpenMain={() => {}}
         onOpenQuota={() => {}}
-        onRefresh={() => {}}
       />,
     );
     expect(zh).toContain("网关离线");

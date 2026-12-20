@@ -63,6 +63,7 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     expect(button("alpha")).toBeUndefined();
     await act(async () => button("beta").click());
     expect(model().value).toBe("beta");
+    expect(document.body.textContent).toContain("Endpoint verified");
     fetchMock.mockResolvedValueOnce(Response.json({ node: { id: "new" } }));
     await act(async () => button("Create").click());
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).defaultModel).toBe("beta");
@@ -83,6 +84,25 @@ describe.each(["openai", "anthropic"])("%s setup", variant => {
     await act(async () => button("Cancel").click());
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(created).not.toHaveBeenCalled();
+  });
+
+  it("invalidates completed and pending checks when changing the model", async () => {
+    show();
+    enter(key(), "synthetic");
+    enter(model(), "first");
+    fetchMock.mockResolvedValueOnce(Response.json({ valid: true, method: "chat" }));
+    await act(async () => button("Verify").click());
+    expect(document.body.textContent).toContain("Endpoint verified");
+    enter(model(), "second");
+    expect(document.body.textContent).not.toContain("Endpoint verified");
+
+    let finish!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    await act(async () => button("Verify").click());
+    enter(model(), "third");
+    await act(async () => finish(Response.json({ valid: true, method: "chat" })));
+    expect(document.body.textContent).not.toContain("Endpoint verified");
+    expect(button("Verify").disabled).toBe(false);
   });
 
   it("ignores a late listing and clears verification after edits", async () => {

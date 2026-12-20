@@ -64,8 +64,8 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
   const [models, setModels] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const matches = models.filter(id => id.toLowerCase().includes(search.trim().toLowerCase()));
-  const [validationResult, setValidationResult] = useState<"valid" | "empty" | "error" | "listingError" | null>(null);
-  const verified = validationResult === "valid" || validationResult === "empty";
+  const [validationResult, setValidationResult] = useState<"valid" | "listed" | "empty" | "error" | "listingError" | null>(null);
+  const verified = validationResult === "valid" || validationResult === "listed" || validationResult === "empty";
 
   const handleSubmit = async () => {
     if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
@@ -102,6 +102,19 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
   };
 
   const revision = useRef(0);
+
+  /**
+   * Discard model-dependent checks while retaining discovery results
+   * @param value Typed or selected model ID
+   */
+  const changeModel = (value: string) => {
+    setDefaultModel(value);
+    if (pending === "check") {
+      revision.current++;
+      setPending(null);
+    }
+    if (validationResult === "valid" || validationResult === "error") setValidationResult(null);
+  };
 
   /** Invalidate in-flight probes even if the user returns to the original input */
   const invalidateEndpoint = () => {
@@ -145,7 +158,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
         return;
       }
       if (includeModels) setModels(data.models);
-      setValidationResult(includeModels && !data.models.length ? "empty" : "valid");
+      setValidationResult(includeModels ? (data.models.length ? "listed" : "empty") : "valid");
     } catch {
       if (request !== revision.current) return;
       setValidationResult(includeModels ? "listingError" : "error");
@@ -275,7 +288,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
             <input
               aria-label={translate("Default model (optional)")}
               value={defaultModel}
-              onChange={(e) => setDefaultModel(e.target.value)}
+              onChange={(e) => changeModel(e.target.value)}
               placeholder={config.modelIdPlaceholder}
             />
             <button
@@ -305,7 +318,7 @@ function CompatibleForm({ config, onClose, onCreated }: any) {
                     className="block w-full truncate rounded px-2 py-1 text-left hover:bg-black/10"
                     aria-pressed={defaultModel === id}
                     title={id}
-                    onClick={() => setDefaultModel(id)}
+                    onClick={() => changeModel(id)}
                   >
                     {id}
                   </button>

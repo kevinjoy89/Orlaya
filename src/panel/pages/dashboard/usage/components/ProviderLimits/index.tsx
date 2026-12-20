@@ -815,6 +815,24 @@ export default function ProviderLimits() {
     [fetchQuota, checkingInId],
   );
 
+  const traeLoginMessage = "Sign in again in Trae, then return here to refresh your quota";
+  const traeNeedsLogin = (id: string) => quotaData[id]?.noteType === "auth" ||
+    errors[id] === traeLoginMessage;
+
+  useEffect(() => {
+    // A focus event can retry a read but must never replay a manual check-in
+    const retry = () => {
+      for (const id of ["local-agent-trae_cn", "local-agent-trae"]) {
+        if (!loading[id] && checkingInId !== id &&
+            (quotaData[id]?.noteType === "auth" || errors[id] === traeLoginMessage)) {
+          void fetchQuota(id, id, { force: true });
+        }
+      }
+    };
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [quotaData, errors, loading, checkingInId, fetchQuota]);
+
   const handleLocalAgentCheckin = useCallback(
     async (conn: QuotaConnection) => {
       if (!conn.localAgentId || !conn.canCheckin || checkingInId) return;
@@ -2188,11 +2206,11 @@ export default function ProviderLimits() {
             clientOffline={quota?.raw?.clientOffline === true}
             usageSummary={quota?.usageSummary}
             providerName={providerLabel(conn.provider)}
-            error={error}
+            error={error || (isTrae && traeNeedsLogin(conn.id) ? traeLoginMessage : undefined)}
             loading={isLoading}
             layout="row"
             preferBars={isLocalAgentRow || isBuiltinProvider || isU1s1 || isWorkBuddy || isMiniMax || isTrae || isZcode}
-            showCachedLabel={showZcodeCached}
+            showCachedLabel={showZcodeCached || (isTrae && quota?.isCachedSnapshot === true)}
             amountFirst={isU1s1 || isWorkBuddy || isMiniMax || isTrae || isZcode}
             timeKind={isU1s1 ? "token-expiry" : (isTrae || isMiniMax) ? "expiry" : isWorkBuddy ? "credit-cycle" : (isAntigravity || isCodex) ? "explicit-reset" : "reset"}
             onHideQuota={(quotaRow) => handleHideQuota(conn.provider, quotaRow)}
@@ -2332,7 +2350,7 @@ export default function ProviderLimits() {
         disconnectingAuthId === conn.id ||
         switchingModeId === conn.id;
 
-      const checkinButtonNode = conn.localAgentId !== "zcode" && conn.canCheckin ? (
+      const checkinButtonNode = conn.localAgentId !== "zcode" && conn.canCheckin && !(conn.localAgentId === "trae_cn" && traeNeedsLogin(conn.id)) ? (
         checkedIn ? (
           <span className={`inline-flex ${actionHeightClass} cursor-default items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-400`}>
             <span className="material-symbols-outlined text-[14px]">check_circle</span>

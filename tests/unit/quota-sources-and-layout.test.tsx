@@ -61,6 +61,22 @@ async function setTestLocale(locale: "en" | "zh-CN" | "zh-TW") {
 }
 
 describe("配额查询方案 C：三类来源、每页5条分页与行布局单元测试", () => {
+  it("clears stale Trae CN check-in state on authentication failure and accepts a fresh snapshot", () => {
+    const conn = { id: "local-agent-trae_cn" };
+    const previous = { quotas: [], raw: { checkin: { done: true }, checkinDate: "2026-12-19" } };
+    const rejected = mergeLocalAgentQuotaSnapshot(previous, {
+      quotas: [], message: "auth", noteType: "auth", raw: { checkin: { done: false } },
+    }, "2026-12-19");
+    expect(getQuotaAccountStatus(conn, rejected, null).tone).toBe("err");
+    expect(rejected.raw?.checkin?.done).toBe(false);
+    const restored = mergeLocalAgentQuotaSnapshot(rejected, {
+      quotas: [{ name: "Credits", total: 100, used: 25 }], raw: { checkin: { done: false } },
+    }, "2026-12-19");
+    expect(restored.quotas).toHaveLength(1);
+    expect(restored.noteType).toBeUndefined();
+    expect(restored.raw?.checkin?.done).toBe(false);
+  });
+
   afterEach(async () => {
     LOCAL_AGENT_PROVIDERS.clear();
     await setTestLocale("en");

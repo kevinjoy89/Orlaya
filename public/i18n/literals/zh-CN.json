@@ -1,4 +1,5 @@
 {
+  "Sign in again in Trae, then return here to refresh your quota": "请在对应的 Trae 客户端中重新登录，返回此页后会自动刷新配额",
   "Import sites": "导入站点",
   "Import browser-authorized sites": "导入浏览器授权站点",
   "Add sites here, then sync browser authorization from their quota cards.": "在这里添加站点，然后在配额卡片上同步浏览器授权。",

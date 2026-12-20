@@ -104,50 +104,115 @@ fn region_host(tool: &str, auth: &Value) -> Option<&'static str> {
     }
 }
 
-fn credentials(tool: &str) -> Option<(String, Option<String>, &'static str, u8)> {
-    let names: &[&str] = match tool {
-        "trae" => &["Trae", "TRAE SOLO"],
-        "trae_cn" => &["TRAE SOLO CN", "Trae CN"],
+const LOGIN_REQUIRED: &str = "Sign in again in Trae, then return here to refresh your quota";
+
+const TRANSPORT: &str =
+    "Trae request failed; open Trae and check the session or device registration";
+const STATUS: &str = "/trae/api/v2/ug/checkin_credits/status";
+const CLAIM: &str = "/trae/api/v2/ug/checkin_credits/claim";
+
+/// One installation and identity pinned for the duration of an operation
+struct Session {
+    tool: String,
+    path: PathBuf,
+    account: Option<String>,
+    expires: Option<i64>,
+    token: String,
+    device: Option<String>,
+    host: &'static str,
+    source: u8,
+}
+
+impl Session {
+    /// @return Whether the client token has expired
+    fn expired(&self) -> bool {
+        self.expires
+            .is_some_and(|t| t <= chrono::Utc::now().timestamp())
+    }
+
+    /// Re-read the selected file only, even when another edition is installed
+    /// @return True when the client replaced the token for this account
+    fn reload(&mut self) -> Result<bool, String> {
+        let next =
+            read_session(&self.tool, self.path.clone(), self.source).ok_or(LOGIN_REQUIRED)?;
+        if self.account != next.account || self.host != next.host || self.device != next.device {
+            return Err(LOGIN_REQUIRED.into());
+        }
+        if self.token == next.token {
+            return Ok(false);
+        }
+        if self.account.is_none() || next.expired() {
+            return Err(LOGIN_REQUIRED.into());
+        }
+        *self = next;
+        Ok(true)
+    }
+}
+
+/// @param tool Selected edition
+/// @return Local session from the configured application data directory
+fn credentials(tool: &str) -> Option<Session> {
+    credentials_in(tool, root()?)
+}
+
+/// @param tool Selected edition
+/// @param root Platform application data directory
+/// @return First signed-in installation in the existing precedence order
+fn credentials_in(tool: &str, root: PathBuf) -> Option<Session> {
+    let names = match tool {
+        "trae" => ["Trae", "TRAE SOLO"],
+        "trae_cn" => ["TRAE SOLO CN", "Trae CN"],
         _ => return None,
     };
-    let root = root()?;
-    for name in names {
+    names.into_iter().find_map(|name| {
         let path = root.join(name).join("User/globalStorage/storage.json");
-        let Some(storage) = std::fs::read(path)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        else {
-            continue;
-        };
-        let Some(auth) = storage
-            .get("iCubeAuthInfo://icube.cloudide")
-            .and_then(decode_auth)
-        else {
-            continue;
-        };
-        let Some(token) = auth
-            .get("token")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty() && !s.contains(['\r', '\n']))
-        else {
-            continue;
-        };
-        let device = storage.as_object().and_then(|o| {
-            o.keys().find_map(|key| {
-                key.strip_prefix("iCubeAuthInfo://icube-dc:")
-                    .filter(|v| {
-                        !v.is_empty()
-                            && v.bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                    })
-                    .map(str::to_owned)
-            })
-        });
-        let host = region_host(tool, &auth)?;
-        let source = if *name == "Trae CN" { 1 } else { 2 };
-        return Some((token.to_owned(), device, host, source));
-    }
-    None
+        read_session(tool, path, if name == "Trae CN" { 1 } else { 2 })
+    })
+}
+
+/// @param tool Selected edition
+/// @param path Fixed installation storage file
+/// @param source Client type for quota requests
+/// @return Session metadata required by the current operation
+fn read_session(tool: &str, path: PathBuf, source: u8) -> Option<Session> {
+    let storage: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    let auth = decode_auth(storage.get("iCubeAuthInfo://icube.cloudide")?)?;
+    let token = auth
+        .get("token")?
+        .as_str()
+        .filter(|s| !s.is_empty() && !s.contains(['\r', '\n']))?;
+    let expires = auth
+        .get("expiredAt")
+        .and_then(Value::as_str)
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|t| t.timestamp());
+    let account = auth
+        .get("userId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_owned);
+    let device = storage.as_object().and_then(|o| {
+        o.keys().find_map(|key| {
+            key.strip_prefix("iCubeAuthInfo://icube-dc:")
+                .filter(|v| {
+                    !v.is_empty()
+                        && v.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                })
+                .map(str::to_owned)
+        })
+    });
+    let host = region_host(tool, &auth)?;
+    Some(Session {
+        tool: tool.to_owned(),
+        path,
+        account,
+        expires,
+        token: token.to_owned(),
+        device,
+        host,
+        source,
+    })
 }
 
 fn request(
@@ -169,12 +234,20 @@ fn request(
     if let Some(id) = device {
         req = req.set("X-Device-Id", id);
     }
-    let response = req.send_json(body).map_err(|_| {
-        "Trae request failed; open Trae and check the session or device registration".to_string()
-    })?;
+    let response = req.send_json(body).map_err(|_| TRANSPORT.to_string())?;
     let data: Value = response
         .into_json()
         .map_err(|_| "Invalid Trae response".to_string())?;
+    validate_response(data)
+}
+
+/// Interprets the business status without forwarding upstream messages
+/// @param data Parsed Trae response
+/// @return Valid payload or a sanitized error
+fn validate_response(data: Value) -> Result<Value, String> {
+    if data["code"] == 1001 {
+        return Err(LOGIN_REQUIRED.into());
+    }
     if data
         .get("code")
         .and_then(Value::as_i64)
@@ -439,53 +512,81 @@ fn status(body: &Value) -> Option<CheckinStatus> {
     }
 }
 
+/// Marks the failed session so cached quota and check-in state cannot mask it
+/// @return Authentication metadata without any account details
+fn login_required() -> Vec<Value> {
+    vec![json!({"kind":"meta", "note_type":"auth"})]
+}
+
+/// @param tool Local agent identifier
+/// @return Quota rows or a classified failure
 pub(super) fn fetch(tool: &str) -> Vec<Value> {
-    let Some((token, device, host, source)) = credentials(tool) else {
-        return vec![];
+    let Some(session) = credentials(tool) else {
+        return if super::local_agent_present(tool) {
+            login_required()
+        } else {
+            vec![]
+        };
     };
+    if session.expired() {
+        return login_required();
+    }
+    fetch_with(tool, session.source, |path, body| {
+        request(
+            session.host,
+            &session.token,
+            session.device.as_deref(),
+            path,
+            body,
+        )
+    })
+}
+
+/// Reads quota and check-in status through the same local session
+/// @param tool Trae edition
+/// @param source Client type
+/// @param send Authenticated read operation
+/// @return Samples for the quota card
+fn fetch_with(
+    tool: &str,
+    source: u8,
+    mut send: impl FnMut(&str, Value) -> Result<Value, String>,
+) -> Vec<Value> {
     let path = if tool == "trae" {
         "/trae/api/v1/pay/ide_user_ent_usage"
     } else {
         "/trae/api/v2/pay/ide_user_ent_usage"
     };
-    let primary = if tool == "trae_cn" {
-        request(
-            host,
-            &token,
-            device.as_deref(),
-            "/trae/api/v2/pay/user_current_entitlement_list",
-            json!({}),
-        )
-        .ok()
-        .map(|v| merged_samples(&v))
-        .filter(|v| !v.is_empty())
-    } else {
-        None
-    };
-    let mut result = primary.unwrap_or_else(|| {
-        request(
-            host,
-            &token,
-            device.as_deref(),
-            path,
-            json!({"require_usage": true, "req_source": source}),
-        )
-        .map(|body| merged_samples(&body))
-        .unwrap_or_default()
-    });
-    if tool == "trae_cn"
-        && request(
-            host,
-            &token,
-            device.as_deref(),
+    let mut result = Vec::new();
+    let mut unavailable = false;
+    if tool == "trae_cn" {
+        match send("/trae/api/v2/pay/user_current_entitlement_list", json!({})) {
+            Ok(body) => result = merged_samples(&body),
+            Err(e) if e == LOGIN_REQUIRED => return login_required(),
+            Err(_) => {}
+        }
+    }
+    if result.is_empty() {
+        match send(path, json!({"require_usage": true, "req_source": source})) {
+            Ok(body) => result = merged_samples(&body),
+            Err(e) if e == LOGIN_REQUIRED => return login_required(),
+            Err(_) => unavailable = true,
+        }
+    }
+    if tool == "trae_cn" {
+        match send(
             "/trae/api/v2/ug/checkin_credits/status",
             json!({"req_source": source}),
-        )
-        .ok()
-        .and_then(|v| status(&v))
-            == Some(CheckinStatus::Checked)
-    {
-        result.push(json!({"id":"checkin", "label":"Checked in"}));
+        ) {
+            Ok(body) if status(&body) == Some(CheckinStatus::Checked) => {
+                result.push(json!({"id":"checkin", "label":"Checked in"}));
+            }
+            Err(e) if e == LOGIN_REQUIRED && result.is_empty() => return login_required(),
+            _ => {}
+        }
+    }
+    if unavailable {
+        result.push(json!({"kind":"meta","note_type":"unavailable","preserve_cache":true}));
     }
     result
 }
@@ -494,17 +595,37 @@ pub(super) fn checkin(tool: &str) -> Result<(bool, String), String> {
     if tool != "trae_cn" {
         return Err("Check-in is only available for Trae CN".into());
     }
-    let (token, device, host, source) = credentials(tool).ok_or("Trae CN session not found")?;
-    let get_status = || {
+    let mut session = credentials(tool).ok_or(LOGIN_REQUIRED)?;
+    if session.expired() {
+        return Err(LOGIN_REQUIRED.into());
+    }
+    checkin_with(session.source, session.device.is_some(), |path, body| {
+        // Never act on a status read before the client changed its login
+        if path == CLAIM && (session.reload()? || session.expired()) {
+            return Err(LOGIN_REQUIRED.into());
+        }
         request(
-            host,
-            &token,
-            device.as_deref(),
-            "/trae/api/v2/ug/checkin_credits/status",
-            json!({"req_source": source}),
+            session.host,
+            &session.token,
+            session.device.as_deref(),
+            path,
+            body,
         )
-    };
-    match status(&get_status()?) {
+    })
+}
+
+/// Confirms a single manual claim using the session that supplied its status
+/// @param source Client type
+/// @param has_device Whether the current installation has a device ID
+/// @param send Authenticated operation for this session
+/// @return Verified check-in outcome
+fn checkin_with(
+    source: u8,
+    has_device: bool,
+    mut send: impl FnMut(&str, Value) -> Result<Value, String>,
+) -> Result<(bool, String), String> {
+    let status_path = STATUS;
+    match status(&send(status_path, json!({"req_source": source}))?) {
         Some(CheckinStatus::Checked) => return Ok((true, "Already checked in today".into())),
         Some(CheckinStatus::DeviceUsed) => {
             return Err("This device has already checked in today".into())
@@ -515,17 +636,15 @@ pub(super) fn checkin(tool: &str) -> Result<(bool, String), String> {
         Some(CheckinStatus::Available) => {}
         None => return Err("Trae check-in status is unavailable".into()),
     }
-    let device = device
-        .as_deref()
-        .ok_or("Trae device ID unavailable; open Trae to check in")?;
-    request(
-        host,
-        &token,
-        Some(device),
-        "/trae/api/v2/ug/checkin_credits/claim",
-        json!({"req_source": source}),
-    )?;
-    if status(&get_status()?) == Some(CheckinStatus::Checked) {
+    if !has_device {
+        return Err("Trae device ID unavailable; open Trae to check in".into());
+    }
+    if let Err(error) = send(CLAIM, json!({"req_source":source})) {
+        if error != TRANSPORT && error != "Invalid Trae response" {
+            return Err(error);
+        }
+    }
+    if status(&send(status_path, json!({"req_source": source}))?) == Some(CheckinStatus::Checked) {
         Ok((true, "Checked in successfully".into()))
     } else {
         Err("Trae did not confirm check-in".into())
@@ -535,6 +654,134 @@ pub(super) fn checkin(tool: &str) -> Result<(bool, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn accepts_only_a_fresh_session_from_the_same_account_and_installation() {
+        for (tool, name) in [
+            ("trae_cn", "Trae CN"),
+            ("trae_cn", "TRAE SOLO CN"),
+            ("trae", "Trae"),
+            ("trae", "TRAE SOLO"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir
+                .path()
+                .join(name)
+                .join("User/globalStorage/storage.json");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let save = |uid: &str, token: &str, expiry: &str| {
+                std::fs::write(
+                    &path,
+                    json!({"iCubeAuthInfo://icube.cloudide":{
+                        "userId":uid,"token":token,"expiredAt":expiry
+                    }})
+                    .to_string(),
+                )
+                .unwrap();
+            };
+            save("a", "old", "2020-01-01T00:00:00Z");
+            let mut session = credentials_in(tool, dir.path().to_owned()).unwrap();
+            assert!(session.expired());
+            save("b", "new", "2999-01-01T00:00:00Z");
+            assert!(session.reload().is_err());
+            save("a", "new", "2999-01-01T00:00:00Z");
+            assert!(session.reload().unwrap());
+            assert!(!session.expired());
+            assert!(!session.reload().unwrap());
+        }
+    }
+
+    #[test]
+    fn changed_device_cannot_claim_against_an_old_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Trae CN/User/globalStorage/storage.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let save = |id: &str| {
+            let mut storage =
+                json!({"iCubeAuthInfo://icube.cloudide":{"token":"fixture","userId":"one"}});
+            storage[format!("iCubeAuthInfo://icube-dc:{id}")] = json!({});
+            std::fs::write(&file, storage.to_string()).unwrap();
+        };
+        save("first");
+        let mut pinned = credentials_in("trae_cn", dir.path().to_owned()).unwrap();
+        save("second");
+        assert!(pinned.reload().is_err());
+    }
+
+    #[test]
+    fn ambiguous_claim_is_verified_without_a_second_claim() {
+        let mut claims = 0;
+        let outcome = checkin_with(1, true, |path, _| {
+            if path.ends_with("/claim") {
+                claims += 1;
+                return Err(TRANSPORT.into());
+            }
+            Ok(json!({"checked_in":claims == 1,"enable":true}))
+        });
+        assert!(outcome.unwrap().0);
+        assert_eq!(claims, 1);
+    }
+
+    #[test]
+    fn rereads_client_login_and_recovers_quota_without_claiming() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = || credentials_in("trae_cn", dir.path().to_owned());
+        assert!(read().is_none());
+        let file = dir.path().join("Trae CN/User/globalStorage/storage.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let sign_in = |expiry: &str| {
+            let storage =
+                json!({"iCubeAuthInfo://icube.cloudide": {"token":"fixture", "expiredAt":expiry}});
+            std::fs::write(&file, storage.to_string()).unwrap();
+        };
+        sign_in("2020-01-01T00:00:00.000Z");
+        assert!(read().unwrap().expired());
+        sign_in("2999-01-01T00:00:00.000Z");
+        let Some(Session { source, .. }) = read() else {
+            panic!("Expected renewed login")
+        };
+        let rows = fetch_with("trae_cn", source, |path, body| match path {
+            "/trae/api/v2/pay/user_current_entitlement_list" => {
+                Ok(json!({"usage_summary":{"total_amount":100,"consumed_amount":25}}))
+            }
+            "/trae/api/v2/ug/checkin_credits/status" => {
+                assert_eq!(body["req_source"], 1);
+                Ok(json!({"checked_in":false,"enable":true}))
+            }
+            _ => panic!("Unexpected Trae operation"),
+        });
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["actual_remaining"], 75.0);
+    }
+
+    #[test]
+    fn rejected_login_is_not_empty_quota() {
+        let rows = fetch_with("trae_cn", 1, |_, _| validate_response(json!({"code":1001})));
+        let payload = crate::local_agent_quota::quota_payload_for(Some("trae_cn"), &rows);
+        assert_eq!(payload["noteType"], "auth");
+        assert_eq!(payload["raw"]["checkin"]["done"], false);
+    }
+
+    #[test]
+    fn checkin_requires_a_live_session_and_never_replays_a_claim() {
+        let mut calls = vec![];
+        let rejected = checkin_with(1, true, |path, _| {
+            calls.push(path.to_owned());
+            validate_response(json!({"code":1001}))
+        });
+        assert_eq!(rejected.unwrap_err(), LOGIN_REQUIRED);
+        assert_eq!(calls, ["/trae/api/v2/ug/checkin_credits/status"]);
+        let mut claims = 0;
+        let done = checkin_with(1, true, |path, _| {
+            if path.ends_with("/claim") {
+                claims += 1;
+                return Ok(json!({"code":0}));
+            }
+            Ok(json!({"checked_in":claims > 0, "enable":true}))
+        });
+        assert!(done.unwrap().0);
+        assert_eq!(claims, 1);
+    }
+
     #[test]
     fn parses_summary_and_rejects_invalid_quota() {
         let rows =
@@ -630,4 +877,39 @@ mod tests {
         assert!(rows[1].get("pack_count").is_none());
         assert_eq!(rows[1]["resets_at_ms"], 1798732799000_i64);
     }
+}
+
+#[test]
+#[ignore = "Requires a signed-in Trae CN client and live network access"]
+fn live_trae_cn_read_only() {
+    let rows = fetch("trae_cn");
+
+    let Some(Session {
+        token,
+        device,
+        host,
+        source,
+        ..
+    }) = credentials("trae_cn")
+    else {
+        assert_eq!(
+            crate::local_agent_quota::quota_payload_for(Some("trae_cn"), &rows)["noteType"],
+            "auth"
+        );
+        panic!("Trae CN login required");
+    };
+    let state = request(
+        host,
+        &token,
+        device.as_deref(),
+        "/trae/api/v2/ug/checkin_credits/status",
+        json!({"req_source":source}),
+    )
+    .map(|b| status(&b));
+    let count = rows
+        .iter()
+        .filter(|r| r.get("actual_remaining").is_some())
+        .count();
+    eprintln!("quota rows={count}, status={state:?}");
+    assert!(count > 0 && matches!(state, Ok(Some(_))));
 }

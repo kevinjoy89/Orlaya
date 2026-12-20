@@ -1,4 +1,4 @@
-import { AI_PROVIDERS } from "@/shared/constants/providers";
+import { AI_PROVIDERS, WEB_COOKIE_PROVIDERS } from "@/shared/constants/providers";
 
 export function usesAwsCredentialForm(provider) {
   return AI_PROVIDERS[provider]?.credentialForm === "aws";
@@ -45,8 +45,27 @@ function sanitizeProviderSpecificData(providerSpecificData) {
   return safe;
 }
 
+/**
+ * Select only stored API keys, including explicitly tagged Xiaomi and Kiro imports
+ * @param connection Stored provider connection
+ * @returns A copyable key or null for session credentials and missing keys
+ */
+export function getCopyableProviderKey(connection): string | null {
+  if (!connection || WEB_COOKIE_PROVIDERS[connection.provider]) return null;
+  const importedKey = (connection.provider === "xiaomi-mimo" || connection.provider === "kiro")
+    && connection.authType === "api_key"
+    && connection.providerSpecificData?.authMethod === "api_key";
+  const key = importedKey ? connection.accessToken : connection.authType === "apikey" ? connection.apiKey : null;
+  return typeof key === "string" && key.trim() ? key : null;
+}
+
 export function toProviderConnectionResponse(connection) {
   const { apiKey, accessToken, refreshToken, idToken, ...safe } = connection;
+
+  const key = getCopyableProviderKey(connection)?.trim();
+  if (key) {
+    safe.apiKeyMasked = "••••" + (key.length > 8 ? key.slice(-4) : "");
+  }
 
   if (!connection.providerSpecificData) {
     return safe;

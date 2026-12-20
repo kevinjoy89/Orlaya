@@ -311,6 +311,17 @@ function redirect(location) {
 // turn the app into an unauthenticated forwarder.
 export { isAuthenticated };
 
+/**
+ * Credentials require a dashboard session or the local passwordless shell
+ * @param request Incoming credential request
+ * @returns Whether this caller can read a dashboard secret
+ */
+export async function canReadDashboardSecret(request: Request) {
+  if (isForgedBrowserWrite(request)) return false;
+  if (await hasValidToken(request)) return true;
+  return hasShellIdentity(request) && isLocalRequest(request) && (await loadSettings())?.requireLogin === false;
+}
+
 export const __test__ = {
   isLocalRequest,
   isPublicLlmApi,

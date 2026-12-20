@@ -7,12 +7,12 @@ import {
   Modal,
   AddCustomEmbeddingModal,
 } from "@/shared/components";
-import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
+import ProviderIcon from "@/shared/components/ProviderIcon";
 import {
   FREE_PROVIDERS,
   FREE_TIER_PROVIDERS,
-  OPENAI_COMPATIBLE_PREFIX,
-  ANTHROPIC_COMPATIBLE_PREFIX,
+  OAUTH_PROVIDERS,
+  WEB_COOKIE_PROVIDERS,
   MEDIA_PROVIDER_KINDS,
   getProvidersByKind,
 } from "@/shared/constants/providers";
@@ -52,10 +52,27 @@ const SERVICE_KIND_TABS = SERVICE_KIND_ORDER.map((id) => {
   };
 });
 
-// 非语言模型视图不区分认证方式，切换启用状态时需要覆盖全部类型
-const ALL_AUTH_TYPES = ["oauth", "apikey", "api_key", "free", "cookie"];
+// Count every supported credential type on the same card
+const ALL_AUTH_TYPES = ["oauth", "apikey", "api_key", "access_token", "free", "cookie"];
 
-const APIKEY_INITIAL_VISIBLE = 20;
+const BATCH_TESTS = [
+  ["oauth", "Test all OAuth connections"],
+  ["free", "Test all Free connections"],
+  ["apikey", "Test all API Key connections"],
+];
+
+/**
+ * Describe the sign-in method or free plan without grouping the catalog
+ * @param id Built-in provider identifier
+ * @return Localized catalog hint
+ */
+function catalogHint(id: string) {
+  if (id in WEB_COOKIE_PROVIDERS) return translate("Cookie");
+  if (id in FREE_PROVIDERS) return translate("Free");
+  if (id in FREE_TIER_PROVIDERS) return translate("Free Tier");
+  if (id in OAUTH_PROVIDERS) return "OAuth";
+  return translate("API Key");
+}
 
 export default function ProvidersPage() {
   return <ProvidersPageContent />;
@@ -70,15 +87,14 @@ function ProvidersPageContent() {
   const [connections, setConnections] = useState([]);
   const [providerNodes, setProviderNodes] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showAllApikey, setShowAllApikey] = useState(false);
-  const [showAddCompatibleModal, setShowAddCompatibleModal] = useState(false);
-  const [showAddAnthropicCompatibleModal, setShowAddAnthropicCompatibleModal] =
-    useState(false);
+  const [adding, setAdding] = useState<"catalog" | "openai" | "anthropic" | "embedding" | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [testingMode, setTestingMode] = useState(null);
   const [testResults, setTestResults] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const notify = useNotificationStore() as unknown as NotificationToastApi;
   const searchQuery = useHeaderSearchStore((s) => (s as any).query);
+  const setSearchQuery = useHeaderSearchStore((s) => (s as any).setQuery);
   const registerSearch = useHeaderSearchStore((s) => (s as any).register);
   const unregisterSearch = useHeaderSearchStore((s) => (s as any).unregister);
 
@@ -104,20 +120,6 @@ function ProvidersPageContent() {
     return name.toLowerCase().includes(searchQuery.trim().toLowerCase());
   };
 
-  const sortByPriority = (entries, authType) =>
-    [...entries].sort(([ka, a], [kb, b]) => {
-      const pa = a.priority ?? 999;
-      const pb = b.priority ?? 999;
-      if (pa !== pb) return pa - pb;
-      const sa = getProviderStats(ka, authType);
-      const sb = getProviderStats(kb, authType);
-      const ca = sa.connected > 0 ? 1 : 0;
-      const cb = sb.connected > 0 ? 1 : 0;
-      if (ca !== cb) return cb - ca;
-      return (a.name || "").localeCompare(b.name || "");
-    });
-
-
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -138,12 +140,6 @@ function ProvidersPageContent() {
     };
     fetchData();
   }, []);
-
-  const getProviderStats = (providerId, authType) =>
-    computeProviderStats(connections, providerId, authType);
-
-  const matchStatus = (stats, isNoAuth) =>
-    matchesStatusFilter(statusFilter, stats, isNoAuth);
 
   // Toggle all connections for a provider on/off. authType may be a single
   // string or an array (kiro counts oauth + api_key/apikey together).
@@ -208,109 +204,51 @@ function ProvidersPageContent() {
     }
   };
 
-  const compatibleProviders = providerNodes
-    .filter((node) => node.type === "openai-compatible")
-    .map((node) => ({
-      id: node.id,
-      name: node.name || "OpenAI Compatible",
-      color: "#10A37F",
-      textIcon: "OC",
-      apiType: node.apiType,
-    }))
-    .filter(
-      (p) => matchSearch(p.name) && matchStatus(getProviderStats(p.id, "apikey"), false),
-    );
+  /**
+   * Reveal a new endpoint even when previous filters would hide it
+   * @param node Saved endpoint returned by the gateway
+   */
+  const handleCreated = async (node) => {
+    setProviderNodes((prev) => [...prev, node]);
+    setStatusFilter("all");
+    setSearchQuery("");
+    setAdding(null);
 
-  const anthropicCompatibleProviders = providerNodes
-    .filter((node) => node.type === "anthropic-compatible")
-    .map((node) => ({
-      id: node.id,
-      name: node.name || "Anthropic Compatible",
-      color: "#D97757",
-      textIcon: "AC",
-    }))
-    .filter(
-      (p) => matchSearch(p.name) && matchStatus(getProviderStats(p.id, "apikey"), false),
-    );
-
-  // Dual-auth providers (oauth + apikey) store API keys as authType "apikey"
-  // (and sometimes "api_key"). Card stats must count both so totals match detail.
-  // kiro has no authModes in registry but accepts both (headless uses "api_key").
-  const dualAuthTypes = (info, key) => {
-    if (key === "kiro") return ["oauth", "apikey", "api_key"];
-    const modes = info?.authModes;
-    // Free-tier and API-key providers default to supporting apikey even when the
-    // registry entry omits authModes (e.g. cloudflare-ai, byteplus, ollama,
-    // vertex) — otherwise their apikey connections are invisible on the grid card.
-    if (!Array.isArray(modes)) {
-      return key in FREE_TIER_PROVIDERS || key in APIKEY_PROVIDERS
-        ? ["oauth", "apikey", "api_key"]
-        : "oauth";
+    // Merge only this endpoint to preserve pending toggles on existing cards
+    try {
+      const response = await fetch("/api/providers");
+      if (!response.ok) throw new Error("Failed to fetch connections");
+      const { connections: saved } = await response.json();
+      const created = saved.filter((connection) => connection.provider === node.id);
+      if (created.length) setConnections((prev) => [...prev, ...created]);
+    } catch {
+      notify.error(translate("Failed to fetch connections"));
     }
-    if (!modes.includes("apikey")) return "oauth";
-    return ["oauth", "apikey", "api_key"];
   };
 
-  const oauthEntries = sortByPriority(
-    Object.entries(OAUTH_PROVIDERS).filter(
-      ([key, info]) =>
-        !info.hidden &&
-        matchSearch(info.name) &&
-        matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
-    ),
-    "oauth",
+  const catalog = useMemo(() => {
+    const kinds = activeKind === "web" ? ["webSearch", "webFetch"] : [activeKind];
+    const entries = kinds.flatMap((kind) => getProvidersByKind(kind, { includeHidden: true }));
+    return Array.from(new Map(entries.map((entry) => [entry.id, entry])).values())
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [activeKind]);
+
+  const configured = new Set(connections.map((c) => c.provider));
+  const custom = providerNodes.filter((node) =>
+    activeKind === "embedding" ? node.type === "custom-embedding"
+      : activeKind === "llm" && ["openai-compatible", "anthropic-compatible"].includes(node.type),
   );
-  const freeEntries = Object.entries(FREE_PROVIDERS)
-    .filter(
-      ([key, info]) =>
-        !info.hidden &&
-        matchSearch(info.name) &&
-        matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
-    )
-    .sort(([, a], [, b]) => (b.noAuth ? 1 : 0) - (a.noAuth ? 1 : 0));
-  // Free Tier cards may be oauth-only (e.g. kimchi) or dual-auth, so count via
-  // dualAuthTypes per provider instead of a fixed "apikey" — otherwise oauth
-  // connections are invisible here (mismatch with the detail page).
-  const freeTierEntries = Object.entries(FREE_TIER_PROVIDERS)
-    .filter(
-      ([key, info]) =>
-        !info.hidden &&
-        matchSearch(info.name) &&
-        (info.serviceKinds ?? ["llm"]).includes("llm") &&
-        matchStatus(getProviderStats(key, dualAuthTypes(info, key)), info.noAuth),
-    )
-    .sort(([ka, a], [kb, b]) => {
-      const pa = a.priority ?? 999;
-      const pb = b.priority ?? 999;
-      if (pa !== pb) return pa - pb;
-      const noAuthDiff = (b.noAuth ? 1 : 0) - (a.noAuth ? 1 : 0);
-      if (noAuthDiff !== 0) return noAuthDiff;
-      const ca = getProviderStats(ka, dualAuthTypes(a, ka)).connected > 0 ? 0 : 1;
-      const cb = getProviderStats(kb, dualAuthTypes(b, kb)).connected > 0 ? 0 : 1;
-      if (ca !== cb) return ca - cb;
-      return (a.name || "").localeCompare(b.name || "");
-    });
-  // API Key: connected providers first, then alphabetical by name
-  const apikeyEntries = Object.entries(APIKEY_PROVIDERS)
-    .filter(
-      ([key, info]) =>
-        !info.hidden &&
-        (info.serviceKinds ?? ["llm"]).includes("llm") &&
-        matchSearch(info.name) &&
-        matchStatus(getProviderStats(key, "apikey"), info.noAuth),
-    )
-    .sort(([ka, a], [kb, b]) => {
-      const ca = getProviderStats(ka, "apikey").total > 0 ? 0 : 1;
-      const cb = getProviderStats(kb, "apikey").total > 0 ? 0 : 1;
-      if (ca !== cb) return ca - cb;
-      return (a.name || "").localeCompare(b.name || "");
-    });
-  const isApikeySearching = !!searchQuery.trim() || statusFilter !== "all";
-  const visibleApikeyEntries =
-    isApikeySearching || showAllApikey
-      ? apikeyEntries
-      : apikeyEntries.slice(0, APIKEY_INITIAL_VISIBLE);
-  const hiddenApikeyCount = apikeyEntries.length - APIKEY_INITIAL_VISIBLE;
+  const visible = [...custom, ...catalog.filter((p) => configured.has(p.id))]
+    .filter((provider) => matchSearch(provider.name))
+    .map((provider) => ({
+      provider,
+      stats: computeProviderStats(connections, provider.id, ALL_AUTH_TYPES),
+    }))
+    .filter(({ provider, stats }) => matchesStatusFilter(statusFilter, stats, provider.noAuth));
+
+  const matches = catalog.filter((provider) =>
+    !provider.hidden && provider.name.toLowerCase().includes(catalogQuery.trim().toLowerCase()),
+  );
 
   if (loading) {
     return (
@@ -320,14 +258,6 @@ function ProvidersPageContent() {
       </div>
     );
   }
-
-  const hasAnyResult =
-    oauthEntries.length > 0 ||
-    freeEntries.length > 0 ||
-    freeTierEntries.length > 0 ||
-    apikeyEntries.length > 0 ||
-    compatibleProviders.length > 0 ||
-    anthropicCompatibleProviders.length > 0;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -367,293 +297,88 @@ function ProvidersPageContent() {
         </select>
       </div>
 
-      {activeKind !== "llm" ? (
-        <KindProvidersView
-          kind={activeKind}
-          statusFilter={statusFilter}
-          connections={connections}
-          providerNodes={providerNodes}
-          loading={loading}
-          onToggle={(providerId, active) =>
-            handleToggleProvider(providerId, ALL_AUTH_TYPES, active)
-          }
-        />
-      ) : (
-        <>
-      {!hasAnyResult && (
-        <div className="text-center py-8 border border-dashed border-border rounded-xl">
-          <span className="material-symbols-outlined text-[32px] text-text-muted mb-2">
-            search_off
-          </span>
-          <p className="text-text-muted text-sm">
-            No providers match your search or filters
-          </p>
-        </div>
-      )}
-
-      {/* Custom Providers (OpenAI/Anthropic Compatible) — dynamic */}
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[15px] font-semibold flex items-center gap-2 leading-tight">
-            Custom Providers (OpenAI/Anthropic Compatible){" "}
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 text-[11px] font-medium tabular-nums text-text-muted">
-              {compatibleProviders.length + anthropicCompatibleProviders.length}
-            </span>
-          </h2>
-          <div className="grid grid-cols-1 gap-2 sm:flex sm:w-auto">
-            <Button
-              size="sm"
-              icon="add"
-              onClick={() => setShowAddAnthropicCompatibleModal(true)}
-              className="w-full sm:w-auto"
-            >
-              Add Anthropic Compatible
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="add"
-              onClick={() => setShowAddCompatibleModal(true)}
-              className="w-full !bg-white !text-black hover:!bg-gray-100 sm:w-auto"
-            >
-              Add OpenAI Compatible
-            </Button>
-          </div>
-        </div>
-        {compatibleProviders.length === 0 &&
-        anthropicCompatibleProviders.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 py-2 border border-dashed border-border rounded-xl text-text-muted text-sm">
-            <span className="material-symbols-outlined text-[18px]">extension</span>
-            <span>No custom providers — use buttons above to add OpenAI/Anthropic compatible endpoints</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-            {[...compatibleProviders, ...anthropicCompatibleProviders].map(
-              (info) => (
-                <ProviderTile
-                  key={info.id}
-                  providerId={info.id}
-                  provider={info}
-                  kind={activeKind}
-                  stats={getProviderStats(info.id, "apikey")}
-                  onToggle={(active) =>
-                    handleToggleProvider(info.id, "apikey", active)
-                  }
-                />
-              ),
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* OAuth Providers */}
-      {oauthEntries.length > 0 && (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[15px] font-semibold flex items-center gap-2 leading-tight">
-            OAuth Providers
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 text-[11px] font-medium tabular-nums text-text-muted">
-              {oauthEntries.length}
-            </span>
-          </h2>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+      <div className="flex flex-wrap items-center gap-2">
+        {activeKind === "llm" && connections.length > 0 && (
+          <>
             <ModelAvailabilityBadge />
-            <button
-              onClick={() => handleBatchTest("oauth")}
-              disabled={!!testingMode}
-              className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:w-auto sm:py-1.5 ${
-                testingMode === "oauth"
-                  ? "bg-primary/20 border-primary/40 text-primary animate-pulse"
-                  : "bg-bg border-border text-text-muted hover:text-text-main hover:border-primary/40"
-              }`}
-              title="Test all OAuth connections"
-              aria-label="Test all OAuth connections"
-            >
-              <span
-                className={`material-symbols-outlined text-[14px]${testingMode === "oauth" ? " animate-spin" : ""}`}
-              >
-                play_arrow
-              </span>
-              {testingMode === "oauth" ? "Testing..." : "Test All"}
-            </button>
+            {BATCH_TESTS.map(([mode, label]) => (
+              <Button key={mode} size="sm" variant="ghost" icon="play_arrow"
+                disabled={!!testingMode} onClick={() => handleBatchTest(mode)}>
+                {translate(testingMode === mode ? "Testing..." : label)}
+              </Button>
+            ))}
+          </>
+        )}
+        <Button size="sm" icon="add" className="ml-auto" onClick={() => {
+          setCatalogQuery("");
+          setAdding("catalog");
+        }}>
+          {translate("Add Provider")}
+        </Button>
+      </div>
+      {visible.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border py-8 text-center text-sm text-text-muted">
+          {translate(searchQuery.trim() || statusFilter !== "all"
+            ? "No providers match your search or filters" : "No providers configured yet")}
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {visible.map(({ provider, stats }) => (
+            <ProviderTile key={provider.id} providerId={provider.id} provider={provider}
+              kind={activeKind} stats={stats} isCustom={provider.type === "custom-embedding"}
+              onToggle={(active) => handleToggleProvider(provider.id, ALL_AUTH_TYPES, active)}
+            />
+          ))}
+        </div>
+      )}
+
+      <Modal isOpen={adding === "catalog"} onClose={() => setAdding(null)}
+        title={translate("Add Provider")} icon="add" size="xl" className="pa-modal">
+        <div className="flex flex-col gap-3">
+          <input type="search" autoFocus value={catalogQuery}
+            aria-label={translate("Search providers...")} placeholder={translate("Search providers...")}
+            className="rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+            onChange={(event) => setCatalogQuery(event.target.value)} />
+          {activeKind === "llm" && (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" icon="add" onClick={() => setAdding("openai")}>
+                {translate("Add OpenAI Compatible")}
+              </Button>
+              <Button size="sm" variant="secondary" icon="add" onClick={() => setAdding("anthropic")}>
+                {translate("Add Anthropic Compatible")}
+              </Button>
+            </div>
+          )}
+          {activeKind === "embedding" && (
+            <Button size="sm" icon="add" onClick={() => setAdding("embedding")}>
+              {translate("Add Custom Embedding")}
+            </Button>
+          )}
+          {matches.length === 0 && (
+            <p className="py-4 text-center text-sm text-text-muted">{translate("No providers match your search")}</p>
+          )}
+          <div className="grid max-h-[48vh] gap-1 overflow-y-auto sm:grid-cols-2">
+            {matches.map((provider) => (
+              <Link key={provider.id} to={`/dashboard/providers/${provider.id}?kind=${activeKind}`}
+                className="flex min-w-0 items-center gap-2 rounded-lg p-2 hover:bg-bg-alt">
+                <ProviderIcon providerId={provider.id} size={22} alt="" />
+                <span className="truncate text-sm">{provider.name}</span>
+                <span className="ml-auto shrink-0 text-xs text-text-muted">
+                  {catalogHint(provider.id)}
+                </span>
+              </Link>
+            ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-          {oauthEntries.map(([key, info]) => {
-            const authTypes = dualAuthTypes(info, key);
-            return (
-              <ProviderTile
-                key={key}
-                providerId={key}
-                provider={info}
-                kind={activeKind}
-                stats={getProviderStats(key, authTypes)}
-                onToggle={(active) => handleToggleProvider(key, authTypes, active)}
-              />
-            );
-          })}
-        </div>
-      </div>
+      </Modal>
+      {(adding === "openai" || adding === "anthropic") && (
+        <AddCompatibleModal variant={adding} isOpen onClose={() => setAdding(null)}
+          onCreated={handleCreated} />
       )}
-
-      {/* Free Tier Providers */}
-      {(freeEntries.length > 0 || freeTierEntries.length > 0) && (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[15px] font-semibold flex items-center gap-2 leading-tight">
-            Free Tier Providers
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 text-[11px] font-medium tabular-nums text-text-muted">
-              {freeEntries.length + freeTierEntries.length}
-            </span>
-          </h2>
-          <button
-            onClick={() => handleBatchTest("free")}
-            disabled={!!testingMode}
-            className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:w-auto sm:py-1.5 ${
-              testingMode === "free"
-                ? "bg-primary/20 border-primary/40 text-primary animate-pulse"
-                : "bg-bg border-border text-text-muted hover:text-text-main hover:border-primary/40"
-            }`}
-            title="Test all Free connections"
-            aria-label="Test all Free provider connections"
-          >
-            <span
-              className={`material-symbols-outlined text-[14px]${testingMode === "free" ? " animate-spin" : ""}`}
-            >
-              play_arrow
-            </span>
-            {testingMode === "free" ? "Testing..." : "Test All"}
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-          {freeEntries.map(([key, info]) => {
-            // Dual-auth (e.g. kiro): count/toggle oauth + apikey/api_key so the
-            // card total matches the provider detail page.
-            const freeAuthTypes = dualAuthTypes(info, key);
-            return (
-              <ProviderTile
-                key={key}
-                providerId={key}
-                provider={info}
-                kind={activeKind}
-                stats={getProviderStats(key, freeAuthTypes)}
-                onToggle={(active) =>
-                  handleToggleProvider(key, freeAuthTypes, active)
-                }
-              />
-            );
-          })}
-          {freeTierEntries.map(([key, info]) => {
-            const freeAuthTypes = dualAuthTypes(info, key);
-            return (
-              <ProviderTile
-                key={key}
-                providerId={key}
-                provider={info}
-                kind={activeKind}
-                stats={getProviderStats(key, freeAuthTypes)}
-                onToggle={(active) => handleToggleProvider(key, freeAuthTypes, active)}
-              />
-            );
-          })}
-        </div>
-      </div>
+      {adding === "embedding" && (
+        <AddCustomEmbeddingModal isOpen onClose={() => setAdding(null)}
+          onCreated={handleCreated} />
       )}
-
-      {/* API Key Providers — fixed list */}
-      {apikeyEntries.length > 0 && (
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-[15px] font-semibold flex items-center gap-2 leading-tight">
-            API Key Providers{" "}
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-3 px-1.5 text-[11px] font-medium tabular-nums text-text-muted">
-              {apikeyEntries.length}
-            </span>
-          </h2>
-          <button
-            onClick={() => handleBatchTest("apikey")}
-            disabled={!!testingMode}
-            className={`flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors sm:w-auto sm:py-1.5 ${
-              testingMode === "apikey"
-                ? "bg-primary/20 border-primary/40 text-primary animate-pulse"
-                : "bg-bg border-border text-text-muted hover:text-text-main hover:border-primary/40"
-            }`}
-            title="Test all API Key connections"
-            aria-label="Test all API Key connections"
-          >
-            <span
-              className={`material-symbols-outlined text-[14px]${testingMode === "apikey" ? " animate-spin" : ""}`}
-            >
-              play_arrow
-            </span>
-            {testingMode === "apikey" ? "Testing..." : "Test All"}
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-          {visibleApikeyEntries.map(([key, info]) => (
-            <ProviderTile
-              key={key}
-              providerId={key}
-              provider={info}
-              kind={activeKind}
-              stats={getProviderStats(key, "apikey")}
-              onToggle={(active) => handleToggleProvider(key, "apikey", active)}
-            />
-          ))}
-        </div>
-        {!isApikeySearching && !showAllApikey && hiddenApikeyCount > 0 && (
-          <button
-            onClick={() => setShowAllApikey(true)}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:border-primary hover:bg-primary/5"
-          >
-            <span className="material-symbols-outlined text-[16px]">expand_more</span>
-            {`Show all ${apikeyEntries.length} providers`}
-          </button>
-        )}
-      </div>
-      )}
-        </>
-      )}
-
-      {/* Web Cookie Providers — use browser subscription cookie instead of API key */}
-      {/* <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            Web Cookie Providers{" "}
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Object.entries(WEB_COOKIE_PROVIDERS).map(([key, info]) => (
-            <ApiKeyProviderCard
-              key={key}
-              providerId={key}
-              provider={info}
-              stats={getProviderStats(key, "apikey")}
-              authType="apikey"
-              onToggle={(active) => handleToggleProvider(key, "apikey", active)}
-            />
-          ))}
-        </div>
-      </div> */}
-
-      <AddCompatibleModal
-        variant="openai"
-        isOpen={showAddCompatibleModal}
-        onClose={() => setShowAddCompatibleModal(false)}
-        onCreated={(node) => {
-          setProviderNodes((prev) => [...prev, node]);
-          setShowAddCompatibleModal(false);
-        }}
-      />
-      <AddCompatibleModal
-        variant="anthropic"
-        isOpen={showAddAnthropicCompatibleModal}
-        onClose={() => setShowAddAnthropicCompatibleModal(false)}
-        onCreated={(node) => {
-          setProviderNodes((prev) => [...prev, node]);
-          setShowAddAnthropicCompatibleModal(false);
-        }}
-      />
 
       {/* Test Results Modal */}
       <Modal
@@ -674,141 +399,6 @@ function ProvidersPageContent() {
     </div>
   );
 }
-
-/**
- * 按服务类型展示供应商列表，语言模型以外的类型共用这个视图
- *
- * @param {object} props 组件入参
- * @param {string} props.kind 服务类型 id
- * @param {string} props.statusFilter 连接状态筛选值
- * @param {Array} props.connections 全部连接记录
- * @param {Array} props.providerNodes 自定义供应商节点
- * @param {boolean} props.loading 是否加载中
- * @param {Function} props.onToggle 启用/禁用回调
- * @return {JSX.Element} 服务类型视图
- */
-function KindProvidersView({ kind, statusFilter, connections, providerNodes, loading, onToggle }: any) {
-  const [showAddCustomEmbedding, setShowAddCustomEmbedding] = useState(false);
-  const [createdNodes, setCreatedNodes] = useState([]);
-
-  const providers = useMemo(() => {
-    const kinds = kind === "web" ? ["webSearch", "webFetch"] : [kind];
-    const seen = new Set();
-    return kinds
-      .flatMap((item) => getProvidersByKind(item))
-      .filter((provider) => {
-        if (seen.has(provider.id)) return false;
-        seen.add(provider.id);
-        return true;
-      });
-  }, [kind]);
-
-  // 自定义嵌入节点不在注册表里，只有 embedding 类型需要合并进来
-  const customProviders = useMemo(() => {
-    if (kind !== "embedding") return [];
-    return [...providerNodes, ...createdNodes]
-      .filter((node) => node.type === "custom-embedding")
-      .map((node) => ({
-        id: node.id,
-        name: node.name || "Custom Embedding",
-        color: "#6366F1",
-        textIcon: "CE",
-      }));
-  }, [kind, providerNodes, createdNodes]);
-
-  const kindLabel = SERVICE_KIND_TABS.find((tab) => tab.id === kind)?.label || kind;
-
-  // 与语言模型视图共用同一个状态筛选：noAuth 供应商永远算 active
-  const matchesStatus = (provider) => {
-    const conns = connections.filter((c) => c.provider === provider.id);
-    const allDisabled = conns.length > 0 && conns.every((c) => c.isActive === false);
-    return matchesStatusFilter(
-      statusFilter ?? "all",
-      { total: conns.length, allDisabled },
-      !!provider.noAuth,
-    );
-  };
-
-  const visibleProviders = providers.filter(matchesStatus);
-  const visibleCustomProviders = customProviders.filter(matchesStatus);
-
-  if (loading) {
-    return (
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-        <CardSkeleton />
-        <CardSkeleton />
-        <CardSkeleton />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {kind === "embedding" && (
-        <div className="flex items-center justify-end">
-          <Button
-            size="sm"
-            icon="add"
-            onClick={() => setShowAddCustomEmbedding(true)}
-          >
-            Add Custom Embedding
-          </Button>
-        </div>
-      )}
-
-      {visibleProviders.length === 0 && visibleCustomProviders.length === 0 ? (
-        <div className="text-center py-8 border border-dashed border-border rounded-xl text-text-muted text-sm">
-          No providers support <strong>{kindLabel}</strong> yet.
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
-          {visibleProviders.map((provider) => (
-            <ProviderTile
-              key={provider.id}
-              providerId={provider.id}
-              provider={provider}
-              kind={kind}
-              isNoAuth={!!provider.noAuth}
-              stats={computeProviderStats(connections, provider.id, ALL_AUTH_TYPES)}
-              onToggle={(active) => onToggle(provider.id, active)}
-            />
-          ))}
-          {visibleCustomProviders.map((provider) => (
-            <ProviderTile
-              key={provider.id}
-              providerId={provider.id}
-              provider={provider}
-              kind={kind}
-              isCustom
-              stats={computeProviderStats(connections, provider.id, ALL_AUTH_TYPES)}
-              onToggle={(active) => onToggle(provider.id, active)}
-            />
-          ))}
-        </div>
-      )}
-
-      {kind === "embedding" && (
-        <AddCustomEmbeddingModal
-          isOpen={showAddCustomEmbedding}
-          onClose={() => setShowAddCustomEmbedding(false)}
-          onCreated={(node) => {
-            setCreatedNodes((prev) => [...prev, node]);
-            setShowAddCustomEmbedding(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-KindProvidersView.propTypes = {
-  kind: PropTypes.string.isRequired,
-  statusFilter: PropTypes.string,
-  connections: PropTypes.array.isRequired,
-  providerNodes: PropTypes.array.isRequired,
-  loading: PropTypes.bool,
-  onToggle: PropTypes.func,
-};
 
 function ProviderTestResultsView({ results }: any) {
   if (results.error && !results.results) {

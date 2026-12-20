@@ -6,6 +6,7 @@ import { Toggle, Tooltip } from "@/shared/components";
 import { cn } from "@/shared/utils/cn";
 import { translate } from "@/i18n/runtime";
 import CooldownTimer from "./CooldownTimer";
+import CopyProviderKey from "./CopyProviderKey";
 
 function formatRelativeTime(value) {
   const timestamp = new Date(value).getTime();
@@ -255,6 +256,9 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
         </div>
 
         <div className="pa-conn-meta">
+          {connection.apiKeyMasked && (
+            <CopyProviderKey id={connection.id} mask={connection.apiKeyMasked} />
+          )}
           {secondaryDisplayName && <span className="pa-conn-sub">{secondaryDisplayName}</span>}
           {lastUsedLabel && (
             <span title={connection.lastUsedAt || connection.updatedAt}>

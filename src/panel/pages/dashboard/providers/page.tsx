@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo } from "react";
-import PropTypes from "prop-types";
 import { useLocation, useNavigate, useSearchParams as useRouterSearchParams } from "react-router";
 import {
   CardSkeleton,
@@ -20,7 +19,6 @@ import {
 import { Link } from "react-router";
 import { useNotificationStore, type NotificationToastApi } from "@/store/notificationStore";
 import { useHeaderSearchStore } from "@/store/headerSearchStore";
-import ModelAvailabilityBadge from "./components/ModelAvailabilityBadge";
 import AddCompatibleModal from "./components/AddCompatibleModal";
 import ProviderTile from "./components/ProviderTile";
 import { translate } from "@/i18n/runtime";
@@ -56,12 +54,6 @@ const SERVICE_KIND_TABS = SERVICE_KIND_ORDER.map((id) => {
 // Count every supported credential type on the same card
 const ALL_AUTH_TYPES = ["oauth", "apikey", "api_key", "access_token", "free", "cookie"];
 
-const BATCH_TESTS = [
-  ["oauth", "Test all OAuth connections"],
-  ["free", "Test all Free connections"],
-  ["apikey", "Test all API Key connections"],
-];
-
 /**
  * Describe the sign-in method or free plan without grouping the catalog
  * @param id Built-in provider identifier
@@ -92,8 +84,6 @@ function ProvidersPageContent() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState<"catalog" | "openai" | "anthropic" | "embedding" | null>(null);
   const [catalogQuery, setCatalogQuery] = useState("");
-  const [testingMode, setTestingMode] = useState(null);
-  const [testResults, setTestResults] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const notify = useNotificationStore() as unknown as NotificationToastApi;
   const searchQuery = useHeaderSearchStore((s) => (s as any).query);
@@ -180,31 +170,6 @@ function ProvidersPageContent() {
       ),
     );
     notify.error(`Failed to update ${failedIds.length} connection(s)`);
-  };
-
-  const handleBatchTest = async (mode, providerId = null) => {
-    if (testingMode) return;
-    setTestingMode(mode === "provider" ? providerId : mode);
-    setTestResults(null);
-    try {
-      const res = await fetch("/api/providers/test-batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, providerId }),
-      });
-      const data = await res.json();
-      setTestResults(data);
-      if (data.summary) {
-        const { passed, failed, total } = data.summary;
-        if (failed === 0) (notify as any).success(`All ${total} tests passed`);
-        else (notify as any).warning(`${passed}/${total} passed, ${failed} failed`);
-      }
-    } catch (error) {
-      setTestResults({ error: "Test request failed" });
-      (notify as any).error("Provider test failed");
-    } finally {
-      setTestingMode(null);
-    }
   };
 
   /**
@@ -301,17 +266,6 @@ function ProvidersPageContent() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {activeKind === "llm" && connections.length > 0 && (
-          <>
-            <ModelAvailabilityBadge />
-            {BATCH_TESTS.map(([mode, label]) => (
-              <Button key={mode} size="sm" variant="ghost" icon="play_arrow"
-                disabled={!!testingMode} onClick={() => handleBatchTest(mode)}>
-                {translate(testingMode === mode ? "Testing..." : label)}
-              </Button>
-            ))}
-          </>
-        )}
         <Button size="sm" icon="add" className="ml-auto" onClick={() => {
           setCatalogQuery("");
           setAdding("catalog");
@@ -340,7 +294,7 @@ function ProvidersPageContent() {
         <div className="flex flex-col gap-3">
           <input type="search" autoFocus value={catalogQuery}
             aria-label={translate("Search providers...")} placeholder={translate("Search providers...")}
-            className="rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+            className="rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/15"
             onChange={(event) => setCatalogQuery(event.target.value)} />
           {activeKind === "llm" && (
             <div className="flex flex-wrap gap-2">
@@ -363,7 +317,7 @@ function ProvidersPageContent() {
           <div className="grid max-h-[48vh] gap-1 overflow-y-auto sm:grid-cols-2">
             {matches.map((provider) => (
               <Link key={provider.id} to={`/dashboard/providers/${provider.id}?kind=${activeKind}`}
-                className="flex min-w-0 items-center gap-2 rounded-lg p-2 hover:bg-bg-alt">
+                className="flex min-w-0 items-center gap-2 rounded-lg p-2 transition-colors hover:bg-bg-alt focus-visible:bg-bg-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20">
                 <ProviderIcon providerId={provider.id} size={22} alt="" />
                 <span className="truncate text-sm">{provider.name}</span>
                 <span className="ml-auto shrink-0 text-xs text-text-muted">
@@ -382,114 +336,6 @@ function ProvidersPageContent() {
         <AddCustomEmbeddingModal isOpen onClose={() => setAdding(null)}
           onCreated={handleCreated} />
       )}
-
-      {/* Test Results Modal */}
-      <Modal
-        isOpen={!!testResults}
-        onClose={() => setTestResults(null)}
-        title={translate("Test Results")}
-        subtitle={translate("Live probe of every connection in this group")}
-        icon="monitor_heart"
-        className="pa-modal"
-        footer={
-          <Button variant="ghost" size="sm" onClick={() => setTestResults(null)}>
-            {translate("Close")}
-          </Button>
-        }
-      >
-        {testResults && <ProviderTestResultsView results={testResults} />}
-      </Modal>
     </div>
   );
 }
-
-function ProviderTestResultsView({ results }: any) {
-  if (results.error && !results.results) {
-    return (
-      <div className="pa-empty-state">
-        <span className="pa-empty-ico is-danger">
-          <span className="material-symbols-outlined">error</span>
-        </span>
-        <p className="pa-empty-title">{translate("Test failed")}</p>
-        <p className="pa-empty-desc">{results.error}</p>
-      </div>
-    );
-  }
-
-  const { summary, mode } = results;
-  const items = results.results || [];
-  const modeLabel =
-    {
-      oauth: "OAuth",
-      free: "Free",
-      apikey: "API Key",
-      provider: "Provider",
-      all: "All",
-    }[mode] || mode;
-
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {summary && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="pa-field-label" style={{ margin: 0 }}>
-            {modeLabel} {translate("Test")}
-          </span>
-          <span className="pa-tag-sm pa-tag-green">
-            {summary.passed} {translate("passed")}
-          </span>
-          {summary.failed > 0 && (
-            <span className="pa-tag-sm pa-tag-rose">
-              {summary.failed} {translate("failed")}
-            </span>
-          )}
-          <span className="pa-hint" style={{ margin: 0, marginLeft: "auto" }}>
-            {summary.total} {translate("tested")}
-          </span>
-        </div>
-      )}
-      <div className="pa-test-list">
-        {items.map((r, i) => (
-          <div key={r.connectionId || i} className="pa-test-row">
-            <span
-              className={`material-symbols-outlined pa-test-ico ${r.valid ? "is-ok" : "is-error"}`}
-            >
-              {r.valid ? "check_circle" : "error"}
-            </span>
-            <div className="pa-test-main">
-              <span className="pa-test-name">{r.connectionName}</span>
-              <span className="pa-test-provider">({r.provider})</span>
-            </div>
-            {r.latencyMs !== undefined && (
-              <span className="pa-test-latency">{r.latencyMs}ms</span>
-            )}
-            <span
-              className={`pa-tag-sm ${r.valid ? "pa-tag-green" : "pa-tag-rose"}`}
-            >
-              {r.valid ? "OK" : r.diagnosis?.type || "ERROR"}
-            </span>
-          </div>
-        ))}
-      </div>
-      {items.length === 0 && (
-        <div className="pa-empty-state" style={{ padding: "26px 16px" }}>
-          <p className="pa-empty-desc" style={{ margin: 0 }}>
-            {translate("No active connections found for this group.")}
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-ProviderTestResultsView.propTypes = {
-  results: PropTypes.shape({
-    mode: PropTypes.string,
-    results: PropTypes.array,
-    summary: PropTypes.shape({
-      total: PropTypes.number,
-      passed: PropTypes.number,
-      failed: PropTypes.number,
-    }),
-    error: PropTypes.string,
-  }).isRequired,
-};

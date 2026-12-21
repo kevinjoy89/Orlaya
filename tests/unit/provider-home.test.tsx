@@ -52,6 +52,24 @@ it("lists only saved providers once, including disabled, failed and keyless prov
   ]);
 });
 
+it("keeps batch testing out of the supplier list", async () => {
+  await renderHome([
+    { id: "1", provider: "kiro", authType: "oauth", isActive: true },
+    { id: "2", provider: "claude", authType: "apikey", isActive: true },
+  ]);
+
+  for (const label of [
+    "Test all OAuth connections",
+    "Test all Free connections",
+    "Test all API Key connections",
+  ]) {
+    expect(document.body.textContent).not.toContain(label);
+  }
+  expect(Array.from(document.querySelectorAll("button")).some((button) =>
+    button.textContent?.includes("Test all"),
+  )).toBe(false);
+});
+
 /**
  * Click a visible action by its caption
  * @param label Button caption

@@ -85,6 +85,8 @@ function extractSourceStrings(src: string): string[] {
 const NOT_TRANSLATABLE = new Set([
   "English", "简体中文", "繁體中文", "POST", "GET", "PUT", "DELETE", "PATCH",
   "Anthropic", "OpenAI", "Zed", "Ollama",
+  "AiHub", "DeepSeek", "Gemini", "Ollama Cloud", "AntDigital", "StepFun",
+  "GPT-5.6 Sol", "GPT-6 Astra",
   "Ollama Local", // deferred (brand + "Local"), tracked as a known low-priority gap
   "AKIA...", "FwoGZXIvYXdz...", "LZhriF9bf88pPykpXCuZ9...", // credential format examples
   "A cat sitting on a windowsill...", // STT/image sample response JSON, rendered in code blocks

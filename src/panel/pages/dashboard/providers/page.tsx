@@ -8,6 +8,7 @@ import {
   AddCustomEmbeddingModal,
 } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
+import ProviderPrototype from "./prototype/ProviderPrototype";
 import {
   FREE_PROVIDERS,
   FREE_TIER_PROVIDERS,
@@ -75,6 +76,8 @@ function catalogHint(id: string) {
 }
 
 export default function ProvidersPage() {
+  const prototypeParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+  if (prototypeParams.get("prototype") === "1") return <ProviderPrototype />;
   return <ProvidersPageContent />;
 }
 

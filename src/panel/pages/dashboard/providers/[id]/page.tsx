@@ -33,6 +33,7 @@ import { getScheduleSlotLabels } from "@/shared/services/quotaPingSchedule";
 import { computeProviderStats, resolveProviderStatus } from "../utils";
 import { cn } from "@/shared/utils/cn";
 import "./provider-aurora.css";
+import ProviderPrototype from "../prototype/ProviderPrototype";
 import "./provider-aurora-extra.css";
 import "./provider-aurora-light.css";
 
@@ -72,6 +73,8 @@ export default function ProviderDetailPage() {
 }
 
 function ProviderDetailContent() {
+  const prototypeParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+  if (prototypeParams.get("prototype") === "1") return <ProviderPrototype detail />;
   const params = useParams();
   const navigate = useNavigate();
   // 分类入口带 ?kind=<tab>：合并后的单一供应商页靠它保持分区
